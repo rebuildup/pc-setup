@@ -1,7 +1,7 @@
-# herdr-t3 stable install — native Electron app (Windows 11).
+# hoxay stable install — native Electron app (Windows 11).
 #
-# Installs a verified release of rebuildup/herdr-t3 into the managed state
-# dir as an independent per-ref checkout, builds the app once with
+# Installs a verified release of rebuildup/hoxay into the managed state dir
+# as an independent per-ref checkout, builds the app once with
 # electron-builder (win-unpacked + NSIS installer), and only then selects
 # it. A failed install or update never disturbs the selected release.
 #
@@ -9,16 +9,22 @@
 param([string]$Ref = "")
 
 $ErrorActionPreference = "Stop"
-$RepoUrl = "https://github.com/rebuildup/herdr-t3.git"
-$StateDir = if ($env:HERDR_T3_STATE_DIR) { $env:HERDR_T3_STATE_DIR } else { Join-Path $env:LOCALAPPDATA "herdr-t3" }
+
+$Here = Split-Path -Parent $MyInvocation.MyCommand.Path
+. (Join-Path $Here "common.ps1")
+. (Join-Path $Here "shortcut.ps1")
+
+$RepoUrl = "https://github.com/rebuildup/hoxay.git"
+Move-LegacyHoxayStateDir
+$StateDir = Resolve-HoxayStateDir
 $ReleasesDir = Join-Path $StateDir "releases"
 $CurrentFile = Join-Path $StateDir "current"
 $AppFile = Join-Path $StateDir "current_app"
 $LogDir = Join-Path $StateDir "logs"
 New-Item -ItemType Directory -Force -Path $ReleasesDir, $LogDir | Out-Null
 
-function Log($msg) { Write-Host "[herdr-t3] $msg" }
-function Die($msg) { Write-Host "[herdr-t3] ERROR: $msg" -ForegroundColor Red; exit 1 }
+function Log($msg) { Write-Host "[hoxay] $msg" }
+function Die($msg) { Write-Host "[hoxay] ERROR: $msg" -ForegroundColor Red; exit 1 }
 
 if (-not $Ref) {
   # Stable release tags only: a prerelease tag like v1.1.0-rc.1 would fail
@@ -42,6 +48,9 @@ if (-not (Test-Path (Join-Path $target ".git"))) {
   Log "cloning $Ref into $target"
   git clone --quiet $RepoUrl $target
 } else {
+  # The repository was renamed. A clone made before the rename still points
+  # at the old URL, which only redirects, so keep the managed origin canonical.
+  git -C $target remote set-url origin $RepoUrl
   git -C $target fetch --quiet --tags origin
 }
 git -C $target checkout --quiet $Ref
@@ -60,23 +69,22 @@ try {
   if ($LASTEXITCODE -ne 0) { Die "electron-builder failed" }
 } finally { Pop-Location }
 
-$exe = Join-Path $target "release\win-unpacked\herdr-t3.exe"
-if (-not (Test-Path $exe)) { Die "built app missing: $exe" }
-
-. (Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) "shortcut.ps1")
+$exe = Get-BuiltExecutable $target
+if (-not $exe) { Die "no built app under $target\release\win-unpacked" }
 
 $prevCurrent = if (Test-Path $CurrentFile) { (Get-Content $CurrentFile -Raw).Trim() } else { $null }
 $prevApp = if (Test-Path $AppFile) { (Get-Content $AppFile -Raw).Trim() } else { $null }
-$prevShortcut = Get-HerdrT3ShortcutTarget
+$prevShortcut = Get-HoxayShortcutTarget
 
 try {
   Set-Content $CurrentFile $name
   Set-Content $AppFile $exe
-  Set-HerdrT3Shortcut -ExePath $exe
+  Set-HoxayShortcut -ExePath $exe
+  Remove-LegacyHoxayShortcut -ExePath $exe
 } catch {
   if ($null -ne $prevCurrent) { Set-Content $CurrentFile $prevCurrent } else { Remove-Item $CurrentFile -Force -ErrorAction SilentlyContinue }
   if ($null -ne $prevApp) { Set-Content $AppFile $prevApp } else { Remove-Item $AppFile -Force -ErrorAction SilentlyContinue }
-  if ($prevShortcut) { try { Set-HerdrT3Shortcut -ExePath $prevShortcut } catch { } }
+  if ($prevShortcut) { try { Set-HoxayShortcut -ExePath $prevShortcut } catch { } }
   Die "shortcut registration failed; previous selection restored"
 }
 Log "installed $name ($commit); current -> $name ($exe)"
