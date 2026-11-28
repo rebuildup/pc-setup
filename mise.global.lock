@@ -480,12 +480,6 @@ checksum_source = "mise-versions"
 url = "https://github.com/rebuildup/skill-graph/releases/download/v0.4.0/skill-graph-x86_64-apple-darwin.tar.gz"
 url_api = "https://api.github.com/repos/rebuildup/skill-graph/releases/assets/795567283"
 
-[[tools."github:rebuildup/skill-graph"]]
-version = "0.4.0"
-backend = "github:rebuildup/skill-graph"
-specifiers = ["latest"]
-unsupported_platforms = ["windows-x64"]
-
 [[tools.herdr]]
 version = "0.9.5"
 backend = "aqua:herdrdev/herdr"

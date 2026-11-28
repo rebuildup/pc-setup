@@ -114,9 +114,17 @@ windows-arm64 = { asset_pattern = "herdr-windows-x86_64.zip" }
 # skill-graph: Agent Skills discovery/recommendation CLI + runtime adapters.
 # Releases ship per-target tarballs (skill-graph-<target>.tar.gz containing
 # the `skill-graph` binary) from rebuildup/skill-graph v0.3.0 onward.
+# No Windows asset exists upstream (rebuildup/skill-graph v1 spec keeps native
+# Windows out of scope; WSL is the Windows path). Without an `os` condition mise
+# tries to resolve a windows-* asset on Windows and fails the whole
+# `mise install`, which also blocks shim-launched tools such as `claude`
+# (rebuildup/pc-setup#259, rebuildup/skill-graph#315). skill-graph is an
+# optional recommendation aid, so it must never be a hard provisioning
+# dependency: exclude Windows here and revisit if upstream ships Windows builds.
 [tools."github:rebuildup/skill-graph"]
 version = "latest"
 bin = "skill-graph"
+os = ["linux", "macos"]
 
 [tools."github:rebuildup/skill-graph".platforms]
 linux-x64 = { asset_pattern = "skill-graph-x86_64-unknown-linux-gnu.tar.gz" }

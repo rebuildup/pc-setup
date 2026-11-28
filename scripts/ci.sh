@@ -114,6 +114,22 @@ for name in global_config.get("tools", {}):
         raise SystemExit(
             f"{name} belongs to [bootstrap.packages] with an os condition, not [tools]"
         )
+
+# skill-graph is an optional recommendation aid, not a required tool, and
+# upstream ships no Windows asset. A windows-capable entry makes `mise install`
+# fail on Windows and takes shim-launched tools such as `claude` down with it
+# (rebuildup/pc-setup#259, rebuildup/skill-graph#315), so the os condition is
+# part of the contract. Revisit when upstream publishes Windows builds.
+skill_graph = global_config.get("tools", {}).get("github:rebuildup/skill-graph")
+if not isinstance(skill_graph, dict):
+    raise SystemExit("mise.global.toml must declare github:rebuildup/skill-graph")
+os_value = skill_graph.get("os")
+declared = {os_value} if isinstance(os_value, str) else set(os_value or [])
+if declared != {"linux", "macos"}:
+    raise SystemExit(
+        "github:rebuildup/skill-graph must be limited to linux and macos "
+        f"(upstream ships no Windows asset), got {sorted(declared)}"
+    )
 PY
 
 printf 'Checking ADR index...\n'
