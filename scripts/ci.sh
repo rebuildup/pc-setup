@@ -12,7 +12,7 @@ while IFS= read -r script; do
   shell_scripts+=("$script")
 done < <(
   {
-    find platforms scripts -type f -name '*.sh' -print
+    find platforms scripts components -type f -name '*.sh' -print
     printf '%s\n' bootstrap.sh
   } | sort
 )
