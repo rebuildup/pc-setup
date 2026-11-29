@@ -49,10 +49,22 @@ $Plugins = @(
   @{ Name = "mcp";           Sha = "d23205af0cd2ff7dba25f72e1f3b872762a108ee" }
 )
 
+# A failing `herdr plugin list` writes to stderr and leaves stdout empty.
+# An empty stdout would parse into $null and make every plugin look
+# MISSING — the check would report a false drift and a normal run would
+# reinstall the whole set. Fail loudly instead (PowerShell 7 does not stop
+# on a non-zero exit code with $ErrorActionPreference alone).
 $listJson = herdr plugin list --json | Out-String
+if ($LASTEXITCODE -ne 0) { Die "herdr plugin list failed (exit $LASTEXITCODE)" }
+try {
+  $listParsed = $listJson | ConvertFrom-Json
+} catch {
+  Die "herdr plugin list did not return JSON: $($_.Exception.Message)"
+}
+if (-not $listParsed -or -not $listParsed.result) { Die "herdr plugin list returned no result payload" }
 # NOTE: PowerShell variables are case-insensitive — this must NOT be
 # named $plugins or it overwrites the $Plugins pin table above.
-$installedPlugins = ($listJson | ConvertFrom-Json).result.plugins
+$installedPlugins = $listParsed.result.plugins
 
 $rc = 0
 foreach ($p in $Plugins) {
