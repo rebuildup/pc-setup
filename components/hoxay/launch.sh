@@ -30,7 +30,7 @@ if [[ -f "$APP_FILE" ]]; then
 fi
 if [[ -z "$app" ]]; then
   # Fall back to the app this release staged.
-  built="$(built_app_of "$release")"
+  built="$(built_app_of "$release" "$(current_flavor "$STATE_DIR")")"
   if [[ -n "$built" ]]; then
     candidate="$APPS_DIR/$(basename "$built")"
     if [[ -d "$candidate" ]]; then

@@ -56,7 +56,14 @@ if [[ -f "$INSTALLED_FILE" ]]; then
   recorded_commit="$(sed -n 2p "$INSTALLED_FILE")"
   [[ "$recorded_commit" == "$commit" ]] || fail "installed commit $recorded_commit != release HEAD $commit"
 fi
-echo "[hoxay] installed: $name @ ${commit:0:12} -> $app (v$version, $bid)"
+flavor="$(current_flavor "$STATE_DIR")"
+echo "[hoxay] installed: $name @ ${commit:0:12} -> $app (v$version, $bid, $flavor)"
+
+# The recorded flavor must match a build artifact in the release checkout;
+# a mismatch means the release dir was built with the other backend.
+if [[ -z "$(built_app_of "$release" "$flavor")" && -n "$(built_app_of "$release")" ]]; then
+  echo "[hoxay] WARN: flavor=$flavor but release $name only has the other flavor's build output" >&2
+fi
 
 # Other managed artifacts may still sit in the apps dir (a pre-rename
 # herdr-t3.app next to the current hoxay.app). They are the rollback

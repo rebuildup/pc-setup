@@ -97,10 +97,39 @@ app_executable_path() { # $1 = .app path
   printf '%s/Contents/MacOS/%s' "$1" "$exe"
 }
 
+# Product flavor: `electron` (default, web fallback) or `native` (the GPUI
+# shell bundled by hoxay's scripts/build-native.ts). The flavor is recorded
+# in $STATE_DIR/flavor at install time so update/verify follow the installed
+# backend instead of silently switching. Both flavors stage the same
+# `hoxay.app` bundle id — they are the same app identity, not two products.
+current_flavor() { # $1 = state dir
+  local f="$1/flavor"
+  if [[ -f "$f" ]]; then
+    cat "$f"
+  else
+    printf 'electron'
+  fi
+}
+
 # Print the built app of a release checkout (empty when the release has no
-# build output). electron-builder writes `release/<platform>/<product>.app`.
-built_app_of() { # $1 = release checkout dir
-  find "$1/release" -maxdepth 2 -name '*.app' -type d 2>/dev/null | head -1
+# build output). electron-builder writes `release/<platform>/<product>.app`;
+# the native bundle lands in `native-dist/hoxay.app`. An optional flavor
+# argument restricts the lookup so a checkout carrying both outputs cannot
+# pick the wrong artifact.
+built_app_of() { # $1 = release checkout dir, $2 = flavor (optional)
+  local app=""
+  case "${2:-}" in
+    electron)
+      app="$(find "$1/release" -maxdepth 2 -name '*.app' -type d 2>/dev/null | head -1)" ;;
+    native)
+      app="$(find "$1/native-dist" -maxdepth 1 -name '*.app' -type d 2>/dev/null | head -1)" ;;
+    *)
+      app="$(find "$1/release" -maxdepth 2 -name '*.app' -type d 2>/dev/null | head -1)"
+      if [[ -z "$app" ]]; then
+        app="$(find "$1/native-dist" -maxdepth 1 -name '*.app' -type d 2>/dev/null | head -1)"
+      fi ;;
+  esac
+  printf '%s' "$app"
 }
 
 # Print every app in the apps dir that carries the managed bundle id.

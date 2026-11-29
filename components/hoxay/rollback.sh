@@ -22,7 +22,12 @@ INSTALLED_FILE="$STATE_DIR/installed"
 
 [[ -f "$PREV_FILE" ]] || die "no previous release recorded"
 prev="$(cat "$PREV_FILE")"
-built="$(built_app_of "$STATE_DIR/releases/$prev")"
+# The superseded release may predate a flavor switch; prefer the recorded
+# flavor but fall back to whichever artifact the checkout actually has.
+built="$(built_app_of "$STATE_DIR/releases/$prev" "$(current_flavor "$STATE_DIR")")"
+if [[ -z "$built" ]]; then
+  built="$(built_app_of "$STATE_DIR/releases/$prev")"
+fi
 [[ -n "$built" ]] || die "previous release $prev has no built .app"
 
 dst="$APPS_DIR/$(basename "$built")"
