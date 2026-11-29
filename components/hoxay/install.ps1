@@ -83,12 +83,18 @@ $env:MISE_IGNORED_CONFIG_PATHS = $ignored
 
 Push-Location $target
 try {
-  mise install --locked | Out-Null
+  # Windows PowerShell 5.1 turns a native command's stderr into a
+  # terminating error while $ErrorActionPreference is Stop, and mise
+  # writes its banner to stderr (rebuildup/pc-setup#257). Run the native
+  # build steps with the preference relaxed and with stderr folded into
+  # stdout, and judge them by their exit code.
+  $ErrorActionPreference = "Continue"
+  mise install --locked 2>&1 | Out-Null
   if ($LASTEXITCODE -ne 0) { Die "mise install failed" }
-  bun install --frozen-lockfile | Out-Null
+  bun install --frozen-lockfile 2>&1 | Out-Null
   if ($LASTEXITCODE -ne 0) { Die "bun install failed" }
   $env:CSC_IDENTITY_AUTO_DISCOVERY = "false"
-  bun run desktop:pack | Out-Null
+  bun run desktop:pack 2>&1 | Out-Null
   if ($LASTEXITCODE -ne 0) { Die "electron-builder failed" }
 } finally {
   Pop-Location

@@ -30,6 +30,15 @@ function Move-LegacyHoxayStateDir {
     if (Test-Path $current) { return }
     if (-not (Test-Path $legacy)) { return }
     Move-Item -LiteralPath $legacy -Destination $current
+    # `current_app` holds an absolute path into the moved directory —
+    # rewrite it, or the pointer keeps addressing the old location.
+    $appFile = Join-Path $current "current_app"
+    if (Test-Path $appFile) {
+        $app = (Get-Content $appFile -Raw).Trim()
+        if ($app -and $app.StartsWith($legacy, [System.StringComparison]::OrdinalIgnoreCase)) {
+            Set-Content -Path $appFile -Value ("$current" + $app.Substring($legacy.Length))
+        }
+    }
     Write-Host "[hoxay] state dir renamed: $legacy -> $current"
 }
 

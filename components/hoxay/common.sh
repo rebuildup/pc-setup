@@ -63,6 +63,16 @@ migrate_legacy_state_dir() {
     return 0
   fi
   mv "$legacy" "$current" || die "cannot move legacy state dir $legacy -> $current"
+  # `current_app` holds an absolute path into the moved directory — rewrite
+  # it, or the pointer keeps addressing the old location.
+  local app_file="$current/current_app"
+  if [[ -f "$app_file" ]]; then
+    local app
+    app="$(cat "$app_file")"
+    if [[ "$app" == "$legacy"* ]]; then
+      printf '%s\n' "$current${app#"$legacy"}" > "$app_file"
+    fi
+  fi
   log "state dir renamed: $legacy -> $current"
 }
 
