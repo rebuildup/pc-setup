@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Install the pinned rebuildup/herdr-plugins set used by herdr-t3
-# (pc-setup#239, rebuildup/herdr-t3#358).
+# Install the pinned rebuildup/hoxay-plugins set used by hoxay
+# (pc-setup#239, rebuildup/hoxay#358).
 #
 # The fourteen plugins and their full commit SHAs mirror the contract pins in
-# rebuildup/herdr-t3 `docs/migration/contracts/plugins-boundary.md`
+# rebuildup/hoxay `docs/migration/contracts/plugins-boundary.md`
 # @ release-0-6-0 (inbox v0.1.0, git v0.2.0, projects v0.3.0,
 # checkpoints v0.4.0, automations v0.7.0, conversations/usage/artifacts/
 # handoff/textgen/controls/secrets/mcp v0.5.0 @ d23205af, machines v0.1.0
 # @ 08f96a4 — the RC pin-backport carrying the --socket/--session fix,
-# herdr-plugins#264) — the full set shipped by herdr-t3 v0.6.0. Each
+# hoxay-plugins#264) — the full set shipped in v0.6.0. Each
 # plugin installs independently through the official
 # `herdr plugin install --ref <sha>` path; state lives under herdr's own
 # plugin directories, so reinstalling never loses organize state.
@@ -25,7 +25,7 @@ set -euo pipefail
 CHECK_ONLY=0
 [[ "${1:-}" == "--check" ]] && CHECK_ONLY=1
 
-log() { printf '[herdr-t3 plugins] %s\n' "$*"; }
+log() { printf '[hoxay plugins] %s\n' "$*"; }
 die() { log "ERROR: $*" >&2; exit 1; }
 
 command -v herdr >/dev/null 2>&1 || die "herdr not found on PATH"
@@ -80,7 +80,7 @@ for entry in "${PLUGINS[@]}"; do
     continue
   fi
   log "installing $plugin_id @ ${sha:0:12}"
-  herdr plugin install "rebuildup/herdr-plugins/plugins/$name" --ref "$sha" -y \
+  herdr plugin install "rebuildup/hoxay-plugins/plugins/$name" --ref "$sha" -y \
     || { log "ERROR: install failed for $plugin_id" >&2; rc=1; }
 done
 

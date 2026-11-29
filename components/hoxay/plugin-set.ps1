@@ -1,13 +1,13 @@
-# Install the pinned rebuildup/herdr-plugins set used by herdr-t3
-# (pc-setup#239, rebuildup/herdr-t3#358).
+# Install the pinned rebuildup/hoxay-plugins set used by hoxay
+# (pc-setup#239, rebuildup/hoxay#358).
 #
 # The fourteen plugins and their full commit SHAs mirror the contract pins in
-# rebuildup/herdr-t3 `docs/migration/contracts/plugins-boundary.md`
+# rebuildup/hoxay `docs/migration/contracts/plugins-boundary.md`
 # @ release-0-6-0 (inbox v0.1.0, git v0.2.0, projects v0.3.0,
 # checkpoints v0.4.0, automations v0.7.0, conversations/usage/artifacts/
 # handoff/textgen/controls/secrets/mcp v0.5.0 @ d23205af, machines v0.1.0
 # @ 08f96a4 — the RC pin-backport carrying the --socket/--session fix,
-# herdr-plugins#264) — the full set shipped by herdr-t3 v0.6.0. Each
+# hoxay-plugins#264) — the full set shipped in v0.6.0. Each
 # plugin installs independently through the official
 # `herdr plugin install --ref <sha>` path; state lives under herdr's own
 # plugin directories, so reinstalling never loses organize state.
@@ -18,15 +18,15 @@
 # Prerequisites: `herdr` on PATH (herdr >= 0.9.0) and `bun` on PATH —
 # plugin manifest commands run `bun run`. Note that non-login ssh
 # sessions may not carry the user PATH; run this from an interactive
-# shell (rebuildup/herdr-t3#339).
+# shell (rebuildup/hoxay#339).
 #
 # Usage: plugin-set.ps1 [-Check]
 param([switch]$Check)
 
 $ErrorActionPreference = "Stop"
 
-function Log($msg) { Write-Host "[herdr-t3 plugins] $msg" }
-function Die($msg) { Write-Host "[herdr-t3 plugins] ERROR: $msg" -ForegroundColor Red; exit 1 }
+function Log($msg) { Write-Host "[hoxay plugins] $msg" }
+function Die($msg) { Write-Host "[hoxay plugins] ERROR: $msg" -ForegroundColor Red; exit 1 }
 
 if (-not (Get-Command herdr -ErrorAction SilentlyContinue)) { Die "herdr not found on PATH" }
 if (-not (Get-Command bun -ErrorAction SilentlyContinue)) { Die "bun not found on PATH (plugin commands run 'bun run')" }
@@ -70,7 +70,7 @@ foreach ($p in $Plugins) {
     continue
   }
   Log "installing $pluginId @ $($p.Sha.Substring(0,12))"
-  herdr plugin install "rebuildup/herdr-plugins/plugins/$($p.Name)" --ref $p.Sha -y
+  herdr plugin install "rebuildup/hoxay-plugins/plugins/$($p.Name)" --ref $p.Sha -y
   if ($LASTEXITCODE -ne 0) { Log "ERROR: install failed for $pluginId"; $rc = 1 }
 }
 
