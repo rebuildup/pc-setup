@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Update the stable herdr-t3 install.
+# Update the stable hoxay install.
 #
 # Resolves the newest v* tag (or an explicit ref), installs it via
 # install.sh into its own release dir, and flips `current` only after the
@@ -9,7 +9,11 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-STATE_DIR="${HERDR_T3_STATE_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/herdr-t3}"
+# shellcheck source=components/hoxay/common.sh
+. "$HERE/common.sh"
+
+migrate_legacy_state_dir
+STATE_DIR="$(state_dir)"
 CURRENT_FILE="$STATE_DIR/current"
 
 if [[ -f "$CURRENT_FILE" ]]; then
