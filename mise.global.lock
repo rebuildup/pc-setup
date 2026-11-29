@@ -439,7 +439,7 @@ url_api = "https://api.github.com/repos/herdrdev/herdr/releases/assets/640898234
 provenance = "github-attestations"
 
 [[tools."github:rebuildup/skill-graph"]]
-version = "0.4.0"
+version = "0.4.1"
 backend = "github:rebuildup/skill-graph"
 specifiers = ["latest"]
 
@@ -447,13 +447,13 @@ specifiers = ["latest"]
 asset_pattern = "skill-graph-x86_64-unknown-linux-gnu.tar.gz"
 
 [tools."github:rebuildup/skill-graph"."platforms.linux-x64"]
-checksum = "sha256:6a4b7fe51f37fa31ed02d6c3202d6864d8af1120ef51f53c19acf66dcc40da56"
+checksum = "sha256:9a3bd54a15f849f794a43842abb2be9078d2c5ac60820f12b024335f73b32679"
 checksum_source = "mise-versions"
-url = "https://github.com/rebuildup/skill-graph/releases/download/v0.4.0/skill-graph-x86_64-unknown-linux-gnu.tar.gz"
-url_api = "https://api.github.com/repos/rebuildup/skill-graph/releases/assets/795567293"
+url = "https://github.com/rebuildup/skill-graph/releases/download/v0.4.1/skill-graph-x86_64-unknown-linux-gnu.tar.gz"
+url_api = "https://api.github.com/repos/rebuildup/skill-graph/releases/assets/800532655"
 
 [[tools."github:rebuildup/skill-graph"]]
-version = "0.4.0"
+version = "0.4.1"
 backend = "github:rebuildup/skill-graph"
 specifiers = ["latest"]
 
@@ -461,13 +461,13 @@ specifiers = ["latest"]
 asset_pattern = "skill-graph-aarch64-apple-darwin.tar.gz"
 
 [tools."github:rebuildup/skill-graph"."platforms.macos-arm64"]
-checksum = "sha256:c991caef770cc1741d577b0db705e6409166da97e5ad11f29bad86d4a67c92b6"
+checksum = "sha256:98e7a3d9368079233953569b194bfbfd371d9ce59d9fd802ca2c8d24a5b932b0"
 checksum_source = "mise-versions"
-url = "https://github.com/rebuildup/skill-graph/releases/download/v0.4.0/skill-graph-aarch64-apple-darwin.tar.gz"
-url_api = "https://api.github.com/repos/rebuildup/skill-graph/releases/assets/795567230"
+url = "https://github.com/rebuildup/skill-graph/releases/download/v0.4.1/skill-graph-aarch64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/rebuildup/skill-graph/releases/assets/800532603"
 
 [[tools."github:rebuildup/skill-graph"]]
-version = "0.4.0"
+version = "0.4.1"
 backend = "github:rebuildup/skill-graph"
 specifiers = ["latest"]
 
@@ -475,10 +475,10 @@ specifiers = ["latest"]
 asset_pattern = "skill-graph-x86_64-apple-darwin.tar.gz"
 
 [tools."github:rebuildup/skill-graph"."platforms.macos-x64"]
-checksum = "sha256:68ae00a2bd99272c55605d7d99c86f6959d8321c7e155aa37c60811e8d5874b4"
+checksum = "sha256:7ca6d062bf232ed0b227ad6a7d9775ae45be8976e6bc96d78dfde6b181ce6596"
 checksum_source = "mise-versions"
-url = "https://github.com/rebuildup/skill-graph/releases/download/v0.4.0/skill-graph-x86_64-apple-darwin.tar.gz"
-url_api = "https://api.github.com/repos/rebuildup/skill-graph/releases/assets/795567283"
+url = "https://github.com/rebuildup/skill-graph/releases/download/v0.4.1/skill-graph-x86_64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/rebuildup/skill-graph/releases/assets/800532653"
 
 [[tools.herdr]]
 version = "0.9.5"
@@ -605,13 +605,13 @@ url = "https://nodejs.org/dist/v26.13.1/node-v26.13.1-win-x64.zip"
 
 [[tools."npm:@deepseek-ai/dsh"]]
 version = "0.2.0-rc.2"
-aube = { path = ".mise/locks/mise.global/npm-deepseek-ai-dsh/0.2.0-rc.2", digest = "sha256:ff7308ffc12969d5bd285df5ec7567d1fb35399b7c892e2a05c537759d7682d1" }
+aube = { path = ".mise/locks/mise.global/npm-deepseek-ai-dsh/0.2.0-rc.2", digest = "sha256:06e5503210d11ed2f5b1cbc48fb2566d9008aafacb3560253a31bc40a55d06e3" }
 backend = "npm:@deepseek-ai/dsh"
 specifiers = ["0.2.0-rc.2"]
 
 [[tools."npm:@earendil-works/pi-coding-agent"]]
-version = "1.6.1"
-aube = { path = ".mise/locks/mise.global/npm-earendil-works-pi-coding-agent/1.6.1", digest = "sha256:4d4cad14b010572eda3d77e3abecb55b4b648e46bbad8c3a84bc39c79dfd8d94" }
+version = "1.7.0"
+aube = { path = ".mise/locks/mise.global/npm-earendil-works-pi-coding-agent/1.7.0", digest = "sha256:cf594769d8399b02be7c4a4a191a3026ef44b763a42b664db277b59f81fd9067" }
 backend = "npm:@earendil-works/pi-coding-agent"
 specifiers = ["latest"]
 
