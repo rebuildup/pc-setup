@@ -40,6 +40,7 @@ of scope — the herdr TUI keeps its existing operation there.
 | launch | `launch.sh` | `launch.ps1` |
 | verify | `verify.sh [--live]` | `verify.ps1 [-Live]` |
 | rollback | `rollback.sh` | `rollback.ps1` |
+| plugins | `plugin-set.sh [--check]` | `plugin-set.ps1 [-Check]` |
 
 macOS stages the built `.app` into `~/Applications` so it behaves like a
 normal app (Finder, Spotlight, Launch Services, Dock). Windows keeps the
@@ -69,13 +70,44 @@ the named-pipe endpoint `\\.\pipe\<herdr.sock path>`), and — on macOS —
 that the app's own `bridge-status.json` reports a fresh successful herdr
 snapshot.
 
+## rebuildup/hoxay-plugins set (pc-setup#239)
+
+`plugin-set.sh` / `plugin-set.ps1` install the fourteen plugins hoxay's
+plugin boundary consumes, each through the official
+`herdr plugin install rebuildup/hoxay-plugins/plugins/<name> --ref <sha>`
+path at the full commit SHA pinned by hoxay's
+`docs/migration/contracts/plugins-boundary.md` @ release-0-6-0:
+
+| plugin | pinned commit | contract version |
+| --- | --- | --- |
+| `rebuildup.inbox` | `414e87dea9faa5c221fb27508e5828f086849836` | inbox v0.1.0 |
+| `rebuildup.git` | `d0578307a856e53af210775f9cb95c9f593d6f87` | git-v1 @ 0.2.0 |
+| `rebuildup.projects` | `2dcb2abfa57b0adcf5d1109f76087e19b3dfae07` | projects/v1 @ 0.3.0 |
+| `rebuildup.checkpoints` | `ae4f214c523d05128354a8c4ba493b62cd8e843f` | checkpoints/v1 @ 0.4.0 |
+| `rebuildup.automations` | `6c1cfa501323772e7c1c008c3dbcd7e364feb0b3` | automations/v1 @ 0.7.0 |
+| `rebuildup.conversations` | `d23205af0cd2ff7dba25f72e1f3b872762a108ee` | conversations/v1 @ 0.5.0 |
+| `rebuildup.usage` | `d23205af0cd2ff7dba25f72e1f3b872762a108ee` | usage/v1 @ 0.5.0 |
+| `rebuildup.artifacts` | `d23205af0cd2ff7dba25f72e1f3b872762a108ee` | artifacts/v1 @ 0.5.0 |
+| `rebuildup.handoff` | `d23205af0cd2ff7dba25f72e1f3b872762a108ee` | handoff/v1 @ 0.5.0 |
+| `rebuildup.textgen` | `d23205af0cd2ff7dba25f72e1f3b872762a108ee` | textgen/v1 @ 0.5.0 |
+| `rebuildup.controls` | `d23205af0cd2ff7dba25f72e1f3b872762a108ee` | controls/v1 @ 0.5.0 |
+| `rebuildup.secrets` | `d23205af0cd2ff7dba25f72e1f3b872762a108ee` | secrets/v1 @ 0.5.0 |
+| `rebuildup.machines` | `08f96a4d151f0edb72b61483376ff977177f92e8` | machines/v1 @ 0.1.0 |
+| `rebuildup.mcp` | `d23205af0cd2ff7dba25f72e1f3b872762a108ee` | mcp/v1 @ 0.5.0 |
+
+The script is idempotent: plugins already at the pinned commit are
+skipped, and `--check` / `-Check` reports drift without installing.
+Prerequisites are `herdr` (>= 0.9.0) and `bun` on PATH — plugin manifest
+commands run `bun run`, so the runtime must resolve in the invoking
+shell. On Windows, run it from an interactive shell: non-login ssh
+sessions may not carry the user PATH (rebuildup/hoxay#339).
+
 ## Integration notes
 
 - Requires `git`, `mise` (hoxay pins bun+node via `mise.toml`), `bun`,
   `curl` (POSIX) / `Invoke-RestMethod` (Windows).
 - Windows herdr connectivity goes through the named-pipe endpoint; the app
-  handles that transparently once herdr-t3#6 lands — until then
-  `verify.ps1 -Live` on Windows may report `herdr.reachable=false`.
+  resolves it itself, so `verify.ps1 -Live` probes the pipe directly.
 - Environment overrides: `HOXAY_STATE_DIR` and `HOXAY_APPS_DIR`. The
   pre-rename `HERDR_T3_STATE_DIR` / `HERDR_T3_APPS_DIR` still work as
   fallbacks.

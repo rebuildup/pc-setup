@@ -84,7 +84,10 @@ MISE_EMPTY_GLOBAL="$STATE_DIR/mise-empty-global.toml"
 # (e.g. ~/.config/mise/config.toml -> pc-setup's mise.global.toml) has to be
 # ignored by its real path too — excluding the directory alone would not
 # keep the global pins out of the build (rebuildup/pc-setup#245).
-MISE_IGNORED_PATHS=("$HOME/.config/mise")
+# ~/.tool-versions is read by mise's ancestor discovery as well, and the
+# managed state dir lives under the home directory — a tool pinned there
+# that the repo lockfile does not know would fail `--locked` too.
+MISE_IGNORED_PATHS=("$HOME/.config/mise" "$HOME/.tool-versions")
 mise_user_config="$HOME/.config/mise/config.toml"
 if [[ -e "$mise_user_config" ]]; then
   mise_user_config_real="$(python3 -c 'import os,sys;print(os.path.realpath(sys.argv[1]))' "$mise_user_config" 2>/dev/null || true)"
