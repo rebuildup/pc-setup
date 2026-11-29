@@ -69,8 +69,37 @@ git -C "$target" checkout --quiet "$ref"
 commit="$(git -C "$target" rev-parse HEAD)"
 log "building $name ($commit)"
 
+# `mise install --locked` must see only the checkout's own mise.toml /
+# mise.lock. On managed machines the user-global config
+# (~/.config/mise/config.toml, symlinked to pc-setup's mise.global.toml)
+# is also discovered as an ancestor config and pins machine-global tools
+# that are absent from the repo lockfile, failing --locked installs
+# (rebuildup/pc-setup#245). Point the global config at an empty file and
+# ignore the user config locations; the data dir (installs, trust) is
+# untouched so already-installed tool versions are reused.
+MISE_EMPTY_GLOBAL="$STATE_DIR/mise-empty-global.toml"
+: > "$MISE_EMPTY_GLOBAL"
+# mise compares the CANONICAL path of a discovered config file against the
+# ignore list, so a config that is symlinked into the user config dir
+# (e.g. ~/.config/mise/config.toml -> pc-setup's mise.global.toml) has to be
+# ignored by its real path too — excluding the directory alone would not
+# keep the global pins out of the build (rebuildup/pc-setup#245).
+MISE_IGNORED_PATHS=("$HOME/.config/mise")
+mise_user_config="$HOME/.config/mise/config.toml"
+if [[ -e "$mise_user_config" ]]; then
+  mise_user_config_real="$(python3 -c 'import os,sys;print(os.path.realpath(sys.argv[1]))' "$mise_user_config" 2>/dev/null || true)"
+  if [[ -n "$mise_user_config_real" && "$mise_user_config_real" != "$mise_user_config" ]]; then
+    MISE_IGNORED_PATHS+=("$mise_user_config_real")
+  fi
+fi
+MISE_IGNORED_CONFIG_PATHS_VALUE="$(IFS=:; echo "${MISE_IGNORED_PATHS[*]}")${MISE_IGNORED_CONFIG_PATHS:+:$MISE_IGNORED_CONFIG_PATHS}"
+MISE_ISOLATED_ENV=(
+  "MISE_GLOBAL_CONFIG_FILE=$MISE_EMPTY_GLOBAL"
+  "MISE_IGNORED_CONFIG_PATHS=$MISE_IGNORED_CONFIG_PATHS_VALUE"
+)
+
 (cd "$target" \
-  && mise install --locked >/dev/null \
+  && env "${MISE_ISOLATED_ENV[@]}" mise install --locked >/dev/null \
   && bun install --frozen-lockfile \
   && CSC_IDENTITY_AUTO_DISCOVERY=false bun run desktop:pack) \
   || die "build failed for $name; installed app left untouched"
