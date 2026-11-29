@@ -74,6 +74,10 @@ $ignored = @(
   (Join-Path $env:USERPROFILE ".tool-versions")
 ) -join ";"
 if ($env:MISE_IGNORED_CONFIG_PATHS) { $ignored = "$ignored;$env:MISE_IGNORED_CONFIG_PATHS" }
+# The isolation is for the build only: the caller's session keeps its own
+# mise configuration after the script returns.
+$prevMiseGlobal = $env:MISE_GLOBAL_CONFIG_FILE
+$prevMiseIgnored = $env:MISE_IGNORED_CONFIG_PATHS
 $env:MISE_GLOBAL_CONFIG_FILE = $miseEmptyGlobal
 $env:MISE_IGNORED_CONFIG_PATHS = $ignored
 
@@ -86,7 +90,13 @@ try {
   $env:CSC_IDENTITY_AUTO_DISCOVERY = "false"
   bun run desktop:pack | Out-Null
   if ($LASTEXITCODE -ne 0) { Die "electron-builder failed" }
-} finally { Pop-Location }
+} finally {
+  Pop-Location
+  if ($null -eq $prevMiseGlobal) { Remove-Item Env:MISE_GLOBAL_CONFIG_FILE -ErrorAction SilentlyContinue }
+  else { $env:MISE_GLOBAL_CONFIG_FILE = $prevMiseGlobal }
+  if ($null -eq $prevMiseIgnored) { Remove-Item Env:MISE_IGNORED_CONFIG_PATHS -ErrorAction SilentlyContinue }
+  else { $env:MISE_IGNORED_CONFIG_PATHS = $prevMiseIgnored }
+}
 
 $exe = Get-BuiltExecutable $target
 if (-not $exe) { Die "no built app under $target\release\win-unpacked" }
