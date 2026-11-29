@@ -161,6 +161,11 @@ version = "22.1.5"
 backend = "cargo:cargo-update"
 specifiers = ["latest"]
 
+[[tools."cargo:device-resource-utility"]]
+version = "0.1.1"
+backend = "cargo:device-resource-utility"
+specifiers = ["latest"]
+
 [[tools."cargo:just"]]
 version = "1.59.0"
 backend = "cargo:just"
