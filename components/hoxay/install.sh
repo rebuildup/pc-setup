@@ -36,11 +36,18 @@ INSTALLED_FILE="$STATE_DIR/installed"
 LOG_DIR="$STATE_DIR/logs"
 mkdir -p "$RELEASES_DIR" "$LOG_DIR" "$APPS_DIR"
 
-# Product flavor: electron (default, web fallback) or native (GPUI shell).
-# Resolution order: --flavor/--native/--electron flag, HOXAY_FLAVOR env,
-# the recorded install flavor, then electron. The chosen flavor is written
+# Product flavor: electron (web fallback) or native (GPUI shell, the
+# canonical desktop path per hoxay ADR-0040). Resolution order:
+# --flavor/--native/--electron flag, HOXAY_FLAVOR env, the recorded
+# install flavor, then the default — native for a fresh install, electron
+# for a legacy managed install that predates flavor recording (an
+# existing `current` pointer means the user already runs electron and a
+# silent backend switch would be wrong). The chosen flavor is written
 # back to $STATE_DIR/flavor so update.sh keeps the same backend.
-flavor="${HOXAY_FLAVOR:-$(current_flavor "$STATE_DIR")}"
+flavor_fallback="electron"
+[[ -f "$CURRENT_FILE" ]] || flavor_fallback="native"
+flavor="${HOXAY_FLAVOR:-$(cat "$STATE_DIR/flavor" 2>/dev/null)}"
+flavor="${flavor:-$flavor_fallback}"
 ref_arg=""
 while [[ $# -gt 0 ]]; do
   case "$1" in

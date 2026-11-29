@@ -68,15 +68,18 @@ and re-stages it.
 
 `install.sh` builds one of two backends, recorded in `$STATE_DIR/flavor`:
 
-- `electron` (default): `desktop:pack` bundle — the web/terminal fallback
-  path. This is what every existing install already is.
-- `native`: `native:pack` bundle — the GPUI shell (`herdr-ui`) staged as
-  `hoxay.app` by hoxay's `scripts/build-native.ts`. Requires the Rust
-  toolchain the repo `mise.toml` pins (rebuildup/hoxay#734); ad-hoc
-  signed, local distribution only.
+- `electron`: `desktop:pack` bundle — the web/terminal fallback path,
+  and the default for legacy installs that predate flavor recording.
+- `native` (default for fresh installs, hoxay ADR-0040): `native:pack`
+  bundle — the GPUI shell (`herdr-ui`) staged as `hoxay.app` by hoxay's
+  `scripts/build-native.ts`. Requires the Rust toolchain the repo
+  `mise.toml` pins (rebuildup/hoxay#734); ad-hoc signed, local
+  distribution only.
 
 Selection order: `--flavor`/`--native`/`--electron` flag, `HOXAY_FLAVOR`
-env, the recorded flavor, then `electron`. `update.sh` forwards its
+env, the recorded flavor, then the fallback — `native` when no managed
+install exists yet, `electron` when a `current` pointer predates flavor
+recording (never silently switch an existing install's backend). `update.sh` forwards its
 arguments to `install.sh`, so it keeps whichever flavor is recorded —
 passing `--flavor`/`--native`/`--electron` to `update.sh` switches
 backend deliberately. Both flavors produce the same bundle id
