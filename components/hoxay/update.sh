@@ -23,7 +23,9 @@ else
   prev=""; prev_commit=""
 fi
 
-"$HERE/install.sh" "${1:-}"
+# All arguments forward to install.sh: a ref, or a flavor switch such as
+# `update.sh --flavor native` (the recorded flavor is kept otherwise).
+"$HERE/install.sh" "$@"
 
 # Record the superseded release for rollback (only after a successful switch).
 if [[ -n "$prev" && -f "$CURRENT_FILE" ]]; then

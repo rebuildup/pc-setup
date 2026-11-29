@@ -35,7 +35,7 @@ of scope — the herdr TUI keeps its existing operation there.
 
 | Action | macOS/POSIX | Windows 11 |
 | --- | --- | --- |
-| install | `install.sh [ref]` | `install.ps1 [-Ref <ref>]` |
+| install | `install.sh [--flavor electron\|native] [ref]` | `install.ps1 [-Ref <ref>]` |
 | update | `update.sh [ref]` | `update.ps1 [-Ref <ref>]` |
 | launch | `launch.sh` | `launch.ps1` |
 | verify | `verify.sh [--live]` | `verify.ps1 [-Live]` |
@@ -63,6 +63,27 @@ at install/update time only — never at launch. A failed install or update
 leaves `current` (and the installed app / shortcut) untouched; `rollback`
 flips the pointer back to the previous release dir, which is kept on disk,
 and re-stages it.
+
+### Build flavor (macOS)
+
+`install.sh` builds one of two backends, recorded in `$STATE_DIR/flavor`:
+
+- `electron` (default): `desktop:pack` bundle — the web/terminal fallback
+  path. This is what every existing install already is.
+- `native`: `native:pack` bundle — the GPUI shell (`herdr-ui`) staged as
+  `hoxay.app` by hoxay's `scripts/build-native.ts`. Requires the Rust
+  toolchain the repo `mise.toml` pins (rebuildup/hoxay#734); ad-hoc
+  signed, local distribution only.
+
+Selection order: `--flavor`/`--native`/`--electron` flag, `HOXAY_FLAVOR`
+env, the recorded flavor, then `electron`. `update.sh` forwards its
+arguments to `install.sh`, so it keeps whichever flavor is recorded —
+passing `--flavor`/`--native`/`--electron` to `update.sh` switches
+backend deliberately. Both flavors produce the same bundle id
+(`com.github.rebuildup.herdr-t3`), so a flavor switch upgrades the same
+app identity in place; `verify` reports the recorded flavor and warns
+when the release checkout only carries the other flavor's build output.
+Windows stays Electron-only until GPUI packaging exists there.
 
 `verify --live` additionally checks that the app process is running, the
 herdr endpoint is reachable (macOS: `~/.config/herdr/herdr.sock`; Windows:

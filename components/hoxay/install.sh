@@ -13,8 +13,11 @@
 # exist side by side; the `current_app` pointer selects the active one and
 # only the active one stays registered with Launch Services.
 #
-# Usage: install.sh [ref]
+# Usage: install.sh [--flavor electron|native|--native|--electron] [ref]
 #   ref: a v* tag or a full commit SHA (default: newest v* tag on origin).
+#   flavor: electron builds the desktop:pack bundle (default/web fallback);
+#           native builds the GPUI shell via native:pack. Defaults to the
+#           recorded install flavor so update.sh keeps the same backend.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -32,6 +35,29 @@ APP_FILE="$STATE_DIR/current_app"
 INSTALLED_FILE="$STATE_DIR/installed"
 LOG_DIR="$STATE_DIR/logs"
 mkdir -p "$RELEASES_DIR" "$LOG_DIR" "$APPS_DIR"
+
+# Product flavor: electron (default, web fallback) or native (GPUI shell).
+# Resolution order: --flavor/--native/--electron flag, HOXAY_FLAVOR env,
+# the recorded install flavor, then electron. The chosen flavor is written
+# back to $STATE_DIR/flavor so update.sh keeps the same backend.
+flavor="${HOXAY_FLAVOR:-$(current_flavor "$STATE_DIR")}"
+ref_arg=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --flavor)
+      [[ $# -ge 2 ]] || die "--flavor needs electron or native"
+      flavor="$2"; shift 2 ;;
+    --flavor=*)
+      flavor="${1#--flavor=}"; shift ;;
+    --native) flavor="native"; shift ;;
+    --electron) flavor="electron"; shift ;;
+    *)
+      [[ -z "$ref_arg" ]] || die "unexpected argument: $1"
+      ref_arg="$1"; shift ;;
+  esac
+done
+[[ "$flavor" == "electron" || "$flavor" == "native" ]] \
+  || die "unknown flavor: $flavor (expected electron or native)"
 
 resolve_ref() {
   local ref="${1:-}"
@@ -51,7 +77,7 @@ resolve_ref() {
   printf '%s' "$ref"
 }
 
-ref="$(resolve_ref "${1:-}")"
+ref="$(resolve_ref "$ref_arg")"
 name="$(printf '%s' "$ref" | tr '/:' '__')"
 target="$RELEASES_DIR/$name"
 
@@ -101,14 +127,25 @@ MISE_ISOLATED_ENV=(
   "MISE_IGNORED_CONFIG_PATHS=$MISE_IGNORED_CONFIG_PATHS_VALUE"
 )
 
-(cd "$target" \
-  && env "${MISE_ISOLATED_ENV[@]}" mise install --locked >/dev/null \
-  && bun install --frozen-lockfile \
-  && CSC_IDENTITY_AUTO_DISCOVERY=false bun run desktop:pack) \
-  || die "build failed for $name; installed app left untouched"
+if [[ "$flavor" == "native" ]]; then
+  # GPUI shell: scripts/build-native.ts builds herdr-ui and stages
+  # native-dist/hoxay.app (ad-hoc signed). Requires the Rust toolchain the
+  # repo mise.toml pins (hoxay #734).
+  (cd "$target" \
+    && env "${MISE_ISOLATED_ENV[@]}" mise install --locked >/dev/null \
+    && bun install --frozen-lockfile \
+    && bun run native:pack) \
+    || die "native build failed for $name; installed app left untouched"
+else
+  (cd "$target" \
+    && env "${MISE_ISOLATED_ENV[@]}" mise install --locked >/dev/null \
+    && bun install --frozen-lockfile \
+    && CSC_IDENTITY_AUTO_DISCOVERY=false bun run desktop:pack) \
+    || die "build failed for $name; installed app left untouched"
+fi
 
-built="$(built_app_of "$target")"
-[[ -n "$built" ]] || die "no .app built under $target/release"
+built="$(built_app_of "$target" "$flavor")"
+[[ -n "$built" ]] || die "no $flavor .app built under $target"
 [[ "$(bundle_id_of "$built")" == "$BUNDLE_ID" ]] \
   || die "built app has unexpected bundle id: $(bundle_id_of "$built")"
 
@@ -120,4 +157,5 @@ register_active_app "$dst"
 printf '%s\n' "$name" > "$CURRENT_FILE"
 printf '%s\n' "$dst" > "$APP_FILE"
 printf '%s\n%s\n' "$name" "$commit" > "$INSTALLED_FILE"
-log "installed $name ($commit) -> $dst"
+printf '%s\n' "$flavor" > "$STATE_DIR/flavor"
+log "installed $name ($commit, $flavor) -> $dst"
