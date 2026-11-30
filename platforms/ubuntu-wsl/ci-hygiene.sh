@@ -63,4 +63,16 @@ if command -v journalctl >/dev/null 2>&1; then
   journalctl --vacuum-size=200M >/dev/null 2>&1 || true
 fi
 
+# --- fstrim: return freed blocks to the sparse VHDX ---
+# Deletions above only free space inside the guest; the ext4.vhdx on the
+# Windows host shrinks only when the blocks are discarded. sudo -n keeps
+# this non-interactive and silently skips hosts without passwordless sudo.
+if command -v fstrim >/dev/null 2>&1; then
+  if sudo -n fstrim -av >/dev/null 2>&1; then
+    log "fstrim done"
+  else
+    log "WARN: fstrim skipped or failed"
+  fi
+fi
+
 log "done"
