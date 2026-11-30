@@ -11,16 +11,45 @@ $ErrorActionPreference = 'Stop'
 # restores the machine's module path.
 
 $repo = Resolve-Path (Join-Path $PSScriptRoot '..')
-$helper = Join-Path $repo 'platforms\windows-11\ps-module-path.ps1'
+$helper = Join-Path $repo 'platforms/windows-11/ps-module-path.ps1'
 if (-not (Test-Path -LiteralPath $helper)) { throw "missing helper: $helper" }
+
+$entries = @(
+    'platforms/windows-11/converge.ps1'
+    'platforms/windows-11/verify.ps1'
+)
+
+$windowsPowerShell = Get-Command powershell.exe -ErrorAction SilentlyContinue
+# The behavioural part needs a Windows PowerShell 5.1 parent: the shadowed
+# module has to be what the child process autoloads, and that is only
+# reproducible when the parent already runs on 5.1.
+$isWindowsPowerShell = $PSVersionTable.PSVersion.Major -lt 7
 
 $root = Join-Path ([System.IO.Path]::GetTempPath()) "pc-setup-psmodulepath-$([guid]::NewGuid())"
 New-Item -ItemType Directory -Force -Path $root | Out-Null
 
 try {
+    if (-not $windowsPowerShell -or -not $isWindowsPowerShell) {
+        . $helper
+        if (Reset-WindowsPowerShellModulePath) {
+            throw 'the helper must not change the module path under PowerShell 7'
+        }
+        Write-Host 'ok      PowerShell 7 keeps its own module path'
+
+        foreach ($entry in $entries) {
+            $text = Get-Content -LiteralPath (Join-Path $repo $entry) -Raw
+            if (-not $text.Contains('Reset-WindowsPowerShellModulePath')) {
+                throw "$entry does not reset the Windows PowerShell module path"
+            }
+        }
+        Write-Host 'ok      converge and verification apply the reset'
+        Write-Host 'ok      Windows PowerShell module path rules verified'
+        return
+    }
+
     # An empty module with the name of the 5.1 Utility module. Autoloading it
     # hides every cmdlet the real module provides.
-    $shadow = Join-Path $root 'shadow\Microsoft.PowerShell.Utility'
+    $shadow = Join-Path $root 'shadow/Microsoft.PowerShell.Utility'
     New-Item -ItemType Directory -Force -Path $shadow | Out-Null
     @'
 @{
@@ -47,7 +76,7 @@ if (Get-Command Import-PowerShellDataFile -ErrorAction SilentlyContinue) { Write
     $env:PSModulePath = (Join-Path $root 'shadow') + ';' + $oldModulePath
 
     try {
-        $output = @(& powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $probe 2>&1 |
+        $output = @(& $windowsPowerShell.Source -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $probe 2>&1 |
             ForEach-Object { [string]$_ })
     }
     finally {
@@ -71,7 +100,7 @@ if (Get-Command Get-FileHash -ErrorAction SilentlyContinue) { Write-Output 'has-
 '@ | Set-Content -LiteralPath $control
     $env:PSModulePath = (Join-Path $root 'shadow') + ';' + $oldModulePath
     try {
-        $controlOutput = @(& powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $control 2>&1 |
+        $controlOutput = @(& $windowsPowerShell.Source -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $control 2>&1 |
             ForEach-Object { [string]$_ })
     }
     finally {
@@ -83,7 +112,7 @@ if (Get-Command Get-FileHash -ErrorAction SilentlyContinue) { Write-Output 'has-
     Write-Host 'ok      the shadowed module reproduces the failure'
 
     # The two entry points have to apply the reset.
-    foreach ($entry in 'platforms\windows-11\converge.ps1', 'platforms\windows-11\verify.ps1') {
+    foreach ($entry in $entries) {
         $text2 = Get-Content -LiteralPath (Join-Path $repo $entry) -Raw
         if (-not $text2.Contains('Reset-WindowsPowerShellModulePath')) {
             throw "$entry does not reset the Windows PowerShell module path"
