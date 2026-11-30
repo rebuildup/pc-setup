@@ -210,26 +210,32 @@ apply_mise() {
     return 0
   fi
 
-  local previous_target="" rc=0 lock_before="" lock_after=""
-  previous_target="$(readlink "$mise_config_path" 2>/dev/null || true)"
+  local previous_config="" rc=0 lock_before="" lock_after=""
+  # The machine-global config is a copy of the repository's config, so the
+  # previous content has to be read before the apply replaces it. It is what
+  # the dsh-declaration check below compares against the deployed config.
+  if [[ -f "$mise_config_path" ]]; then
+    previous_config="$(cat "$mise_config_path" 2>/dev/null || true)"
+  fi
   lock_before="$(git -C "$deploy_dir" hash-object mise.global.lock 2>/dev/null || true)"
 
   # apply-global-mise.sh runs one unlocked `mise install gh` before its auth check.
-  # Without MISE_LOCKED=1, mise writes lock-time provenance into the linked
-  # mise.global.lock (observed: ~650 added lines in the deployment checkout).
-  # MISE_LOCKED=1 keeps that write from happening. The lock hash is compared
-  # afterwards as a safety net; the script reports a change and never restores it.
+  # Without MISE_LOCKED=1, mise writes lock-time provenance into the machine's
+  # lock (observed: ~650 added lines in the deployment checkout while the lock
+  # was a symlink into it). The lock is a copy now, so that rewrite lands in the
+  # copy; MISE_LOCKED=1 keeps it from happening at all. The lock hash is
+  # compared afterwards as a safety net; the script reports a change and never
+  # restores it.
   #
-  # apply-global-mise.sh links the config into the deployment checkout and then
+  # apply-global-mise.sh copies the config from the deployment checkout and then
   # runs `mise install --locked`. A failed install is not rolled back: mise
   # installs are additive, the previous versions stay on disk, and the status
-  # report lists what is missing. Rolling the link back would reintroduce the
-  # dirty work checkout that this step exists to remove.
+  # report lists what is missing.
   if MISE_LOCKED=1 "$deploy_dir/scripts/apply-global-mise.sh" >>"$log_file" 2>&1; then
     if grep -Fq 'using committed mise global lock' "$log_file"; then
-      record mise-apply ok "config linked to deploy checkout; locked install ok"
+      record mise-apply ok "config applied from deploy checkout; locked install ok"
     else
-      record mise-apply ok "config linked to deploy checkout; install ok without a committed lock"
+      record mise-apply ok "config applied from deploy checkout; install ok without a committed lock"
     fi
   else
     rc=$?
@@ -242,8 +248,8 @@ apply_mise() {
   fi
 
   # Known caveat (ADR-0016): npm:@deepseek-ai/dsh exists only in unmerged PR #154.
-  if [[ -n "$previous_target" && -f "$previous_target" ]] \
-    && grep -Fq 'deepseek-ai/dsh' "$previous_target" \
+  if [[ -n "$previous_config" ]] \
+    && grep -Fq 'deepseek-ai/dsh' <<<"$previous_config" \
     && ! grep -Fq 'deepseek-ai/dsh' "$deploy_dir/mise.global.toml"; then
     record dsh-declaration pending "npm:@deepseek-ai/dsh is declared only in unmerged PR #154; dsh is no longer managed by main"
   fi

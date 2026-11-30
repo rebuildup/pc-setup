@@ -71,7 +71,7 @@ log "building $name ($commit)"
 
 # `mise install --locked` must see only the checkout's own mise.toml /
 # mise.lock. On managed machines the user-global config
-# (~/.config/mise/config.toml, symlinked to pc-setup's mise.global.toml)
+# (~/.config/mise/config.toml, a copy of pc-setup's mise.global.toml)
 # is also discovered as an ancestor config and pins machine-global tools
 # that are absent from the repo lockfile, failing --locked installs
 # (rebuildup/pc-setup#245). Point the global config at an empty file and
@@ -80,10 +80,12 @@ log "building $name ($commit)"
 MISE_EMPTY_GLOBAL="$STATE_DIR/mise-empty-global.toml"
 : > "$MISE_EMPTY_GLOBAL"
 # mise compares the CANONICAL path of a discovered config file against the
-# ignore list, so a config that is symlinked into the user config dir
-# (e.g. ~/.config/mise/config.toml -> pc-setup's mise.global.toml) has to be
-# ignored by its real path too — excluding the directory alone would not
-# keep the global pins out of the build (rebuildup/pc-setup#245).
+# ignore list. The global config is a copy of the repository's config, so the
+# directory exclusion is enough for a managed machine; a config that is
+# symlinked into the user config dir (a machine that still uses the old
+# symlink layout) has to be ignored by its real path too — excluding the
+# directory alone would not keep the global pins out of the build
+# (rebuildup/pc-setup#245).
 # ~/.tool-versions is read by mise's ancestor discovery as well, and the
 # managed state dir lives under the home directory — a tool pinned there
 # that the repo lockfile does not know would fail `--locked` too.

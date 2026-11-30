@@ -372,8 +372,11 @@ jobs:
           : > "$source_lock"
           ./scripts/apply-global-mise.sh
 
-          test -L "$target_lock"
-          test "$(readlink "$target_lock")" = "$source_lock"
+          # The machine-global lock is a copy of the repository's lock, never a
+          # symlink into the checkout: a symlink lets an unlocked install
+          # rewrite the repository's tracked lock file (rebuildup/pc-setup#282).
+          test ! -L "$target_lock"
+          cmp -s "$source_lock" "$target_lock"
           grep -Fxq -- "-C $HOME install --locked" "$log"
 
           : > "$log"
