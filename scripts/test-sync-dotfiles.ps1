@@ -111,3 +111,7 @@ finally {
 }
 
 Write-Host 'ok      dotfiles sync rules verified'
+
+# A native command inside the test leaves $LASTEXITCODE at the refusal path's
+# exit code, which pwsh -File would report as the script's exit code.
+exit 0
