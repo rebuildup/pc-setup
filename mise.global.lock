@@ -37,33 +37,33 @@ url = "https://github.com/google-antigravity/antigravity-cli/releases/download/1
 url_api = "https://api.github.com/repos/google-antigravity/antigravity-cli/releases/assets/774858003"
 
 [[tools.agy]]
-version = "1.5.18"
+version = "1.5.20"
 backend = "aqua:google-antigravity/antigravity-cli"
 specifiers = ["latest"]
 
 [tools.agy."platforms.linux-x64"]
-checksum = "sha256:a4960723ed9cf5b5ac72ed541db8df4d62741795261eb93a4681006ccb23d5ad"
+checksum = "sha256:7a29d559fed896471a846e067023eee84e4bed60654f1dd0c9e00f70671565eb"
 checksum_source = "mise-versions"
-url = "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.18/agy_cli_linux_x64.tar.gz"
-url_api = "https://api.github.com/repos/google-antigravity/antigravity-cli/releases/assets/794515272"
+url = "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.20/agy_cli_linux_x64.tar.gz"
+url_api = "https://api.github.com/repos/google-antigravity/antigravity-cli/releases/assets/806921578"
 
 [tools.agy."platforms.macos-arm64"]
-checksum = "sha256:f154fdbe81885c36565b74615a9ef6c7c92fb9c2bc29acb0a300bc5990691871"
+checksum = "sha256:361b26b1425890022e53d38c8ad5744fe769ead87cc1ec81c722f2c8d1ee7d2e"
 checksum_source = "mise-versions"
-url = "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.18/agy_cli_mac_arm64.tar.gz"
-url_api = "https://api.github.com/repos/google-antigravity/antigravity-cli/releases/assets/794515564"
+url = "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.20/agy_cli_mac_arm64.tar.gz"
+url_api = "https://api.github.com/repos/google-antigravity/antigravity-cli/releases/assets/806921808"
 
 [tools.agy."platforms.macos-x64"]
-checksum = "sha256:113e058df8c3e488c90f64ebb1dbdf7763ca01af7027ecfd73ae189f3c530366"
+checksum = "sha256:57f24d7068cf49f023759a3f930cd9aabc40e973b754d300d2a7191bbec1e13a"
 checksum_source = "mise-versions"
-url = "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.18/agy_cli_mac_x64.tar.gz"
-url_api = "https://api.github.com/repos/google-antigravity/antigravity-cli/releases/assets/794515264"
+url = "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.20/agy_cli_mac_x64.tar.gz"
+url_api = "https://api.github.com/repos/google-antigravity/antigravity-cli/releases/assets/806921583"
 
 [tools.agy."platforms.windows-x64"]
-checksum = "sha256:3f705965ba256add649a68be8834f73185034bdf206a457255b8a3d3c0497cac"
+checksum = "sha256:a5980b15ee373157734f78b897a37e27e3868af4341a3ef97f247ec6185c9d5f"
 checksum_source = "mise-versions"
-url = "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.18/agy_cli_windows_x64.zip"
-url_api = "https://api.github.com/repos/google-antigravity/antigravity-cli/releases/assets/794515569"
+url = "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.20/agy_cli_windows_x64.zip"
+url_api = "https://api.github.com/repos/google-antigravity/antigravity-cli/releases/assets/806921815"
 
 [[tools.bat]]
 version = "0.27.0"
@@ -189,7 +189,7 @@ backend = "cargo:rust-mcp-stack/rust-mcp-filesystem"
 specifiers = ["tag:v0.4.2"]
 
 [[tools."cargo:tauri-cli"]]
-version = "2.12.6"
+version = "2.13.0"
 backend = "cargo:tauri-cli"
 specifiers = ["latest"]
 
@@ -443,7 +443,7 @@ url_api = "https://api.github.com/repos/herdrdev/herdr/releases/assets/640898234
 provenance = "github-attestations"
 
 [[tools."github:rebuildup/skill-graph"]]
-version = "0.4.1"
+version = "0.5.0"
 backend = "github:rebuildup/skill-graph"
 specifiers = ["latest"]
 
@@ -451,13 +451,13 @@ specifiers = ["latest"]
 asset_pattern = "skill-graph-x86_64-unknown-linux-gnu.tar.gz"
 
 [tools."github:rebuildup/skill-graph"."platforms.linux-x64"]
-checksum = "sha256:9a3bd54a15f849f794a43842abb2be9078d2c5ac60820f12b024335f73b32679"
-checksum_source = "mise-versions"
-url = "https://github.com/rebuildup/skill-graph/releases/download/v0.4.1/skill-graph-x86_64-unknown-linux-gnu.tar.gz"
-url_api = "https://api.github.com/repos/rebuildup/skill-graph/releases/assets/800532655"
+checksum = "sha256:0312687375a0e782548a605f355ee84f0d83a36afdc06eb3c751f1c465284ba8"
+url = "https://github.com/rebuildup/skill-graph/releases/download/v0.5.0/skill-graph-x86_64-unknown-linux-gnu.tar.gz"
+url_api = "https://api.github.com/repos/rebuildup/skill-graph/releases/assets/807136749"
+provenance = "github-attestations"
 
 [[tools."github:rebuildup/skill-graph"]]
-version = "0.4.1"
+version = "0.5.0"
 backend = "github:rebuildup/skill-graph"
 specifiers = ["latest"]
 
@@ -465,13 +465,13 @@ specifiers = ["latest"]
 asset_pattern = "skill-graph-aarch64-apple-darwin.tar.gz"
 
 [tools."github:rebuildup/skill-graph"."platforms.macos-arm64"]
-checksum = "sha256:98e7a3d9368079233953569b194bfbfd371d9ce59d9fd802ca2c8d24a5b932b0"
-checksum_source = "mise-versions"
-url = "https://github.com/rebuildup/skill-graph/releases/download/v0.4.1/skill-graph-aarch64-apple-darwin.tar.gz"
-url_api = "https://api.github.com/repos/rebuildup/skill-graph/releases/assets/800532603"
+checksum = "sha256:689f863d1544f7701df4754e8b80fe0b898a1d9bd7adefb5de4e1281567b1e4b"
+url = "https://github.com/rebuildup/skill-graph/releases/download/v0.5.0/skill-graph-aarch64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/rebuildup/skill-graph/releases/assets/807136753"
+provenance = "github-attestations"
 
 [[tools."github:rebuildup/skill-graph"]]
-version = "0.4.1"
+version = "0.5.0"
 backend = "github:rebuildup/skill-graph"
 specifiers = ["latest"]
 
@@ -479,10 +479,10 @@ specifiers = ["latest"]
 asset_pattern = "skill-graph-x86_64-apple-darwin.tar.gz"
 
 [tools."github:rebuildup/skill-graph"."platforms.macos-x64"]
-checksum = "sha256:7ca6d062bf232ed0b227ad6a7d9775ae45be8976e6bc96d78dfde6b181ce6596"
-checksum_source = "mise-versions"
-url = "https://github.com/rebuildup/skill-graph/releases/download/v0.4.1/skill-graph-x86_64-apple-darwin.tar.gz"
-url_api = "https://api.github.com/repos/rebuildup/skill-graph/releases/assets/800532653"
+checksum = "sha256:2be972397da9cd21a2ee563ff775ea721968455fac8375a648bf2f0e6be404a0"
+url = "https://github.com/rebuildup/skill-graph/releases/download/v0.5.0/skill-graph-x86_64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/rebuildup/skill-graph/releases/assets/807136752"
+provenance = "github-attestations"
 
 [[tools.herdr]]
 version = "0.9.5"
@@ -609,13 +609,13 @@ url = "https://nodejs.org/dist/v26.13.1/node-v26.13.1-win-x64.zip"
 
 [[tools."npm:@deepseek-ai/dsh"]]
 version = "0.2.0-rc.2"
-aube = { path = ".mise/locks/mise.global/npm-deepseek-ai-dsh/0.2.0-rc.2", digest = "sha256:06e5503210d11ed2f5b1cbc48fb2566d9008aafacb3560253a31bc40a55d06e3" }
+aube = { path = ".mise/locks/mise.global/npm-deepseek-ai-dsh/0.2.0-rc.2", digest = "sha256:f652b845d70c7c5a4a3e69fdc2ae1c22734beee7f980aca59a228fa35e5f8f0f" }
 backend = "npm:@deepseek-ai/dsh"
 specifiers = ["0.2.0-rc.2"]
 
 [[tools."npm:@earendil-works/pi-coding-agent"]]
 version = "1.7.0"
-aube = { path = ".mise/locks/mise.global/npm-earendil-works-pi-coding-agent/1.7.0", digest = "sha256:cf594769d8399b02be7c4a4a191a3026ef44b763a42b664db277b59f81fd9067" }
+aube = { path = ".mise/locks/mise.global/npm-earendil-works-pi-coding-agent/1.7.0", digest = "sha256:52bc723a155d846c4a9c9730230c427c536c4c78f273c7af524014ea18b56097" }
 backend = "npm:@earendil-works/pi-coding-agent"
 specifiers = ["latest"]
 
@@ -641,33 +641,33 @@ backend = "npm:npkill"
 specifiers = ["latest"]
 
 [[tools.oh-my-pi]]
-version = "19.2.1"
+version = "19.3.0"
 backend = "github:can1357/oh-my-pi"
 specifiers = ["latest"]
 
 [tools.oh-my-pi."platforms.linux-x64"]
-checksum = "sha256:e8b937f9bf023baa147bdd300ad5421af0a6ef8b1f350c47a9a93d5fca94feca"
+checksum = "sha256:426c08121237d300912ae86359bc3d5c56feb52e0b8b2159d7ec782468faed96"
 checksum_source = "mise-versions"
-url = "https://github.com/can1357/oh-my-pi/releases/download/v19.2.1/omp-linux-x64"
-url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/792397292"
+url = "https://github.com/can1357/oh-my-pi/releases/download/v19.3.0/omp-linux-x64"
+url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/806514428"
 
 [tools.oh-my-pi."platforms.macos-arm64"]
-checksum = "sha256:43943119837612b2da72250ab7efe22ff8ca239eabebd4f702f34e3a144fdd3d"
+checksum = "sha256:4272ebfb50198999c5dce3789f431d680d7be53ca782abe3d08da8e186366d83"
 checksum_source = "mise-versions"
-url = "https://github.com/can1357/oh-my-pi/releases/download/v19.2.1/omp-darwin-arm64"
-url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/792397302"
+url = "https://github.com/can1357/oh-my-pi/releases/download/v19.3.0/omp-darwin-arm64"
+url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/806514436"
 
 [tools.oh-my-pi."platforms.macos-x64"]
-checksum = "sha256:4face26750f5679857a606a61df22b1587925d4b308d5938de470d8c780cd871"
+checksum = "sha256:5ff95f2bda3798c1c2e341f2b201ca9d5a87a9a7b4085adfdad1c9a3b959301d"
 checksum_source = "mise-versions"
-url = "https://github.com/can1357/oh-my-pi/releases/download/v19.2.1/omp-darwin-x64"
-url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/792397300"
+url = "https://github.com/can1357/oh-my-pi/releases/download/v19.3.0/omp-darwin-x64"
+url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/806514432"
 
 [tools.oh-my-pi."platforms.windows-x64"]
-checksum = "sha256:2d039b068497333c2e23c06531ed50314edb9ec96123fa1a5d24a78316a1e5db"
+checksum = "sha256:b8361858a0232c01dd852e51ed2be313990b6b68cdf8253760cb9a78cd0c4931"
 checksum_source = "mise-versions"
-url = "https://github.com/can1357/oh-my-pi/releases/download/v19.2.1/omp-windows-x64.exe"
-url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/792397294"
+url = "https://github.com/can1357/oh-my-pi/releases/download/v19.3.0/omp-windows-x64.exe"
+url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/806514431"
 
 [[tools.pnpm]]
 version = "12.23.0"
