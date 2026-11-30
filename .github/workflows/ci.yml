@@ -338,6 +338,24 @@ jobs:
           fi
           grep -Fxq "120s|5|-C $HOME install|token=set" "$log"
 
+      # Another machine's reachability is not this machine's configuration
+      # state: a devices sync that fails only because a node is unreachable is
+      # recorded as pending, so the hourly convergence keeps reporting the
+      # real result.
+      - name: Validate the devices sync failure classification
+        shell: pwsh
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+
+          $converge = Get-Content -LiteralPath ./platforms/windows-11/converge.ps1 -Raw
+          if (-not $converge.Contains("Add-Step 'devices-sync' 'pending'")) {
+            throw 'the devices sync step must record an unreachable node as pending.'
+          }
+          if (-not $converge.Contains('unavailable or rejected')) {
+            throw 'the devices sync step must recognise the reachability failure.'
+          }
+
       - name: Validate global lock adoption
         run: |
           set -euo pipefail

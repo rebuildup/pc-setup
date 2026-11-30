@@ -325,11 +325,22 @@ sync_devices() {
   fi
 
   local rc=0
-  if (cd "$dotfiles_dir" && PATH="$HOME/.local/share/mise/shims:$PATH" bun "$devices_script" sync </dev/null >>"$log_file" 2>&1); then
+  local devices_output=""
+  if devices_output="$(cd "$dotfiles_dir" && PATH="$HOME/.local/share/mise/shims:$PATH" bun "$devices_script" sync </dev/null 2>&1)"; then
+    printf '%s\n' "$devices_output" >>"$log_file"
     record devices-sync ok "devices sync converged"
   else
     rc=$?
-    record devices-sync error "devices sync exited $rc; see $log_file"
+    printf '%s\n' "$devices_output" >>"$log_file"
+    # Another machine's reachability is not this machine's configuration state:
+    # the local definitions were applied and only the unreachable nodes stay
+    # pending. Failing the whole convergence for a machine that happens to be
+    # offline hides the real result (rebuildup/pc-setup#289).
+    if printf '%s' "$devices_output" | grep -Fq 'unavailable or rejected'; then
+      record devices-sync pending "some devices are unreachable or rejected; the local definitions are applied and the unreachable nodes stay pending; see $log_file"
+    else
+      record devices-sync error "devices sync exited $rc; see $log_file"
+    fi
   fi
 }
 
