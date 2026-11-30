@@ -22,7 +22,7 @@ function Invoke-Sync {
     $previousPreference = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     try {
-        & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $syncScript `
+        & $shell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $syncScript `
             -DotfilesDir $DotfilesDir -RepoUrl $RepoUrl -Ref 'main' *> $null
         return $LASTEXITCODE
     }
@@ -30,6 +30,15 @@ function Invoke-Sync {
         $ErrorActionPreference = $previousPreference
     }
 }
+
+# The script under test is a Windows entry point, but the test itself has to
+# run wherever the repository's CI runs. pwsh is preferred; Windows PowerShell
+# is the fallback for a machine that only has it.
+$pwsh = Get-Command pwsh -ErrorAction SilentlyContinue
+$windowsPowerShell = Get-Command powershell.exe -ErrorAction SilentlyContinue
+if ($pwsh) { $shell = $pwsh.Source }
+elseif ($windowsPowerShell) { $shell = $windowsPowerShell.Source }
+else { throw 'neither pwsh nor powershell.exe is available' }
 
 $root = Join-Path ([System.IO.Path]::GetTempPath()) "pc-setup-sync-dotfiles-$([guid]::NewGuid())"
 $origin = Join-Path $root 'origin'
@@ -62,11 +71,11 @@ try {
     & git -C $checkout checkout --quiet -b 'release/res-integration'
     Set-Content -LiteralPath (Join-Path $checkout 'release.txt') -Value 'release'
     & git -C $checkout add -A
-    & git -C $checkout commit --quiet -m 'release'
+    & git -C $checkout -c user.email='ci@example.invalid' -c user.name='CI' commit --quiet -m 'release'
     & git -C $checkout push --quiet origin 'release/res-integration'
     if ($LASTEXITCODE -ne 0) { throw 'could not push the release branch' }
 
-    & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $syncScript `
+    & $shell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $syncScript `
         -DotfilesDir $checkout -RepoUrl $originUrl -Ref 'main' | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "sync-dotfiles.ps1 exited $LASTEXITCODE" }
 
