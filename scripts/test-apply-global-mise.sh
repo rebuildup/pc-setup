@@ -149,4 +149,18 @@ if ! cmp -s "$source_config" "$config_target"; then
 fi
 printf 'ok      the legacy symlink state is migrated to copies\n'
 
+# When the repository no longer publishes a lock, the machine's copy is stale
+# and has to go, otherwise mise keeps installing from an abandoned lock.
+rm -f "$source_lock"
+"$apply_script" > "$root/apply6.log" 2>&1 || {
+  cat "$root/apply6.log" >&2
+  printf 'the apply must succeed without a committed lock\n' >&2
+  exit 1
+}
+if [ -e "$lock_target" ]; then
+  printf 'the stale machine-global lock copy was kept\n' >&2
+  exit 1
+fi
+printf 'ok      a stale machine-global lock copy is removed\n'
+
 printf 'ok      machine-global mise apply rules verified\n'

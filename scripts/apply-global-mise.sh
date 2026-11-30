@@ -95,6 +95,14 @@ while IFS= read -r stale_backup; do
 done < <(find "$(dirname "$target_config")" -maxdepth 1 -name "$(basename "$target_config").pc-setup-backup-*" -type f 2>/dev/null | sort -r)
 
 if [[ -f "$source_lock" ]]; then
+  # The lock belongs to this script together with the machine-global config: the
+  # managed marker on the config is the ownership proof. A lock that sits next
+  # to a config this repository did not write is somebody else's and is never
+  # replaced.
+  if [[ -f "$target_lock" && ! -L "$target_lock" && "$config_state_value" != "managed" && "$config_state_value" != "empty" ]]; then
+    printf 'refusing to overwrite unmanaged mise global lock: %s\n' "$target_lock" >&2
+    exit 1
+  fi
   lock_tmp="${target_lock}.pc-setup-tmp.$$"
   cp "$source_lock" "$lock_tmp"
   mv -f "$lock_tmp" "$target_lock"
@@ -117,6 +125,12 @@ if [[ -f "$source_lock" ]]; then
 elif [[ -L "$target_lock" ]]; then
   rm "$target_lock"
   printf 'removed stale managed mise global lock link: %s\n' "$target_lock"
+elif [[ -f "$target_lock" && ( "$config_state_value" == "managed" || "$config_state_value" == "empty" ) ]]; then
+  # The machine's lock is a copy of the repository's lock. When the repository
+  # no longer publishes one, the copy is stale and has to go, otherwise mise
+  # keeps installing from a lock the repository abandoned.
+  rm -f "$target_lock"
+  printf 'removed the stale mise global lock copy: %s\n' "$target_lock"
 fi
 
 export MISE_HTTP_TIMEOUT="${MISE_HTTP_TIMEOUT:-120s}"
