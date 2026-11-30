@@ -29,33 +29,41 @@ if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
   fi
 fi
 
-# --- _work: delete regenerable build dirs untouched for >7 days ---
-# Runners with an active job are excluded entirely.
-busy_dirs=$(pgrep -af 'actions-runner-[a-z0-9-]+/bin/Runner\.Worker' \
-  | grep -o 'actions-runner-[a-z0-9-]*' | sort -u || true)
-log "busy runner dirs: ${busy_dirs:-none}"
-
+# --- _work: delete regenerable build dirs in stale repo checkouts ---
+# Granularity is per repo checkout (_work/<repo>/), not per runner: a
+# runner busy on repo A says nothing about repo B's stale target/. A
+# checkout is "fresh" when any entry inside was modified in the last 24h
+# — find exits at the first hit, and timeout bounds the scan on huge
+# stale trees (timeout => treated as fresh => skipped, conservative).
+fresh_file=$(mktemp "${TMPDIR:-/tmp}/ci-hygiene-fresh.XXXXXX")
 for work in "$HOME"/actions-runner-*/_work; do
   [ -d "$work" ] || continue
-  name=$(basename "$(dirname "$work")")
-  if printf '%s\n' "$busy_dirs" | grep -qx "$name"; then
-    log "skip $name (job active)"
-    continue
-  fi
-  # target/ (cargo, gradle), node_modules, .next, DerivedData — all
-  # regenerable. -mtime +7 on the dir itself; a dir being written to has a
-  # fresh mtime on at least its top level in practice, and 7 days of no
-  # writes means no job has touched it.
-  find "$work" -xdev -type d \
-    \( -name target -o -name node_modules -o -name .next -o -name DerivedData \) \
-    -prune -mtime +7 -print0 2>/dev/null |
-  while IFS= read -r -d '' d; do
-    sz=$(du -sh "$d" 2>/dev/null | cut -f1)
-    rm -rf "$d" && log "removed $d ($sz)"
+  for repo in "$work"/*/; do
+    [ -d "$repo" ] || continue
+    rname=$(basename "$repo")
+    # runner bookkeeping dirs are not repo checkouts
+    case "$rname" in _*) continue ;; esac
+    # Stale only when find completes successfully AND finds no entry
+    # modified in the last 24h. Timeout (124) or any find error is
+    # treated as unverifiable => skip, never clean on uncertainty.
+    : >"$fresh_file"
+    if timeout 60 find "$repo" -xdev -mmin -1440 -print -quit \
+      >"$fresh_file" 2>/dev/null && [ ! -s "$fresh_file" ]; then
+      # Nothing written in 24h: regenerable build dirs are safe to drop.
+      # target/ (cargo, gradle), node_modules, .next, DerivedData.
+      if find "$repo" -xdev -type d \
+        \( -name target -o -name node_modules -o -name .next -o -name DerivedData \) \
+        -prune -exec rm -rf {} + 2>/dev/null; then
+        log "cleaned stale build dirs in $rname"
+      fi
+    else
+      log "skip $rname (fresh <24h or scan unverifiable)"
+    fi
   done
   # stale _temp files (>1 day) — runner cleans these per job anyway
   find "$work/_temp" -xdev -type f -mtime +1 -delete 2>/dev/null || true
 done
+rm -f "$fresh_file"
 
 # --- journald: keep runner/job logs bounded ---
 if command -v journalctl >/dev/null 2>&1; then
