@@ -154,6 +154,14 @@ if stale:
     raise SystemExit(f"ADR index references absent files: {', '.join(stale)}")
 PY
 
+printf 'Checking the machine-global mise apply rules...\n'
+# scripts/apply-global-mise.sh has to write copies of the repository config and
+# lock, never symlinks into the checkout. A symlink let `mise use -g` and an
+# unlocked install modify the deployment checkout, and a dirty deployment
+# checkout is refused by converge, so the machine stopped adopting `main`
+# (rebuildup/pc-setup#282).
+bash scripts/test-apply-global-mise.sh
+
 printf 'Checking macOS container runtime contract...\n'
 grep -Fq "bash \"\$repo_root/platforms/macos/containers/install.sh\"" scripts/apply-platform.sh
 grep -Fq "mise -C \"\$HOME\" bootstrap packages apply" scripts/apply-global-mise.sh
