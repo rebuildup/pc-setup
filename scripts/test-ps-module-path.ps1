@@ -23,8 +23,6 @@ $entries = @(
 . $helper
 
 $machineModulePath = [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')
-if (-not $machineModulePath) { throw 'the machine has no PSModulePath' }
-
 Write-Host "--- machine module path: $machineModulePath"
 
 if ($PSVersionTable.PSVersion.Major -ge 7) {
@@ -37,6 +35,11 @@ if ($PSVersionTable.PSVersion.Major -ge 7) {
         throw 'the helper changed the module path under PowerShell 7'
     }
     Write-Host 'ok      PowerShell 7 keeps its own module path'
+}
+elseif (-not $machineModulePath) {
+    # No machine module path (a non-Windows host): nothing to restore, and
+    # nothing to assert about the 5.1 cmdlet set.
+    Write-Host 'ok      no machine module path to restore on this host'
 }
 else {
     # A path that carries PowerShell 7's module directory, like the one a
