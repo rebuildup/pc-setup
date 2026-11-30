@@ -48,12 +48,16 @@ if (-not (Test-Path -LiteralPath $SourceConfig)) {
 $targetDir = Split-Path -Parent $TargetConfig
 New-Item -ItemType Directory -Path $targetDir -Force | Out-Null
 
-if (Test-Path -LiteralPath $TargetConfig) {
-    $firstLine = Get-Content -LiteralPath $TargetConfig -TotalCount 1
-    if ($firstLine -ne $ManagedMarker) {
-        throw "refusing to overwrite unmanaged mise global config: $TargetConfig"
-    }
-}
+# The protection rules for the config target live in mise-config-target.ps1 so
+# they can be exercised directly (scripts/test-mise-config-target.ps1).
+. (Join-Path $PSScriptRoot 'mise-config-target.ps1')
+
+# A config that already holds content is only overwritten when this repository
+# wrote it (the managed marker). A zero-length file holds no user content at
+# all: it is the residue of an interrupted write, and refusing to touch it
+# would leave the machine without any machine-global config and without a way
+# to get one back, because every later run would refuse as well (issue #281).
+Assert-MiseConfigOverwritable -Path $TargetConfig -ManagedMarker $ManagedMarker | Out-Null
 
 # Windows-only rewrites of the shared machine-global config live in
 # scripts/windows-mise-config.ps1 so CI can exercise them directly.
@@ -68,16 +72,34 @@ if (Test-Path -LiteralPath $TargetConfig) {
     $existingContent = [System.IO.File]::ReadAllText($TargetConfig)
     if ($existingContent -ne $targetContent) {
         $backup = "$TargetConfig.pc-setup-backup-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
-        Copy-Item -LiteralPath $TargetConfig -Destination $backup
+        Copy-Item -LiteralPath $TargetConfig -Destination $backup -Force
         Write-Host "backup  $backup"
     }
 }
 
-[System.IO.File]::WriteAllText($TargetConfig, $targetContent, (New-Object System.Text.UTF8Encoding($false)))
+# Write atomically. WriteAllText truncates before it writes, so an interrupted
+# run (scheduled task killed, machine suspended, power loss) leaves a
+# zero-length machine-global config behind. Every mise shim then fails with
+# "No version is set for shim: ..." and the marker guard above refuses to
+# repair the file, which is how this machine ended up without any
+# machine-global config at all (issue #281). Writing a sibling file first and
+# replacing the target as a whole leaves the target either the old content or
+# the new content, never a partial write.
+Write-MiseConfigAtomic -Path $TargetConfig -Content $targetContent
 Write-Host "synced  $TargetConfig <- $SourceConfig"
 
+# The backup files above are kept per content change, which made the config
+# directory grow without bound (26 files in one month on the audited machine).
+# Keep the most recent ones and drop the rest, so the residue does not
+# accumulate again (issue #281).
+foreach ($pruned in (Remove-StaleMiseConfigBackups -Path $TargetConfig -Keep 5)) {
+    Write-Host "pruned  $pruned"
+}
+
 if (Test-Path -LiteralPath $SourceLock) {
-    Copy-Item -LiteralPath $SourceLock -Destination $TargetLock -Force
+    # Copy atomically for the same reason the config is written atomically: a
+    # truncated lock breaks `mise install --locked` for every tool it covers.
+    Copy-MiseFileAtomic -Source $SourceLock -Destination $TargetLock
     Write-Host "synced  $TargetLock <- $SourceLock"
 
     # The lock references its dependency sidecars by a path relative to the

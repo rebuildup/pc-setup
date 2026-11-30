@@ -956,6 +956,14 @@ jobs:
         shell: pwsh
         run: ./scripts/test-windows-mise-config.ps1
 
+      # scripts/test-mise-config-target.ps1 exercises the protection rules for
+      # the machine-global mise config target (scripts/mise-config-target.ps1):
+      # an empty config has to be adoptable, an unmanaged one has to be
+      # refused, and the write has to replace the target as a whole.
+      - name: Validate machine-global mise config target rules
+        shell: pwsh
+        run: ./scripts/test-mise-config-target.ps1
+
       - name: Validate the apply keeps the committed lock read-only
         shell: pwsh
         run: |
@@ -1007,6 +1015,51 @@ jobs:
             # The caller's environment must not be left mutated.
             $leftover = [Environment]::GetEnvironmentVariable('MISE_LOCKED', 'Process')
             if ($leftover) { throw "apply left MISE_LOCKED set in the caller: '$leftover'" }
+          }
+          finally {
+            $env:PATH = $oldPath
+            Remove-Item Env:MISE_GLOBAL_CONFIG_FILE, Env:MISE_GITHUB_TOKEN, Env:MISE_LOCKED -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+          }
+
+      # Regression: an interrupted apply left the machine-global config at zero
+      # bytes, and the managed-marker guard then refused to overwrite it, so
+      # every later apply failed and every mise shim stayed broken
+      # ("No version is set for shim: gh"). The apply has to adopt a zero-length
+      # config and write the rendered one.
+      - name: Validate the apply recovers an empty machine-global config
+        shell: pwsh
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+
+          $root = Join-Path ([System.IO.Path]::GetTempPath()) "pc-setup-emptyconfig-$([guid]::NewGuid())"
+          $fakeBin = Join-Path $root 'bin'
+          $target = Join-Path $root 'config.toml'
+          New-Item -ItemType Directory -Path $fakeBin -Force | Out-Null
+          $oldPath = $env:PATH
+
+          try {
+            $fakeMise = @(
+              '@echo off',
+              'exit /b 0'
+            ) -join "`r`n"
+            Set-Content -LiteralPath (Join-Path $fakeBin 'mise.cmd') -Value $fakeMise
+            $env:PATH = "$fakeBin;$oldPath"
+            $env:MISE_GLOBAL_CONFIG_FILE = $target
+            $env:MISE_GITHUB_TOKEN = 'ci-placeholder'
+
+            # The state an interrupted write leaves behind.
+            [System.IO.File]::WriteAllText($target, '')
+
+            & ./scripts/apply-global-mise.ps1 | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "apply-global-mise.ps1 exited $LASTEXITCODE" }
+
+            $content = [System.IO.File]::ReadAllText($target)
+            if ($content.Length -eq 0) { throw 'the apply left the machine-global config empty' }
+            if (-not $content.StartsWith('# Managed by rebuildup/pc-setup.')) {
+              throw 'the apply did not write a managed config'
+            }
           }
           finally {
             $env:PATH = $oldPath
