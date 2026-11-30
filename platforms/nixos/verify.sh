@@ -82,6 +82,7 @@ commands=(
   claude
   opencode
   devin
+  res
   wt
   herdr
   npkill

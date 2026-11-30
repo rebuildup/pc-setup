@@ -70,6 +70,9 @@ herdr = { version = "latest", os = ["linux", "macos"] }
 # `crate` names the crate because the rtk repository holds more than one.
 "cargo:rtk-ai/rtk" = { version = "tag:v0.42.4", crate = "rtk", depends = ["rust"], os = ["windows"] }
 "cargo:rust-mcp-stack/rust-mcp-filesystem" = { version = "tag:v0.4.2", depends = ["rust"], os = ["windows"] }
+# res (Device Resource Utility): the crates.io package is
+# `device-resource-utility`; it provides the `res` CLI on every OS.
+"cargo:device-resource-utility" = { version = "latest", depends = ["rust"] }
 
 ripgrep = "latest"
 fd = "latest"
