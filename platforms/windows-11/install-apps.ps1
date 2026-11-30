@@ -1,10 +1,21 @@
 [CmdletBinding()]
 param(
-    [string]$InventoryPath = (Join-Path $PSScriptRoot 'apps.psd1')
+    [string]$InventoryPath = ''
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+
+# Windows PowerShell 5.1 does not populate $PSScriptRoot while the param block
+# is evaluated, so a default value that uses it fails there with
+# "Split-Path: cannot bind argument to parameter 'Path' because it is an empty
+# string" when the script is started with `powershell.exe -File`. The inventory
+# path is resolved after the param block instead, which works with both
+# invocation styles. An explicit -InventoryPath still wins
+# (rebuildup/pc-setup#293).
+if (-not $InventoryPath) {
+    $InventoryPath = Join-Path $PSScriptRoot 'apps.psd1'
+}
 
 if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
     throw 'winget is required to install Windows desktop applications.'

@@ -1,11 +1,20 @@
 [CmdletBinding()]
 param(
     [switch]$Injected,
-    [string]$ConfigPath = (Join-Path $PSScriptRoot 'tailscale.psd1')
+    [string]$ConfigPath = ''
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+
+# Windows PowerShell 5.1 does not populate $PSScriptRoot while the param block
+# is evaluated, so a default value that uses it fails there when the script is
+# started with `powershell.exe -File`. The config path is resolved after the
+# param block instead. An explicit -ConfigPath still wins
+# (rebuildup/pc-setup#293).
+if (-not $ConfigPath) {
+    $ConfigPath = Join-Path $PSScriptRoot 'tailscale.psd1'
+}
 
 function Resolve-Application {
     param(

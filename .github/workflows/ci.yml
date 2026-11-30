@@ -544,6 +544,35 @@ jobs:
             Remove-Item -LiteralPath $probePath -Force -ErrorAction SilentlyContinue
           }
 
+      # Windows PowerShell 5.1 does not populate $PSScriptRoot while the param
+      # block is evaluated, so a default value that uses it fails whenever the
+      # script is started with `powershell.exe -File`. The repository's Windows
+      # scripts are started that way by the converge task.
+      - name: Validate that no param default uses $PSScriptRoot
+        shell: pwsh
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+
+          $files = Get-ChildItem -Path . -Recurse -Filter '*.ps1' |
+            Where-Object { $_.FullName -notmatch '[\\/]\.git[\\/]' }
+          foreach ($file in $files) {
+            $errors = $null
+            $ast = [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$null, [ref]$errors)
+            if (-not $ast -or -not $ast.ParamBlock) { continue }
+            foreach ($parameter in $ast.ParamBlock.Parameters) {
+              if (-not $parameter.DefaultValue) { continue }
+              $uses = $parameter.DefaultValue.FindAll({
+                  param($node)
+                  $node -is [System.Management.Automation.Language.VariableExpressionAst] -and
+                    $node.VariablePath.UserPath -eq 'PSScriptRoot'
+                }, $true)
+              if ($uses.Count -gt 0) {
+                throw "$($file.FullName): the param default of `$$($parameter.Name.VariablePath.UserPath) uses `$PSScriptRoot, which Windows PowerShell 5.1 does not populate while the param block is evaluated."
+              }
+            }
+          }
+
       - name: Validate Notion MSIX boundary
         shell: pwsh
         run: |
