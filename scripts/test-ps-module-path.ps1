@@ -72,3 +72,7 @@ foreach ($entry in $entries) {
 Write-Host 'ok      converge and verification apply the reset'
 
 Write-Host 'ok      Windows PowerShell module path rules verified'
+
+# A native command inside the test leaves $LASTEXITCODE at a non-zero value,
+# which pwsh -File would report as the script's exit code.
+exit 0
