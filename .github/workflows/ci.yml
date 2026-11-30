@@ -751,6 +751,24 @@ jobs:
             throw 'converge.ps1 must run user-path.ps1 as a named step.'
           }
 
+      # Native Windows dotfiles linking is not canonical yet: the user-level
+      # agent configuration is owned by the WSL side until the Windows link
+      # adapter is enabled. A failing link step must not fail the machine
+      # convergence.
+      - name: Validate the Windows dotfiles link step stays non-fatal
+        shell: pwsh
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+
+          $converge = Get-Content -LiteralPath ./platforms/windows-11/converge.ps1 -Raw
+          if ($converge -notmatch "Add-Step 'dotfiles-link' 'pending'") {
+            throw 'the Windows dotfiles link step must be recorded as pending, not as an error.'
+          }
+          if ($converge -match "Add-Step 'dotfiles-link' 'error'") {
+            throw 'the Windows dotfiles link step must not be recorded as an error.'
+          }
+
       - name: Validate converge survives a step error and always reports
         shell: pwsh
         run: |

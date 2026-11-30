@@ -284,7 +284,7 @@ function Invoke-DotfilesSync {
     }
     $link = Join-Path (Join-Path $DotfilesDir 'script') 'link.ps1'
     if (-not (Test-Path -LiteralPath $link)) {
-        Add-Step 'dotfiles-link' 'error' ($link + ' is missing')
+        Add-Step 'dotfiles-link' 'pending' ($link + ' is missing; native Windows dotfiles linking is not canonical yet')
         return
     }
     # -Apply is adoption-first in link.ps1: it creates absent links and never
@@ -302,7 +302,12 @@ function Invoke-DotfilesSync {
             $why = '; ' + ([string]$conflict[0]).Trim()
             if ($why.Length -gt 200) { $why = $why.Substring(0, 200) }
         }
-        Add-Step 'dotfiles-link' 'error' ('link.ps1 exited ' + $LASTEXITCODE + $why + '; see ' + $script:LogFile)
+        # Native Windows dotfiles linking is not canonical yet: the user-level
+        # agent configuration is owned by the WSL side until the Windows link
+        # adapter is enabled (platforms/windows-11/README.md). A failure here is
+        # therefore recorded as pending instead of failing the machine
+        # convergence (rebuildup/pc-setup#288).
+        Add-Step 'dotfiles-link' 'pending' ('link.ps1 exited ' + $LASTEXITCODE + $why + '; native Windows dotfiles linking is not canonical yet; see ' + $script:LogFile)
     }
 }
 
