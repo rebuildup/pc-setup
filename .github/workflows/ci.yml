@@ -802,6 +802,14 @@ jobs:
             throw 'converge.ps1 must treat an unwritable status report as a failed run.'
           }
 
+      # scripts/test-sync-dotfiles.ps1 exercises the Windows counterpart of
+      # scripts/sync-dotfiles.sh against a real git fixture: a checkout left on
+      # a release branch has to converge onto main, and a dirty or non-git path
+      # has to be refused.
+      - name: Validate dotfiles sync convergence
+        shell: pwsh
+        run: ./scripts/test-sync-dotfiles.ps1
+
       - name: Validate best-effort Windows desktop apps
         shell: pwsh
         run: |

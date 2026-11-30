@@ -272,9 +272,27 @@ function Invoke-DotfilesSync {
             return
         }
         $fetch = Invoke-Git -Dir $DotfilesDir -GitArgs @('fetch', '--quiet', 'origin', 'main')
-        $merge = Invoke-Git -Dir $DotfilesDir -GitArgs @('merge', '--quiet', '--ff-only', 'origin/main')
-        if ($fetch.Code -ne 0 -or $merge.Code -ne 0) {
-            Add-Step 'dotfiles-sync' 'error' 'fetch or fast-forward of dotfiles origin/main failed'
+        if ($fetch.Code -ne 0) {
+            Add-Step 'dotfiles-sync' 'error' 'fetch of dotfiles origin/main failed'
+            return
+        }
+        # The sync itself lives in scripts/sync-dotfiles.ps1, the Windows
+        # counterpart of scripts/sync-dotfiles.sh, so the machine-global dotfiles
+        # checkout converges the same way on every OS. In particular the checkout
+        # is moved onto main before it is fast-forwarded: a checkout left on a
+        # release branch cannot fast-forward to origin/main and would fail on
+        # every run (rebuildup/pc-setup#283).
+        $syncScript = Join-Path (Join-Path $DeployDir 'scripts') 'sync-dotfiles.ps1'
+        if (-not (Test-Path -LiteralPath $syncScript)) {
+            Add-Step 'dotfiles-sync' 'skipped' 'no sync-dotfiles.ps1 in the deploy checkout'
+            return
+        }
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $syncScript `
+            -DotfilesDir $DotfilesDir -RepoUrl $DotfilesRepoUrl -Ref 'main' *>&1 |
+            ForEach-Object { Write-Log ([string]$_) }
+        $syncCode = $LASTEXITCODE
+        if ($syncCode -ne 0) {
+            Add-Step 'dotfiles-sync' 'error' ('sync-dotfiles.ps1 exited ' + $syncCode + '; see ' + $script:LogFile)
             return
         }
         Add-Step 'dotfiles-sync' 'ok' ('fast-forwarded ' + $DotfilesDir)

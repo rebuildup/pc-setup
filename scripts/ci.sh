@@ -618,4 +618,13 @@ grep -Fq 'cannot modify the parent shell PATH' bootstrap.sh
 grep -Fq 'source ~/.bashrc' bootstrap.sh
 grep -Fq 'bootstrap.sh | bash && source ~/.bashrc' platforms/ubuntu-wsl/README.md
 
+printf 'Checking the Windows dotfiles sync rules...\n'
+if command -v pwsh >/dev/null 2>&1; then
+  # scripts/sync-dotfiles.ps1 is the Windows counterpart of
+  # scripts/sync-dotfiles.sh. A machine-global dotfiles checkout that was left
+  # on a release branch has to be moved onto main before it is fast-forwarded,
+  # and a dirty or non-git path has to be refused (rebuildup/pc-setup#283).
+  pwsh -NoProfile -NonInteractive -File scripts/test-sync-dotfiles.ps1
+fi
+
 printf 'All repository checks passed.\n'
