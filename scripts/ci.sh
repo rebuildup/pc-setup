@@ -509,6 +509,8 @@ grep -Fq 'windows-mise-config.ps1' scripts/apply-global-mise.ps1
 if command -v pwsh >/dev/null 2>&1; then
   printf 'Running Windows mise config renderer checks...\n'
   pwsh -NoProfile -NonInteractive -File scripts/test-windows-mise-config.ps1
+  printf 'Running machine-global mise config target checks...\n'
+  pwsh -NoProfile -NonInteractive -File scripts/test-mise-config-target.ps1
 fi
 
 # Both CI steps that run apply-global-mise.sh under a strict fake mise have to
