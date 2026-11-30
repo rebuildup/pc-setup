@@ -400,6 +400,15 @@ PY
 
 grep -Fq 'bash scripts/apply-platform.sh' mise.toml
 
+printf 'Checking the devices sync failure classification...\n'
+# Another machine's reachability is not this machine's configuration state. A
+# devices sync that fails only because a node is unreachable is recorded as
+# pending, so the hourly convergence keeps reporting the real result
+# (rebuildup/pc-setup#289).
+grep -Fq "unavailable or rejected" scripts/converge.sh
+grep -Fq "record devices-sync pending" scripts/converge.sh
+grep -Fq "Add-Step 'devices-sync' 'pending'" platforms/windows-11/converge.ps1
+
 printf 'Checking macOS Kanata service contract...\n'
 python3 - <<'PY'
 import plistlib

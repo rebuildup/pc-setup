@@ -335,10 +335,11 @@ function Sync-Devices {
     $previousPath = $env:PATH
     $env:PATH = (Join-Path $env:LOCALAPPDATA 'mise\shims') + ';' + $env:PATH
     $code = 0
+    $devicesOut = @()
     try {
         Push-Location $DotfilesDir
         try {
-            & $bunPath $devicesScript sync *>> $script:LogFile
+            $devicesOut = @(& $bunPath $devicesScript sync *>&1 | ForEach-Object { [string]$_ })
             $code = $LASTEXITCODE
         } finally {
             Pop-Location
@@ -346,9 +347,18 @@ function Sync-Devices {
     } finally {
         $env:PATH = $previousPath
     }
+    $devicesOut | ForEach-Object { Write-Log $_ }
     if ($code -eq 0) {
         Add-Step 'devices-sync' 'ok' 'devices sync converged'
-    } else {
+    }
+    elseif (($devicesOut -join "`n") -match 'unavailable or rejected') {
+        # Another machine's reachability is not this machine's configuration
+        # state: the local definitions were applied and only the unreachable
+        # nodes stay pending. Failing the whole convergence for a machine that
+        # happens to be offline hides the real result (rebuildup/pc-setup#289).
+        Add-Step 'devices-sync' 'pending' ('some devices are unreachable or rejected; the local definitions are applied and the unreachable nodes stay pending; see ' + $script:LogFile)
+    }
+    else {
         Add-Step 'devices-sync' 'error' ('devices sync exited ' + $code + '; see ' + $script:LogFile)
     }
 }
