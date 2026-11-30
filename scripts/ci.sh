@@ -615,6 +615,15 @@ for template, installer, render_name in checks:
     print(f"ok      {template} marker and placeholders match {installer}")
 PY
 
+printf 'Checking the Windows PowerShell module path rules...\n'
+if command -v pwsh >/dev/null 2>&1; then
+  # Windows PowerShell 5.1 inherits PowerShell 7's PSModulePath when it is
+  # started from a PowerShell 7 session and then loses its own cmdlets
+  # (Get-FileHash, Import-PowerShellDataFile). The converge and verification
+  # entry points restore the machine's module path (rebuildup/pc-setup#287).
+  pwsh -NoProfile -NonInteractive -File scripts/test-ps-module-path.ps1
+fi
+
 printf 'Checking executable bits...\n'
 for script in "${shell_scripts[@]}"; do
   if [[ ! -x "$script" ]]; then

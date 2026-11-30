@@ -880,6 +880,17 @@ jobs:
             Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
           }
 
+      # scripts/test-ps-module-path.ps1 checks that Windows PowerShell 5.1 keeps
+      # its own cmdlet set when the process is started from a PowerShell 7
+      # session, which hands it PowerShell 7's PSModulePath. The behavioural
+      # part needs a 5.1 parent, so the test runs once with PowerShell 7 (the
+      # static contract) and once with Windows PowerShell 5.1.
+      - name: Validate the Windows PowerShell module path
+        shell: pwsh
+        run: |
+          ./scripts/test-ps-module-path.ps1
+          powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ./scripts/test-ps-module-path.ps1
+
       - name: Validate adoption of existing installs
         shell: pwsh
         run: |
