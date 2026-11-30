@@ -14,13 +14,19 @@ log() { echo "[ci-hygiene $(date -Is)] $*"; }
 
 # --- docker: prune anything unused for more than 72h ---
 if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
-  docker system prune -af --filter "until=72h" && log "docker system prune done" \
-    || log "WARN: docker system prune failed"
+  if docker system prune -af --filter "until=72h"; then
+    log "docker system prune done"
+  else
+    log "WARN: docker system prune failed"
+  fi
   # volume prune has no until= filter; only unreferenced volumes are removed.
   # GH Actions service containers are deleted post-job, so their anonymous
   # volumes are already orphaned by the time this runs.
-  docker volume prune -f && log "docker volume prune done" \
-    || log "WARN: docker volume prune failed"
+  if docker volume prune -f; then
+    log "docker volume prune done"
+  else
+    log "WARN: docker volume prune failed"
+  fi
 fi
 
 # --- _work: delete regenerable build dirs untouched for >7 days ---
