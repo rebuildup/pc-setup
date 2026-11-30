@@ -393,6 +393,43 @@ run_verify() {
   fi
 }
 
+# ci-hygiene: self-hosted runner fleet maintenance (docker prune, _work
+# cleanup, journald vacuum). WSL-only; installs systemd USER units from the
+# deploy checkout. Idempotent: units are rewritten every run and the timer is
+# re-enabled only when it is not already active. Machines without
+# actions-runner-* dirs or a reachable user manager record a skip.
+install_ci_hygiene() {
+  if [[ "$(uname -s)" != "Linux" ]] || ! is_wsl; then
+    return 0
+  fi
+  if ! compgen -G "$HOME/actions-runner-*/_work" >/dev/null; then
+    return 0
+  fi
+  if ! command -v systemctl >/dev/null 2>&1 \
+    || ! systemctl --user show-environment >/dev/null 2>&1; then
+    record ci-hygiene skipped "systemd user manager not reachable"
+    return 0
+  fi
+
+  local unit_dir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+  local deploy_platform="$deploy_dir/platforms/ubuntu-wsl"
+  mkdir -p "$unit_dir"
+
+  # Render the service unit: @DEPLOY_DIR@ points at this deployment checkout
+  # so the timer always runs the converged copy of the script.
+  sed "s|@DEPLOY_DIR@|$deploy_dir|g" \
+    "$deploy_platform/ci-hygiene.service.in" >"$unit_dir/ci-hygiene.service"
+  cp "$deploy_platform/ci-hygiene.timer.in" "$unit_dir/ci-hygiene.timer"
+  chmod +x "$deploy_platform/ci-hygiene.sh"
+
+  if systemctl --user daemon-reload >/dev/null 2>&1 \
+    && systemctl --user enable --now ci-hygiene.timer >/dev/null 2>&1; then
+    record ci-hygiene ok "user units installed; ci-hygiene.timer enabled"
+  else
+    record ci-hygiene error "could not enable ci-hygiene.timer; see $log_file"
+  fi
+}
+
 exit_code_from_steps() {
   if grep -Eq $'\t(error|fail)\t' "$steps_file"; then
     return 1
@@ -424,6 +461,7 @@ main() {
   sync_dotfiles
   sync_devices
   run_verify
+  install_ci_hygiene
 
   local rc=0
   exit_code_from_steps || rc=$?

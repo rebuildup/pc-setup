@@ -1,0 +1,10 @@
+# managed-by: rebuildup/pc-setup platforms/ubuntu-wsl/ci-hygiene units
+[Unit]
+Description=CI runner fleet hygiene (docker prune + _work cleanup)
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash "@DEPLOY_DIR@/platforms/ubuntu-wsl/ci-hygiene.sh"
+Nice=10
+IOSchedulingClass=idle
