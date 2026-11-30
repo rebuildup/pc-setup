@@ -5,10 +5,13 @@
 #   - docker: only resources unused for >72h; running containers and their
 #     images/networks are never touched
 #   - _work: regenerable build dirs (target/, node_modules, .next,
-#     DerivedData) untouched for >7 days, and only inside runner dirs with
-#     no active Runner.Worker — a busy runner is skipped entirely
+#     DerivedData) — repo checkouts with no writes in 24h are cleaned
+#     entirely; fresh checkouts still drop regenerable dirs untouched
+#     for >7 days
 #   - journald: vacuum to a bounded size so runner/job logs cannot fill the
 #     distribution filesystem
+#   - fstrim: discard freed blocks so the sparse VHDX returns space to the
+#     Windows host
 set -uo pipefail
 log() { echo "[ci-hygiene $(date -Is)] $*"; }
 
@@ -47,8 +50,12 @@ for work in "$HOME"/actions-runner-*/_work; do
     # modified in the last 24h. Timeout (124) or any find error is
     # treated as unverifiable => skip, never clean on uncertainty.
     : >"$fresh_file"
-    if timeout 60 find "$repo" -xdev -mmin -1440 -print -quit \
-      >"$fresh_file" 2>/dev/null && [ ! -s "$fresh_file" ]; then
+    if ! timeout 60 find "$repo" -xdev -mmin -1440 -print -quit \
+      >"$fresh_file" 2>/dev/null; then
+      log "skip $rname (scan unverifiable)"
+      continue
+    fi
+    if [ ! -s "$fresh_file" ]; then
       # Nothing written in 24h: regenerable build dirs are safe to drop.
       # target/ (cargo, gradle), node_modules, .next, DerivedData.
       if find "$repo" -xdev -type d \
@@ -57,7 +64,19 @@ for work in "$HOME"/actions-runner-*/_work; do
         log "cleaned stale build dirs in $rname"
       fi
     else
-      log "skip $rname (fresh <24h or scan unverifiable)"
+      # Fresh checkout: still drop regenerable dirs with no writes in
+      # >7 days (checked out daily but not rebuilt by recent jobs).
+      # The dir scan is depth-bounded and timed; timeout/error => skip.
+      while IFS= read -r -d '' d; do
+        : >"$fresh_file"
+        if timeout 30 find "$d" -xdev -maxdepth 4 -mmin -10080 \
+          -print -quit >"$fresh_file" 2>/dev/null && [ ! -s "$fresh_file" ]; then
+          rm -rf "$d" && log "removed stale $d"
+        fi
+      done < <(timeout 120 find "$repo" -xdev -type d \
+        \( -name target -o -name node_modules -o -name .next -o -name DerivedData \) \
+        -prune -print0 2>/dev/null)
+      log "skip $rname build dirs (fresh <24h)"
     fi
   done
   # stale _temp files (>1 day) — runner cleans these per job anyway
