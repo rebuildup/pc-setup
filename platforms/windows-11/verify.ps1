@@ -750,7 +750,7 @@ foreach ($n in $Names) {
             @{ key = 'github:herdrdev/herdr'; command = 'herdr'; args = @('--version') },
             @{ key = 'github:alibaba/open-code-review'; command = 'ocr'; args = @('--version') },
             @{ key = 'github:casey/just'; command = 'just';     args = @('--version') },
-            @{ key = 'cargo:tauri-cli'; command = 'cargo-tauri'; args = @('--version') }
+            @{ key = 'aqua:tauri-apps/tauri/cargo-tauri'; command = 'cargo-tauri'; args = @('--version') }
         )
         $execBroken = New-Object System.Collections.Generic.List[string]
         foreach ($tool in $executableTools) {

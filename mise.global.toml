@@ -65,8 +65,10 @@ herdr = { version = "latest", os = ["linux", "macos"] }
 # cargo-generate, cargo-ndk, just, llmfit and wasm-pack ship per-target
 # binaries on GitHub Releases and are declared as github: backend entries
 # below (ADR-0031 binary-first). They keep their Windows scoping.
-"cargo:cargo-update" = { version = "latest", depends = ["rust"], os = ["windows"] }
-"cargo:tauri-cli" = { version = "latest", depends = ["rust"], os = ["windows"] }
+# cargo-update is intentionally absent: `cargo update` has been a built-in
+# cargo subcommand for years, so the crates.io package only duplicated it.
+# tauri-cli ships prebuilt binaries through the aqua registry entry.
+"aqua:tauri-apps/tauri/cargo-tauri" = { version = "latest", os = ["windows"] }
 # Git sources resolve to the default branch unless the version names a tag,
 # branch or rev. The tags below keep the code this machine runs today, and
 # `crate` names the crate because the rtk repository holds more than one.
