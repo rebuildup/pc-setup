@@ -1,11 +1,14 @@
 # Managed by rebuildup/pc-setup.
 # Machine-wide portable CLI/runtime defaults. Project configs override these values.
 
-# The `rust` tool exports RUSTUP_TOOLCHAIN, which rustup ranks above a
-# project's rust-toolchain.toml. Letting mise read rust-toolchain.toml makes
-# the project's pin the selected mise version, so RUSTUP_TOOLCHAIN carries the
-# project pin; a project mise.toml `rust` entry still wins as usual, and the
-# global `rust = "stable"` applies only where a project declares neither.
+# Rust is intentionally absent from the machine-global set (ADR-0031 §3):
+# every former cargo:/github: Rust CLI either moved to project-local management
+# or was excluded, so no global function needs a Rust toolchain. Rust projects
+# declare rust via rust-toolchain.toml or their own mise.toml.
+
+# Letting mise read rust-toolchain.toml idiomatically is what makes the
+# project pin the selected mise version for project-scoped Rust; the setting
+# installs nothing globally.
 [settings]
 idiomatic_version_file_enable_tools = ["rust"]
 
@@ -14,13 +17,6 @@ node = "26"
 python = "3.14"
 bun = "latest"
 pnpm = "latest"
-# mise manages Rust on every OS; the core:rust backend drives rustup underneath.
-# The Windows exception (a renderer-injected `disable_tools = ["rust"]`) was
-# removed on 2026-11-04: that machine had no standalone rustup, so the guard only
-# hid mise's own rustup + stable toolchain and left `cargo` unreachable.
-# platforms/windows-11/README.md records the incident history and the no-coexistence
-# rule that replaces the guard.
-rust = "stable"
 
 gh = "latest"
 infisical = "latest"
@@ -50,30 +46,18 @@ herdr = { version = "latest", os = ["linux", "macos"] }
 # dependency graph. Machines that need it install it in the project instead.
 # See ADR-0023.
 
-"npm:npkill" = { version = "latest", depends = ["node"] }
-
-# Rust CLI tools, installed by the cargo backend with the mise-managed Rust
-# toolchain; `depends = ["rust"]` installs the toolchain first. The
-# Windows-scoped ones are the tools this machine had as `cargo install`
-# binaries; they stay scoped to Windows until the other platforms declare
-# them too.
-"cargo:cargo-clean-all" = { version = "latest", depends = ["rust"] }
-"cargo:cargo-cleaner" = { version = "latest", depends = ["rust"] }
-# cargo-compete and atcoder-cli (ac) are AtCoder-domain tools managed by the
-# contest workspace mise.toml files (ADR-0031); they are intentionally absent
-# from the machine-global set.
-# cargo-generate, cargo-ndk, just, llmfit and wasm-pack ship per-target
-# binaries on GitHub Releases and are declared as github: backend entries
-# below (ADR-0031 binary-first). They keep their Windows scoping.
-# cargo-update is intentionally absent: `cargo update` has been a built-in
-# cargo subcommand for years, so the crates.io package only duplicated it.
-# tauri-cli ships prebuilt binaries through the aqua registry entry.
-"aqua:tauri-apps/tauri/cargo-tauri" = { version = "latest", os = ["windows"] }
-# rust-mcp-filesystem ships no release assets (upstream issue
-# rust-mcp-stack/rust-mcp-filesystem#103 tracks binary distribution), so it
-# stays on the cargo backend with a tag pin. rtk ships per-target binaries on
-# rtk-ai/rtk releases and is declared as a github: backend below.
-"cargo:rust-mcp-stack/rust-mcp-filesystem" = { version = "tag:v0.4.2", depends = ["rust"], os = ["windows"] }
+# Rust-ecosystem CLIs are intentionally absent from the machine-global set
+# (ADR-0031 §1/§3): none of them has a device-common consumer, so they are
+# project-local concerns regardless of how they are distributed.
+# cargo-clean-all / cargo-cleaner (cache hygiene; `cargo clean` covers the
+# need), cargo-generate / cargo-ndk / cargo-tauri / wasm-pack / just /
+# llmfit (build or scaffolding tools for specific project types), rtk
+# (LLM-output proxy used ad hoc, not by any launcher or script),
+# rust-mcp-filesystem (MCP server for Rust projects) and cargo-xwin
+# (cross-compile helper) all left the global set. cargo-compete, ac and
+# cargo-update were already excluded earlier. If a machine-wide consumer
+# appears, declare the tool in the consuming scope instead of re-adding it
+# here.
 # res (Device Resource Utility) is declared as a github: backend below;
 # ADR-0031 binary-first replaces the former cargo:device-resource-utility entry.
 ripgrep = "latest"
@@ -108,7 +92,7 @@ oh-my-pi = "latest"
 # Devin CLI (Cognition) runs locally in the terminal; the npm package ships a
 # Node launcher plus a per-platform native binary as an optional dependency.
 # npm remains the channel because the launcher resolves the platform package
-# at install time, and Node.js stays in the global set for dsh/npkill anyway.
+# at install time, and Node.js stays in the global set for dsh anyway.
 "npm:devin" = { version = "latest", depends = ["node"] }
 # ruby is intentionally absent from the machine-global set: no dotfiles script,
 # pc-setup verifier, or project mise.toml consumes it, so language runtimes stay
@@ -208,110 +192,6 @@ macos-x64 = { asset_pattern = "pi-darwin-x64.tar.gz" }
 macos-arm64 = { asset_pattern = "pi-darwin-arm64.tar.gz" }
 windows-x64 = { asset_pattern = "pi-windows-x64.zip" }
 windows-arm64 = { asset_pattern = "pi-windows-arm64.zip" }
-
-# Rust CLI tools that ship per-target binaries on GitHub Releases. Each keeps
-# the Windows scoping the cargo: entries had; `{{version}}` expands to the
-# resolved release version inside asset_pattern. just and wasm-pack publish
-# musl-only Linux builds; the musl binaries are static and run on glibc
-# (verified on Ubuntu/WSL), so linux-* maps to the musl assets.
-[tools."github:cargo-generate/cargo-generate"]
-version = "latest"
-bin = "cargo-generate"
-os = ["windows"]
-
-[tools."github:cargo-generate/cargo-generate".platforms]
-linux-x64 = { asset_pattern = "cargo-generate-v{{version}}-x86_64-unknown-linux-gnu.tar.gz" }
-linux-arm64 = { asset_pattern = "cargo-generate-v{{version}}-aarch64-unknown-linux-gnu.tar.gz" }
-macos-x64 = { asset_pattern = "cargo-generate-v{{version}}-x86_64-apple-darwin.tar.gz" }
-macos-arm64 = { asset_pattern = "cargo-generate-v{{version}}-aarch64-apple-darwin.tar.gz" }
-windows-x64 = { asset_pattern = "cargo-generate-v{{version}}-x86_64-pc-windows-msvc.tar.gz" }
-windows-arm64 = { asset_pattern = "cargo-generate-v{{version}}-aarch64-pc-windows-msvc.tar.gz" }
-
-[tools."github:bbqsrc/cargo-ndk"]
-version = "latest"
-bin = "cargo-ndk"
-os = ["windows"]
-
-[tools."github:bbqsrc/cargo-ndk".platforms]
-linux-x64 = { asset_pattern = "cargo-ndk-x86_64-unknown-linux-gnu-v{{version}}.tgz" }
-linux-arm64 = { asset_pattern = "cargo-ndk-aarch64-unknown-linux-gnu-v{{version}}.tgz" }
-macos-x64 = { asset_pattern = "cargo-ndk-x86_64-apple-darwin-v{{version}}.tgz" }
-macos-arm64 = { asset_pattern = "cargo-ndk-aarch64-apple-darwin-v{{version}}.tgz" }
-windows-x64 = { asset_pattern = "cargo-ndk-x86_64-pc-windows-msvc-v{{version}}.zip" }
-windows-arm64 = { asset_pattern = "cargo-ndk-aarch64-pc-windows-msvc-v{{version}}.zip" }
-
-[tools."github:AlexsJones/llmfit"]
-version = "latest"
-bin = "llmfit"
-os = ["windows"]
-
-[tools."github:AlexsJones/llmfit".platforms]
-linux-x64 = { asset_pattern = "llmfit-v{{version}}-x86_64-unknown-linux-gnu.tar.gz" }
-linux-arm64 = { asset_pattern = "llmfit-v{{version}}-aarch64-unknown-linux-gnu.tar.gz" }
-macos-x64 = { asset_pattern = "llmfit-v{{version}}-x86_64-apple-darwin.tar.gz" }
-macos-arm64 = { asset_pattern = "llmfit-v{{version}}-aarch64-apple-darwin.tar.gz" }
-windows-x64 = { asset_pattern = "llmfit-v{{version}}-x86_64-pc-windows-msvc.zip" }
-windows-arm64 = { asset_pattern = "llmfit-v{{version}}-aarch64-pc-windows-msvc.zip" }
-
-[tools."github:casey/just"]
-version = "latest"
-bin = "just"
-os = ["windows"]
-
-[tools."github:casey/just".platforms]
-linux-x64 = { asset_pattern = "just-{{version}}-x86_64-unknown-linux-musl.tar.gz" }
-linux-arm64 = { asset_pattern = "just-{{version}}-aarch64-unknown-linux-musl.tar.gz" }
-macos-x64 = { asset_pattern = "just-{{version}}-x86_64-apple-darwin.tar.gz" }
-macos-arm64 = { asset_pattern = "just-{{version}}-aarch64-apple-darwin.tar.gz" }
-windows-x64 = { asset_pattern = "just-{{version}}-x86_64-pc-windows-msvc.zip" }
-windows-arm64 = { asset_pattern = "just-{{version}}-aarch64-pc-windows-msvc.zip" }
-
-[tools."github:rustwasm/wasm-pack"]
-version = "latest"
-bin = "wasm-pack"
-os = ["windows"]
-
-[tools."github:rustwasm/wasm-pack".platforms]
-linux-x64 = { asset_pattern = "wasm-pack-v{{version}}-x86_64-unknown-linux-musl.tar.gz" }
-linux-arm64 = { asset_pattern = "wasm-pack-v{{version}}-aarch64-unknown-linux-musl.tar.gz" }
-macos-x64 = { asset_pattern = "wasm-pack-v{{version}}-x86_64-apple-darwin.tar.gz" }
-macos-arm64 = { asset_pattern = "wasm-pack-v{{version}}-aarch64-apple-darwin.tar.gz" }
-windows-x64 = { asset_pattern = "wasm-pack-v{{version}}-x86_64-pc-windows-msvc.tar.gz" }
-windows-arm64 = { asset_pattern = "wasm-pack-v{{version}}-aarch64-pc-windows-msvc.tar.gz" }
-
-# rtk (rtk-ai/rtk releases) ships rtk-<target>.{tar.gz,zip} archives with the
-# binary at the archive root. Scope covers the platforms with an observed
-# consumer: Windows had the cargo: install and macOS had a manual
-# ~/.local/bin/rtk binary. Upstream only publishes a Windows x64 asset, so
-# Windows ARM64 falls back to it (x64 emulation), same as the herdr entry
-# above; Linux has no observed consumer and stays out. Upstream issue
-# rtk-ai/rtk#5376 tracks the remaining distribution gaps.
-[tools."github:rtk-ai/rtk"]
-version = "latest"
-bin = "rtk"
-os = ["macos", "windows"]
-
-[tools."github:rtk-ai/rtk".platforms]
-macos-x64 = { asset_pattern = "rtk-x86_64-apple-darwin.tar.gz" }
-macos-arm64 = { asset_pattern = "rtk-aarch64-apple-darwin.tar.gz" }
-windows-x64 = { asset_pattern = "rtk-x86_64-pc-windows-msvc.zip" }
-windows-arm64 = { asset_pattern = "rtk-x86_64-pc-windows-msvc.zip" }
-
-# cargo-xwin (rust-cross/cargo-xwin releases) cross-compiles Rust crates to
-# Windows from non-Windows hosts; Windows itself uses the native MSVC
-# toolchain, so the entry is scoped to macOS where the manual `cargo install`
-# lived. Archives are versioned (cargo-xwin-v{{version}}-<target>.tar.gz); the
-# macOS asset is universal2 and covers both arches. Linux publishes musl-only
-# builds, which are static and would run on glibc, but no Linux/WSL machine
-# has an observed consumer, so linux stays out until one appears.
-[tools."github:rust-cross/cargo-xwin"]
-version = "latest"
-bin = "cargo-xwin"
-os = ["macos"]
-
-[tools."github:rust-cross/cargo-xwin".platforms]
-macos-x64 = { asset_pattern = "cargo-xwin-v{{version}}.universal2-apple-darwin.tar.gz" }
-macos-arm64 = { asset_pattern = "cargo-xwin-v{{version}}.universal2-apple-darwin.tar.gz" }
 
 # macOS-only host packages. This file is the machine-wide config on every OS, so
 # each entry carries an explicit `os` condition instead of living in a separate

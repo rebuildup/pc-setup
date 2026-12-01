@@ -60,7 +60,7 @@ Portable developer tools are declared once in `mise.global.toml`, which is linke
 - GitHub CLI / Infisical CLI
 - Claude Code / Codex / OpenCode / Devin
 - Worktrunk / Herdr
-- Open Code Review / npkill / cargo-clean-all
+- Open Code Review
 - ripgrep / fd / fzf / jq / bat / gdu
 - ShellCheck / Neovim
 

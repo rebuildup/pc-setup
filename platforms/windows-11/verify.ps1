@@ -351,52 +351,6 @@ else {
     Write-Ok "pwsh -> $pwshResolved"
 }
 
-Write-Host "`nRust (mise manages Rust on Windows; rustup runs underneath)"
-$rustup = Get-Command rustup -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-if (-not $rustup) {
-    Write-Fail 'rustup not found; run scripts/apply-global-mise.ps1 (mise manages Rust on Windows)'
-}
-else {
-    # `rustup run` executes the real toolchain binaries, so a toolchain whose
-    # rustc.exe/cargo.exe were removed fails here instead of passing on proxies.
-    foreach ($tool in 'rustc', 'cargo') {
-        $versionOutput = & $rustup.Source run stable $tool --version 2>&1
-        if ($LASTEXITCODE -eq 0) { Write-Ok "rustup stable $tool -> $($versionOutput | Select-Object -First 1)" } else { Write-Fail "rustup stable $tool is broken: $($versionOutput | Select-Object -First 1)" }
-    }
-    $disabled = (& mise settings get disable_tools 2>$null) -join ' '
-    if ($disabled -match 'rust') { Write-Fail 'mise disable_tools includes rust; run scripts/apply-global-mise.ps1 (Rust is mise-managed on Windows)' } else { Write-Ok 'mise does not disable the rust tool' }
-
-    # `cargo:` backend tools are built by `cargo install`, which runs the rustup
-    # proxy for rustup's *default* toolchain -- not the toolchain mise selected.
-    # core:rust leaves that default unset (or stale), so the cargo: builds can
-    # fail with "no default toolchain is configured" or "requires rustc N or
-    # newer" while rust itself still looks installed. scripts/apply-global-mise.ps1
-    # repairs this, so a mismatch here means the machine needs a re-apply.
-    $declaredRust = $null
-    foreach ($candidate in (Join-Path (Join-Path (Join-Path $env:USERPROFILE '.config') 'mise') 'config.toml'), (Join-Path $RepoRoot 'mise.global.toml')) {
-        if (-not (Test-Path -LiteralPath $candidate)) { continue }
-        foreach ($line in [System.IO.File]::ReadAllLines($candidate)) {
-            $match = [regex]::Match($line, '^\s*rust\s*=\s*"([^"]+)"')
-            if ($match.Success) { $declaredRust = $match.Groups[1].Value; break }
-            $inline = [regex]::Match($line, '^\s*rust\s*=\s*\{[^}]*version\s*=\s*"([^"]+)"')
-            if ($inline.Success) { $declaredRust = $inline.Groups[1].Value; break }
-        }
-        if ($declaredRust) { break }
-    }
-    if ($declaredRust) {
-        $defaultOutput = (& mise exec rust -- rustup default 2>&1) -join ' '
-        if ($LASTEXITCODE -ne 0) {
-            Write-Fail "rustup has no usable default toolchain (mise rust = $declaredRust); run scripts/apply-global-mise.ps1 so cargo: installs can build"
-        }
-        elseif ($defaultOutput -notmatch "(^|\s)$([regex]::Escape($declaredRust))(-\S+)?(\s|$)") {
-            Write-Fail "rustup default toolchain is '$($defaultOutput.Trim())', not mise rust = $declaredRust; run scripts/apply-global-mise.ps1 (cargo: installs build with the default toolchain)"
-        }
-        else {
-            Write-Ok "rustup default toolchain matches mise rust = $declaredRust"
-        }
-    }
-}
-
 Write-Host "`nUser PATH (ADR-0021: mise shims only, no legacy Rust proxy home)"
 # Read the unexpanded registry value so %USERPROFILE% / %LOCALAPPDATA% style
 # entries compare correctly; [Environment]::GetEnvironmentVariable('Path','User')
@@ -512,15 +466,15 @@ else {
 
 Write-Host "`nCommand capabilities"
 foreach ($commandName in @(
-    'git','gh','infisical','pwsh','code','node','python','pnpm','bun','rustc','cargo',
+    'git','gh','infisical','pwsh','code','node','python','pnpm','bun',
     'rg','fd','fzf','jq','bat','gdu','shellcheck','nvim',
     'claude','codex','opencode','devin','wt','herdr',
-    'npkill','ocr','cargo-clean-all','dotnet'
+    'ocr','dotnet'
 )) { Test-CommandPresent -Name $commandName }
 
 Write-Host "`nmise-managed commands resolve to mise (no shadowing copy earlier in PATH)"
 $miseRoot = Join-Path $env:LOCALAPPDATA 'mise'
-foreach ($commandName in @('node','python','pnpm','bun','cargo','rustc','gh','rg','fd','fzf','jq','nvim','claude','codex','herdr','infisical')) {
+foreach ($commandName in @('node','python','pnpm','bun','gh','rg','fd','fzf','jq','nvim','claude','codex','herdr','infisical')) {
     $resolved = Get-Command $commandName -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if (-not $resolved) { continue }
     if ($resolved.Source.StartsWith($miseRoot, [StringComparison]::OrdinalIgnoreCase)) { Write-Ok "$commandName -> mise" }
@@ -695,20 +649,10 @@ foreach ($n in $Names) {
             Remove-Item -LiteralPath $resolveFile, $resolveErrFile -ErrorAction SilentlyContinue
         }
 
-        # Rust: report which manager owns the winning cargo/rustc. Only shape is
-        # asserted here; the toolchain homes are checked in the Rust section. A
-        # machine without cargo/rustc is a tolerated state, so a missing command is
-        # skipped (CommandInfo is null-checked before .Source is read).
-        foreach ($rustTool in 'cargo', 'rustc') {
-            $rustCommand = Get-Command $rustTool -All -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-            if (-not $rustCommand) { continue }
-            $rustWinner = $rustCommand.Source
-            $owner = if ($rustWinner -match $miseOwnedPattern) { 'mise' } elseif ($rustWinner -match '\\\.cargo\\bin\\') { 'rustup proxy (.cargo\bin)' } else { 'other' }
-            Write-Ok "$rustTool wins from $rustWinner (owner: $owner)"
-        }
-
-        # Legacy Rust homes are orphaned but inert once RUSTUP_HOME/CARGO_HOME live
-        # under the mise data dir; they are retained until a reviewed removal
+        # Rust is project-scoped (ADR-0031): no machine-global toolchain is
+        # expected, but a project mise.toml may still install one. Legacy Rust
+        # homes are orphaned but inert once RUSTUP_HOME/CARGO_HOME live under
+        # the mise data dir; they are retained until a reviewed removal
         # (platforms/windows-11/README.md), so this is informational only.
         foreach ($legacy in (Join-Path $env:USERPROFILE '.rustup'), (Join-Path $env:USERPROFILE '.cargo')) {
             if (Test-Path -LiteralPath $legacy) { Write-WarnLocal "legacy Rust home $legacy is present (informational): retained on purpose; removal procedure in platforms/windows-11/README.md" }
@@ -735,10 +679,8 @@ foreach ($n in $Names) {
             @{ key = 'npm:devin';   command = 'devin';    args = @('--version') },
             @{ key = 'github:earendil-works/pi'; command = 'pi'; args = @('--version') },
             @{ key = 'npm:@deepseek-ai/dsh'; command = 'dsh'; args = @('--version') },
-            @{ key = 'npm:npkill';  command = 'npkill';   args = @('--version') },
             @{ key = 'worktrunk';   command = 'wt';       args = @('--version') },
             @{ key = 'oh-my-pi';    command = 'omp';      args = @('--version') },
-            @{ key = 'rust';        command = 'rustc';    args = @('--version') },
             @{ key = 'ripgrep';     command = 'rg';       args = @('--version') },
             @{ key = 'fd';          command = 'fd';       args = @('--version') },
             @{ key = 'jq';          command = 'jq';       args = @('--version') },
@@ -748,9 +690,7 @@ foreach ($n in $Names) {
             @{ key = 'shellcheck';  command = 'shellcheck'; args = @('--version') },
             @{ key = 'neovim';      command = 'nvim';     args = @('--version') },
             @{ key = 'github:herdrdev/herdr'; command = 'herdr'; args = @('--version') },
-            @{ key = 'github:alibaba/open-code-review'; command = 'ocr'; args = @('--version') },
-            @{ key = 'github:casey/just'; command = 'just';     args = @('--version') },
-            @{ key = 'aqua:tauri-apps/tauri/cargo-tauri'; command = 'cargo-tauri'; args = @('--version') }
+            @{ key = 'github:alibaba/open-code-review'; command = 'ocr'; args = @('--version') }
         )
         $execBroken = New-Object System.Collections.Generic.List[string]
         foreach ($tool in $executableTools) {
@@ -781,7 +721,7 @@ foreach ($n in $Names) {
         }
         else {
             foreach ($broken in $execBroken) {
-                Write-Fail "declared tool does not run: $broken. A mise npm/cargo install whose internal dependency tree is incomplete still reports as installed and is not repaired by a plain 'mise install'; reinstall that tool with 'mise install <key> --force'."
+                Write-Fail "declared tool does not run: $broken. A mise npm install whose internal dependency tree is incomplete still reports as installed and is not repaired by a plain 'mise install'; reinstall that tool with 'mise install <key> --force'."
             }
         }
 
@@ -789,7 +729,6 @@ foreach ($n in $Names) {
         # with "No version is set for shim". Every shim must resolve to an installed tool.
         $shimDir = Join-Path $miseData 'shims'
         if (Test-Path -LiteralPath $shimDir) {
-            $declaredCargo = @($currentVersions.Keys | Where-Object { $_ -like 'cargo:*' })
             $orphans = New-Object System.Collections.Generic.List[string]
             foreach ($shim in Get-ChildItem -LiteralPath $shimDir -Filter '*.exe' -ErrorAction SilentlyContinue) {
                 $shimName = [System.IO.Path]::GetFileNameWithoutExtension($shim.Name)
@@ -811,7 +750,7 @@ foreach ($n in $Names) {
                 Write-WarnLocal "orphan mise shims (no active version; declare the tool in mise.global.toml or remove the shim): $($orphans -join ', ')"
             }
             else {
-                Write-Ok "no orphan mise shims ($($declaredCargo.Count) cargo: tool(s) active)"
+                Write-Ok 'no orphan mise shims'
             }
         }
     }

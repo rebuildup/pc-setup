@@ -111,7 +111,6 @@ function Get-DeclaredNames {
         'fd'      = 'fd'
         'worktrunk' = 'wt'
         'oh-my-pi' = 'omp'
-        'rust'    = 'rustc'
         'node'    = 'node'
     }
     foreach ($k in $aliases.Keys) { if ($names -contains $k) { [void]$names.Add($aliases[$k]) } }
