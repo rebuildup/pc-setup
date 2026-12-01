@@ -145,29 +145,9 @@ version = "0.1.5"
 backend = "cargo:cargo-cleaner"
 specifiers = ["latest"]
 
-[[tools."cargo:cargo-generate"]]
-version = "0.26.0"
-backend = "cargo:cargo-generate"
-specifiers = ["latest"]
-
-[[tools."cargo:cargo-ndk"]]
-version = "4.1.2"
-backend = "cargo:cargo-ndk"
-specifiers = ["latest"]
-
 [[tools."cargo:cargo-update"]]
 version = "22.1.5"
 backend = "cargo:cargo-update"
-specifiers = ["latest"]
-
-[[tools."cargo:just"]]
-version = "1.59.0"
-backend = "cargo:just"
-specifiers = ["latest"]
-
-[[tools."cargo:llmfit"]]
-version = "1.1.21"
-backend = "cargo:llmfit"
 specifiers = ["latest"]
 
 [[tools."cargo:rtk-ai/rtk"]]
@@ -186,11 +166,6 @@ specifiers = ["tag:v0.4.2"]
 [[tools."cargo:tauri-cli"]]
 version = "2.13.0"
 backend = "cargo:tauri-cli"
-specifiers = ["latest"]
-
-[[tools."cargo:wasm-pack"]]
-version = "0.15.1"
-backend = "cargo:wasm-pack"
 specifiers = ["latest"]
 
 [[tools.claude]]
@@ -367,6 +342,20 @@ url = "https://github.com/cli/cli/releases/download/v2.106.0/gh_2.106.0_windows_
 url_api = "https://api.github.com/repos/cli/cli/releases/assets/793445150"
 provenance = "github-attestations"
 
+[[tools."github:AlexsJones/llmfit"]]
+version = "1.1.21"
+backend = "github:AlexsJones/llmfit"
+specifiers = ["latest"]
+
+[tools."github:AlexsJones/llmfit".options]
+asset_pattern = "llmfit-v{{ version }}-x86_64-pc-windows-msvc.zip"
+
+[tools."github:AlexsJones/llmfit"."platforms.windows-x64"]
+checksum = "sha256:c2f98f41121d01df68eb2dd4b86c3269537c8c96d24dd22de3e07e093c329d43"
+checksum_source = "mise-versions"
+url = "https://github.com/AlexsJones/llmfit/releases/download/v1.1.21/llmfit-v1.1.21-x86_64-pc-windows-msvc.zip"
+url_api = "https://api.github.com/repos/AlexsJones/llmfit/releases/assets/782898720"
+
 [[tools."github:alibaba/open-code-review"]]
 version = "1.14.4"
 backend = "github:alibaba/open-code-review"
@@ -478,6 +467,48 @@ checksum = "sha256:4b78df40b66b70bb1f7c02690294d4a0467c38f4563b2f35309b402bc77ad
 url = "https://github.com/anomalyco/opencode/releases/download/v2.4.3/opencode-windows-x64.zip"
 url_api = "https://api.github.com/repos/anomalyco/opencode/releases/assets/809619407"
 provenance = "github-attestations"
+
+[[tools."github:bbqsrc/cargo-ndk"]]
+version = "4.1.2"
+backend = "github:bbqsrc/cargo-ndk"
+specifiers = ["latest"]
+
+[tools."github:bbqsrc/cargo-ndk".options]
+asset_pattern = "cargo-ndk-x86_64-pc-windows-msvc-v{{ version }}.zip"
+
+[tools."github:bbqsrc/cargo-ndk"."platforms.windows-x64"]
+checksum = "sha256:e2687c647748a8fb1c06981a4fc39376a5b5f640474db3f73de7ae247b7c55e0"
+checksum_source = "mise-versions"
+url = "https://github.com/bbqsrc/cargo-ndk/releases/download/v4.1.2/cargo-ndk-x86_64-pc-windows-msvc-v4.1.2.zip"
+url_api = "https://api.github.com/repos/bbqsrc/cargo-ndk/releases/assets/280972296"
+
+[[tools."github:cargo-generate/cargo-generate"]]
+version = "0.26.0"
+backend = "github:cargo-generate/cargo-generate"
+specifiers = ["latest"]
+
+[tools."github:cargo-generate/cargo-generate".options]
+asset_pattern = "cargo-generate-v{{ version }}-x86_64-pc-windows-msvc.tar.gz"
+
+[tools."github:cargo-generate/cargo-generate"."platforms.windows-x64"]
+checksum = "sha256:4ac7ebfcd6fdfbd1cb671af793b90c022b8da19d5fe49ed1c539e640c2eb881e"
+checksum_source = "mise-versions"
+url = "https://github.com/cargo-generate/cargo-generate/releases/download/v0.26.0/cargo-generate-v0.26.0-x86_64-pc-windows-msvc.tar.gz"
+url_api = "https://api.github.com/repos/cargo-generate/cargo-generate/releases/assets/693731107"
+
+[[tools."github:casey/just"]]
+version = "1.59.0"
+backend = "github:casey/just"
+specifiers = ["latest"]
+
+[tools."github:casey/just".options]
+asset_pattern = "just-{{ version }}-x86_64-pc-windows-msvc.zip"
+
+[tools."github:casey/just"."platforms.windows-x64"]
+checksum = "sha256:9c5463e2d0974e31bee71346aa5cbf19167de1585a4abc1bae7b3b04604ea9c0"
+checksum_source = "mise-versions"
+url = "https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-pc-windows-msvc.zip"
+url_api = "https://api.github.com/repos/casey/just/releases/assets/643131303"
 
 [[tools."github:earendil-works/pi"]]
 version = "1.7.0"
@@ -645,6 +676,20 @@ asset_pattern = "skill-graph-x86_64-apple-darwin.tar.gz"
 checksum = "sha256:2be972397da9cd21a2ee563ff775ea721968455fac8375a648bf2f0e6be404a0"
 url = "https://github.com/rebuildup/skill-graph/releases/download/v0.5.0/skill-graph-x86_64-apple-darwin.tar.gz"
 url_api = "https://api.github.com/repos/rebuildup/skill-graph/releases/assets/807136752"
+provenance = "github-attestations"
+
+[[tools."github:rustwasm/wasm-pack"]]
+version = "0.15.1"
+backend = "github:rustwasm/wasm-pack"
+specifiers = ["latest"]
+
+[tools."github:rustwasm/wasm-pack".options]
+asset_pattern = "wasm-pack-v{{ version }}-x86_64-pc-windows-msvc.tar.gz"
+
+[tools."github:rustwasm/wasm-pack"."platforms.windows-x64"]
+checksum = "sha256:80afe1f95aaa3f7442917c4457c8316bd1a383c1f27eb0e40601ff3ee3217583"
+url = "https://github.com/rustwasm/wasm-pack/releases/download/v0.15.1/wasm-pack-v0.15.1-x86_64-pc-windows-msvc.tar.gz"
+url_api = "https://api.github.com/repos/rustwasm/wasm-pack/releases/assets/691077516"
 provenance = "github-attestations"
 
 [[tools.herdr]]

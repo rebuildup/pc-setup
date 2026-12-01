@@ -749,7 +749,7 @@ foreach ($n in $Names) {
             @{ key = 'neovim';      command = 'nvim';     args = @('--version') },
             @{ key = 'github:herdrdev/herdr'; command = 'herdr'; args = @('--version') },
             @{ key = 'github:alibaba/open-code-review'; command = 'ocr'; args = @('--version') },
-            @{ key = 'cargo:just';  command = 'just';     args = @('--version') },
+            @{ key = 'github:casey/just'; command = 'just';     args = @('--version') },
             @{ key = 'cargo:tauri-cli'; command = 'cargo-tauri'; args = @('--version') }
         )
         $execBroken = New-Object System.Collections.Generic.List[string]

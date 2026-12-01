@@ -62,13 +62,11 @@ herdr = { version = "latest", os = ["linux", "macos"] }
 # cargo-compete and atcoder-cli (ac) are AtCoder-domain tools managed by the
 # contest workspace mise.toml files (ADR-0031); they are intentionally absent
 # from the machine-global set.
-"cargo:cargo-generate" = { version = "latest", depends = ["rust"], os = ["windows"] }
-"cargo:cargo-ndk" = { version = "latest", depends = ["rust"], os = ["windows"] }
+# cargo-generate, cargo-ndk, just, llmfit and wasm-pack ship per-target
+# binaries on GitHub Releases and are declared as github: backend entries
+# below (ADR-0031 binary-first). They keep their Windows scoping.
 "cargo:cargo-update" = { version = "latest", depends = ["rust"], os = ["windows"] }
-"cargo:just" = { version = "latest", depends = ["rust"], os = ["windows"] }
-"cargo:llmfit" = { version = "latest", depends = ["rust"], os = ["windows"] }
 "cargo:tauri-cli" = { version = "latest", depends = ["rust"], os = ["windows"] }
-"cargo:wasm-pack" = { version = "latest", depends = ["rust"], os = ["windows"] }
 # Git sources resolve to the default branch unless the version names a tag,
 # branch or rev. The tags below keep the code this machine runs today, and
 # `crate` names the crate because the rtk repository holds more than one.
@@ -199,6 +197,76 @@ macos-x64 = { asset_pattern = "pi-darwin-x64.tar.gz" }
 macos-arm64 = { asset_pattern = "pi-darwin-arm64.tar.gz" }
 windows-x64 = { asset_pattern = "pi-windows-x64.zip" }
 windows-arm64 = { asset_pattern = "pi-windows-arm64.zip" }
+
+# Rust CLI tools that ship per-target binaries on GitHub Releases. Each keeps
+# the Windows scoping the cargo: entries had; `{{version}}` expands to the
+# resolved release version inside asset_pattern. just and wasm-pack publish
+# musl-only Linux builds; the musl binaries are static and run on glibc
+# (verified on Ubuntu/WSL), so linux-* maps to the musl assets.
+[tools."github:cargo-generate/cargo-generate"]
+version = "latest"
+bin = "cargo-generate"
+os = ["windows"]
+
+[tools."github:cargo-generate/cargo-generate".platforms]
+linux-x64 = { asset_pattern = "cargo-generate-v{{version}}-x86_64-unknown-linux-gnu.tar.gz" }
+linux-arm64 = { asset_pattern = "cargo-generate-v{{version}}-aarch64-unknown-linux-gnu.tar.gz" }
+macos-x64 = { asset_pattern = "cargo-generate-v{{version}}-x86_64-apple-darwin.tar.gz" }
+macos-arm64 = { asset_pattern = "cargo-generate-v{{version}}-aarch64-apple-darwin.tar.gz" }
+windows-x64 = { asset_pattern = "cargo-generate-v{{version}}-x86_64-pc-windows-msvc.tar.gz" }
+windows-arm64 = { asset_pattern = "cargo-generate-v{{version}}-aarch64-pc-windows-msvc.tar.gz" }
+
+[tools."github:bbqsrc/cargo-ndk"]
+version = "latest"
+bin = "cargo-ndk"
+os = ["windows"]
+
+[tools."github:bbqsrc/cargo-ndk".platforms]
+linux-x64 = { asset_pattern = "cargo-ndk-x86_64-unknown-linux-gnu-v{{version}}.tgz" }
+linux-arm64 = { asset_pattern = "cargo-ndk-aarch64-unknown-linux-gnu-v{{version}}.tgz" }
+macos-x64 = { asset_pattern = "cargo-ndk-x86_64-apple-darwin-v{{version}}.tgz" }
+macos-arm64 = { asset_pattern = "cargo-ndk-aarch64-apple-darwin-v{{version}}.tgz" }
+windows-x64 = { asset_pattern = "cargo-ndk-x86_64-pc-windows-msvc-v{{version}}.zip" }
+windows-arm64 = { asset_pattern = "cargo-ndk-aarch64-pc-windows-msvc-v{{version}}.zip" }
+
+[tools."github:AlexsJones/llmfit"]
+version = "latest"
+bin = "llmfit"
+os = ["windows"]
+
+[tools."github:AlexsJones/llmfit".platforms]
+linux-x64 = { asset_pattern = "llmfit-v{{version}}-x86_64-unknown-linux-gnu.tar.gz" }
+linux-arm64 = { asset_pattern = "llmfit-v{{version}}-aarch64-unknown-linux-gnu.tar.gz" }
+macos-x64 = { asset_pattern = "llmfit-v{{version}}-x86_64-apple-darwin.tar.gz" }
+macos-arm64 = { asset_pattern = "llmfit-v{{version}}-aarch64-apple-darwin.tar.gz" }
+windows-x64 = { asset_pattern = "llmfit-v{{version}}-x86_64-pc-windows-msvc.zip" }
+windows-arm64 = { asset_pattern = "llmfit-v{{version}}-aarch64-pc-windows-msvc.zip" }
+
+[tools."github:casey/just"]
+version = "latest"
+bin = "just"
+os = ["windows"]
+
+[tools."github:casey/just".platforms]
+linux-x64 = { asset_pattern = "just-{{version}}-x86_64-unknown-linux-musl.tar.gz" }
+linux-arm64 = { asset_pattern = "just-{{version}}-aarch64-unknown-linux-musl.tar.gz" }
+macos-x64 = { asset_pattern = "just-{{version}}-x86_64-apple-darwin.tar.gz" }
+macos-arm64 = { asset_pattern = "just-{{version}}-aarch64-apple-darwin.tar.gz" }
+windows-x64 = { asset_pattern = "just-{{version}}-x86_64-pc-windows-msvc.zip" }
+windows-arm64 = { asset_pattern = "just-{{version}}-aarch64-pc-windows-msvc.zip" }
+
+[tools."github:rustwasm/wasm-pack"]
+version = "latest"
+bin = "wasm-pack"
+os = ["windows"]
+
+[tools."github:rustwasm/wasm-pack".platforms]
+linux-x64 = { asset_pattern = "wasm-pack-v{{version}}-x86_64-unknown-linux-musl.tar.gz" }
+linux-arm64 = { asset_pattern = "wasm-pack-v{{version}}-aarch64-unknown-linux-musl.tar.gz" }
+macos-x64 = { asset_pattern = "wasm-pack-v{{version}}-x86_64-apple-darwin.tar.gz" }
+macos-arm64 = { asset_pattern = "wasm-pack-v{{version}}-aarch64-apple-darwin.tar.gz" }
+windows-x64 = { asset_pattern = "wasm-pack-v{{version}}-x86_64-pc-windows-msvc.tar.gz" }
+windows-arm64 = { asset_pattern = "wasm-pack-v{{version}}-aarch64-pc-windows-msvc.tar.gz" }
 
 # macOS-only host packages. This file is the machine-wide config on every OS, so
 # each entry carries an explicit `os` condition instead of living in a separate
