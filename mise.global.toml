@@ -80,6 +80,12 @@ fzf = "latest"
 jq = "latest"
 bat = "latest"
 gdu = "latest"
+# General CLI utilities previously installed as unmanaged Homebrew leaves;
+# declaring them here moves management to the locked mise plane (ADR-0031).
+yq = "latest"
+yt-dlp = "latest"
+mas = "latest"
+age = "latest"
 shellcheck = "latest"
 neovim = "latest"
 # Windows PowerShell is WinGet-managed (Microsoft.PowerShell); a second mise copy
