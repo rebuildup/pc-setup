@@ -65,6 +65,17 @@ checksum_source = "mise-versions"
 url = "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.20/agy_cli_windows_x64.zip"
 url_api = "https://api.github.com/repos/google-antigravity/antigravity-cli/releases/assets/806921815"
 
+[[tools."aqua:tauri-apps/tauri/cargo-tauri"]]
+version = "2.13.0"
+backend = "aqua:tauri-apps/tauri/cargo-tauri"
+specifiers = ["latest"]
+
+[tools."aqua:tauri-apps/tauri/cargo-tauri"."platforms.windows-x64"]
+checksum = "sha256:bc23ef46bd4fa12d8492a7b47c671b3da91aaff1599d127a39782d6fbd87d154"
+checksum_source = "mise-versions"
+url = "https://github.com/tauri-apps/tauri/releases/download/tauri-cli-v2.13.0/cargo-tauri-x86_64-pc-windows-msvc.zip"
+url_api = "https://api.github.com/repos/tauri-apps/tauri/releases/assets/804714671"
+
 [[tools.bat]]
 version = "0.27.0"
 backend = "aqua:sharkdp/bat"
@@ -145,11 +156,6 @@ version = "0.1.5"
 backend = "cargo:cargo-cleaner"
 specifiers = ["latest"]
 
-[[tools."cargo:cargo-update"]]
-version = "22.1.5"
-backend = "cargo:cargo-update"
-specifiers = ["latest"]
-
 [[tools."cargo:rtk-ai/rtk"]]
 version = "tag:v0.42.4"
 backend = "cargo:rtk-ai/rtk"
@@ -162,11 +168,6 @@ crate = "rtk"
 version = "tag:v0.4.2"
 backend = "cargo:rust-mcp-stack/rust-mcp-filesystem"
 specifiers = ["tag:v0.4.2"]
-
-[[tools."cargo:tauri-cli"]]
-version = "2.13.0"
-backend = "cargo:tauri-cli"
-specifiers = ["latest"]
 
 [[tools.claude]]
 version = "2.1.332"
