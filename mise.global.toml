@@ -280,16 +280,20 @@ windows-x64 = { asset_pattern = "wasm-pack-v{{version}}-x86_64-pc-windows-msvc.t
 windows-arm64 = { asset_pattern = "wasm-pack-v{{version}}-aarch64-pc-windows-msvc.tar.gz" }
 
 # rtk (rtk-ai/rtk releases) ships rtk-<target>.{tar.gz,zip} archives with the
-# binary at the archive root. The Windows scope matches the former cargo:
-# entry; upstream only publishes a Windows x64 asset, so Windows ARM64 falls
-# back to it (x64 emulation), same as the herdr entry above. Upstream issue
+# binary at the archive root. Scope covers the platforms with an observed
+# consumer: Windows had the cargo: install and macOS had a manual
+# ~/.local/bin/rtk binary. Upstream only publishes a Windows x64 asset, so
+# Windows ARM64 falls back to it (x64 emulation), same as the herdr entry
+# above; Linux has no observed consumer and stays out. Upstream issue
 # rtk-ai/rtk#5376 tracks the remaining distribution gaps.
 [tools."github:rtk-ai/rtk"]
 version = "latest"
 bin = "rtk"
-os = ["windows"]
+os = ["macos", "windows"]
 
 [tools."github:rtk-ai/rtk".platforms]
+macos-x64 = { asset_pattern = "rtk-x86_64-apple-darwin.tar.gz" }
+macos-arm64 = { asset_pattern = "rtk-aarch64-apple-darwin.tar.gz" }
 windows-x64 = { asset_pattern = "rtk-x86_64-pc-windows-msvc.zip" }
 windows-arm64 = { asset_pattern = "rtk-x86_64-pc-windows-msvc.zip" }
 
