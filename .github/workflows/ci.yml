@@ -635,9 +635,9 @@ jobs:
           $ownershipAliases = @{
             'ripgrep' = 'rg'
             'neovim' = 'nvim'
-            'npm:@opencode/cli' = 'opencode'
+            'github:anomalyco/opencode' = 'opencode'
             'npm:devin' = 'devin'
-            'npm:@earendil-works/pi-coding-agent' = 'pi'
+            'github:earendil-works/pi' = 'pi'
           }
           $globalToolsText = Get-Content -LiteralPath ./mise.global.toml -Raw
           $toolKeys = New-Object System.Collections.Generic.List[string]
