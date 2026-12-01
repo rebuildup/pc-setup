@@ -731,9 +731,9 @@ foreach ($n in $Names) {
             @{ key = 'infisical';   command = 'infisical'; args = @('--version') },
             @{ key = 'claude';      command = 'claude';   args = @('--version') },
             @{ key = 'codex';       command = 'codex';    args = @('--version') },
-            @{ key = 'npm:@opencode/cli'; command = 'opencode'; args = @('--version') },
+            @{ key = 'github:anomalyco/opencode'; command = 'opencode'; args = @('--version') },
             @{ key = 'npm:devin';   command = 'devin';    args = @('--version') },
-            @{ key = 'npm:@earendil-works/pi-coding-agent'; command = 'pi'; args = @('--version') },
+            @{ key = 'github:earendil-works/pi'; command = 'pi'; args = @('--version') },
             @{ key = 'npm:@deepseek-ai/dsh'; command = 'dsh'; args = @('--version') },
             @{ key = 'npm:npkill';  command = 'npkill';   args = @('--version') },
             @{ key = 'worktrunk';   command = 'wt';       args = @('--version') },
@@ -749,8 +749,8 @@ foreach ($n in $Names) {
             @{ key = 'neovim';      command = 'nvim';     args = @('--version') },
             @{ key = 'github:herdrdev/herdr'; command = 'herdr'; args = @('--version') },
             @{ key = 'github:alibaba/open-code-review'; command = 'ocr'; args = @('--version') },
-            @{ key = 'cargo:just';  command = 'just';     args = @('--version') },
-            @{ key = 'cargo:tauri-cli'; command = 'cargo-tauri'; args = @('--version') }
+            @{ key = 'github:casey/just'; command = 'just';     args = @('--version') },
+            @{ key = 'aqua:tauri-apps/tauri/cargo-tauri'; command = 'cargo-tauri'; args = @('--version') }
         )
         $execBroken = New-Object System.Collections.Generic.List[string]
         foreach ($tool in $executableTools) {

@@ -439,13 +439,28 @@ jobs:
           mkdir -p "$root/config"
           cp mise.global.toml "$root/config/config.toml"
 
-          MISE_CONFIG_DIR="$root/config" \
-          MISE_DATA_DIR="$root/data" \
-          MISE_CACHE_DIR="$root/cache" \
-          MISE_STATE_DIR="$root/state" \
-            "$HOME/.local/bin/mise" lock --global --bump \
-            --platform linux-x64,windows-x64,macos-x64,macos-arm64 \
-            --json > "$RUNNER_TEMP/mise-update.json"
+          # Lock-time provenance verification re-downloads every artifact and
+          # verifies its attestation; on mise 2026.11.15 that check fails
+          # intermittently (different tool/platform each run, green on retry;
+          # rebuildup/pc-setup#323). Retry the resolution a few times so a
+          # transient fetch or sigstore failure does not fail the job, while a
+          # persistent resolution error still fails after the last attempt.
+          for attempt in 1 2 3; do
+            if MISE_CONFIG_DIR="$root/config" \
+              MISE_DATA_DIR="$root/data" \
+              MISE_CACHE_DIR="$root/cache" \
+              MISE_STATE_DIR="$root/state" \
+                "$HOME/.local/bin/mise" lock --global --bump \
+                --platform linux-x64,windows-x64,macos-x64,macos-arm64 \
+                --json > "$RUNNER_TEMP/mise-update.json"; then
+              break
+            fi
+            if [[ "$attempt" -eq 3 ]]; then
+              exit 1
+            fi
+            echo "mise lock attempt $attempt failed; retrying in 15s" >&2
+            sleep 15
+          done
 
           jq -e 'type == "array"' "$RUNNER_TEMP/mise-update.json" >/dev/null
 
@@ -620,9 +635,9 @@ jobs:
           $ownershipAliases = @{
             'ripgrep' = 'rg'
             'neovim' = 'nvim'
-            'npm:@opencode/cli' = 'opencode'
+            'github:anomalyco/opencode' = 'opencode'
             'npm:devin' = 'devin'
-            'npm:@earendil-works/pi-coding-agent' = 'pi'
+            'github:earendil-works/pi' = 'pi'
           }
           $globalToolsText = Get-Content -LiteralPath ./mise.global.toml -Raw
           $toolKeys = New-Object System.Collections.Generic.List[string]
