@@ -174,31 +174,32 @@ When documenting a command, verify it against current official documentation whe
 Use progressive disclosure: load only the Skill needed for the current task.
 
 ### Delivery / coordination
-- `skills/github-delivery/SKILL.md`
-- `skills/linear-release-control/SKILL.md`
-- `skills/parallel-orchestration/SKILL.md`
-- `skills/agent-delivery-estimation/SKILL.md`
-- `skills/agent-recovery/SKILL.md`
+- `.agents/skills/github-delivery/SKILL.md`
+- `.agents/skills/linear-release-control/SKILL.md`
+- `.agents/skills/parallel-orchestration/SKILL.md`
+- `.agents/skills/agent-delivery-estimation/SKILL.md`
+- `.agents/skills/agent-recovery/SKILL.md`
 
 ### Engineering / quality
-- `skills/engineering-decisions/SKILL.md`
-- `skills/design-refinement/SKILL.md`
-- `skills/correctness-assurance/SKILL.md`
-- `skills/quality-gate/SKILL.md`
-- `skills/policy-evaluation/SKILL.md`
+- `.agents/skills/engineering-decisions/SKILL.md`
+- `.agents/skills/design-refinement/SKILL.md`
+- `.agents/skills/correctness-assurance/SKILL.md`
+- `.agents/skills/quality-gate/SKILL.md`
+- `.agents/skills/policy-evaluation/SKILL.md`
 
 ### Runtime / security
-- `skills/sandbox-runtime/SKILL.md`
-- `skills/worktree-workflow/SKILL.md`
-- `skills/security-audit/SKILL.md`
-- `skills/security-maintenance/SKILL.md`
+- `.agents/skills/sandbox-runtime/SKILL.md`
+- `.agents/skills/worktree-workflow/SKILL.md`
+- `.agents/skills/security-audit/SKILL.md`
+- `.agents/skills/security-maintenance/SKILL.md`
 
 ### Communication / onboarding
-- `skills/writing-discipline/SKILL.md`
-- `skills/interaction-discipline/SKILL.md`
-- `skills/onboarding/SKILL.md`
+- `.agents/skills/writing-discipline/SKILL.md`
+- `.agents/skills/natural-japanese/SKILL.md`
+- `.agents/skills/interaction-discipline/SKILL.md`
+- `.agents/skills/onboarding/SKILL.md`
 
-[Agent Skills provenance](skills/README.md) records the sources and last reconciliation. `writing-discipline` is distributed by `rebuildup/writing-skills`.
+Skill の source / revision / hash は [`skills-lock.json`](skills-lock.json) が記録する。`writing-discipline` と `natural-japanese` は `rebuildup/writing-skills` が配布元。
 
 
 ## Constitution / operating profile
@@ -214,7 +215,7 @@ aude-skills（旧称 project-init）由来の Agent Skills は **project-local**
 
 - 再導入は `mise run skills-bootstrap`。対象 Skill と upstream の版は project profile を参照する。
 - fresh clone では、commit 済みの Skill file をそのまま使う。`bunx skills install` は現在の `skills` CLI では `add` の別名であり、lock からの復元にならない。`bunx skills experimental_install` は lock の hash と照合せず配布元の最新を取得するため、復元の根拠にしない
-- 継続更新: `bunx skills update -p -y`
+- 継続更新は `mise run skills-bootstrap` の再実行で行う（`skills add` が配布元の最新を再解決する）。`bunx skills update -p -y` は実行するが、lock diff と Git diff で実際の更新を確認する
 - `skills-lock.json` は `skills` CLI が生成・更新する source/freshness metadata として commit する。手で hash / source entry を捏造しない。
 - upstream-managed Skill 本文は手編集しない。project 固有の refinement / override は別の project-local Skill、adapter、ADR、docs に置き、次回 update で上書きされない構造にする。
 - update 後は Git diff と applicable quality gate を確認し、upstream 更新を無条件に current project policy とみなさない。

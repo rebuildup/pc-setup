@@ -21,3 +21,7 @@
 Thumbs.db
 .vscode/*
 !.vscode/extensions.json
+
+# Agent Skills CLI links (canonical copies live in .agents/skills)
+.claude/skills/
+.codex/skills/
