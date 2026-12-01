@@ -1169,90 +1169,6 @@ jobs:
             Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
           }
 
-      - name: Validate the apply aligns the rustup default toolchain
-        shell: pwsh
-        run: |
-          Set-StrictMode -Version Latest
-          $ErrorActionPreference = 'Stop'
-
-          # Regression: core:rust initializes rustup with `--default-toolchain
-          # none` and never sets a default, but cargo: backend tools are built by
-          # `cargo install`, which runs the rustup proxy for the *default*
-          # toolchain. A fresh machine then has no default at all and a machine
-          # with an older default fails MSRV-heavy crates ("requires rustc 1.90
-          # or newer"), while `mise ls rust` still reports rust as installed. The
-          # apply must align the default and must not skip the repair just because
-          # reading the current default fails on a fresh machine.
-          $root = Join-Path ([System.IO.Path]::GetTempPath()) "pc-setup-rustdefault-$([guid]::NewGuid())"
-          $fakeBin = Join-Path $root 'bin'
-          $target = Join-Path $root 'config.toml'
-          $seen = Join-Path $root 'rustup-seen.txt'
-          $stateFile = Join-Path $root 'rustup-default.txt'
-          New-Item -ItemType Directory -Path $fakeBin -Force | Out-Null
-          $oldPath = $env:PATH
-
-          try {
-            # The apply refuses to overwrite an unmanaged global config, so seed
-            # the managed marker the script looks for.
-            "# Managed by rebuildup/pc-setup.`n[tools]`nrust = `"stable`"" | Set-Content -LiteralPath $target
-
-            # Fake mise that models rustup's default as *persistent* state: a
-            # `default <value>` writes it, a bare `default` reads it back. A
-            # stateless fake would make the apply appear to "fix" the same thing
-            # twice and hide a genuinely idempotent implementation.
-            # The read exits 1 when nothing is configured, exactly like real
-            # rustup on a fresh machine ("no default toolchain is configured");
-            # a fake that exits 0 with empty output would hide the early-return
-            # bug this step exists to catch.
-            $fake = @(
-              '@echo off',
-              ('>>"{0}" echo CALL: %*' -f $seen),
-              'echo %* | findstr /C:"rustup default" >nul || exit /b 0',
-              ('if not "%6"=="" (>"' + $stateFile + '" echo %6 & >>"' + $seen + '" echo SET: %6 & exit /b 0)'),
-              ('if exist "' + $stateFile + '" (type "' + $stateFile + '" & exit /b 0)'),
-              'if defined FAKE_RUST_DEFAULT (echo %FAKE_RUST_DEFAULT% & exit /b 0)',
-              'echo error: no default toolchain is configured 1>&2',
-              'exit /b 1'
-            ) -join "`r`n"
-            Set-Content -LiteralPath (Join-Path $fakeBin 'mise.cmd') -Value $fake
-            $env:PATH = "$fakeBin;$oldPath"
-            $env:MISE_GLOBAL_CONFIG_FILE = $target
-            $env:MISE_GITHUB_TOKEN = 'ci-placeholder'
-
-            function Invoke-Case {
-              param([string]$Label, [string]$CurrentDefault, [int]$ExpectedSets)
-              if (Test-Path $seen) { Remove-Item $seen -Force }
-              # Each case starts from the stated machine state.
-              if (Test-Path $stateFile) { Remove-Item $stateFile -Force }
-              if ($CurrentDefault) {
-                Set-Content -LiteralPath $stateFile -Value $CurrentDefault
-                Remove-Item Env:FAKE_RUST_DEFAULT -ErrorAction SilentlyContinue
-              }
-              else { Remove-Item Env:FAKE_RUST_DEFAULT -ErrorAction SilentlyContinue }
-              & ./scripts/apply-global-mise.ps1 | Out-Null
-              if ($LASTEXITCODE -ne 0) { throw "${Label}: apply-global-mise.ps1 exited $LASTEXITCODE" }
-              $sets = @()
-              if (Test-Path $seen) { $sets = @(Get-Content -LiteralPath $seen | Where-Object { $_ -match '^SET:' }) }
-              if ($sets.Count -ne $ExpectedSets) {
-                $detail = if (Test-Path $seen) { (Get-Content -LiteralPath $seen) -join ' / ' } else { '(no calls)' }
-                throw "${Label}: expected $ExpectedSets rustup-default set call(s), saw $($sets.Count). calls: $detail"
-              }
-            }
-
-            # A fresh machine has no default: `rustup default` (the read) fails
-            # and that must not stop the repair.
-            Invoke-Case -Label 'fresh: no default configured' -CurrentDefault '' -ExpectedSets 1
-            # A stale default must be moved to the declared value.
-            Invoke-Case -Label 'stale: 1.89.0 default' -CurrentDefault '1.89.0-x86_64-pc-windows-msvc (default)' -ExpectedSets 1
-            # An already-correct default must not be touched.
-            Invoke-Case -Label 'idempotent: already stable' -CurrentDefault 'stable-x86_64-pc-windows-msvc (default)' -ExpectedSets 0
-          }
-          finally {
-            $env:PATH = $oldPath
-            Remove-Item Env:MISE_GLOBAL_CONFIG_FILE, Env:MISE_GITHUB_TOKEN, Env:FAKE_RUST_DEFAULT -ErrorAction SilentlyContinue
-            Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
-          }
-
       - name: Validate global mise config backup before overwrite
         shell: pwsh
         run: |
@@ -1333,15 +1249,12 @@ jobs:
             Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
           }
 
-      # Rust is mise-managed on Windows as of 2026-11-04 (see
-      # platforms/windows-11/README.md). The earlier guard existed for the
-      # 2026-10-17 incident, where mise fought a *standalone* rustup installation
-      # and left rustc.exe/cargo.exe deleted; the machine no longer permits that
-      # coexistence, so the guard and its regression expectation are gone.
-      # PowerShell must still stay WinGet-only on Windows. Everything runs in
-      # throwaway MISE_*/RUSTUP_HOME/CARGO_HOME directories and uses
-      # `install --dry-run`, so no real toolchain is ever touched.
-      - name: Validate Rust and PowerShell handling on Windows
+      # PowerShell must stay WinGet-only on Windows: the shared
+      # mise.global.toml scopes `powershell` to linux/macos, and the Windows
+      # copy generated by apply-global-mise.ps1 must keep that exclusion.
+      # Everything runs in throwaway MISE_* directories and uses
+      # `install --dry-run`, so no real tool is ever touched.
+      - name: Validate PowerShell handling on Windows
         shell: pwsh
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -1349,7 +1262,7 @@ jobs:
           Set-StrictMode -Version Latest
           $ErrorActionPreference = 'Stop'
 
-          $root = Join-Path ([System.IO.Path]::GetTempPath()) "pc-setup-rust-$([guid]::NewGuid())"
+          $root = Join-Path ([System.IO.Path]::GetTempPath()) "pc-setup-ps-$([guid]::NewGuid())"
           New-Item -ItemType Directory -Path $root | Out-Null
           $oldPath = $env:PATH
           $repo = (Get-Location).Path
@@ -1369,7 +1282,8 @@ jobs:
             $env:PATH = $oldPath
             $text = Get-Content -LiteralPath $generated -Raw
             if ($text -match '(?m)^\s*disable_tools\s*=') { throw 'Windows config must not disable tools.' }
-            if ($text -notmatch '(?m)^rust\s*=\s*"stable"') { throw 'rust must be declared without an os condition.' }
+            if ($text -notmatch '(?m)^powershell\s*=') { throw 'powershell must be declared.' }
+            if ($text -match '(?m)^powershell\s*=\s*"') { throw 'powershell must stay os-scoped, not a bare version.' }
 
             # 2. Real mise, fully isolated.
             $zip = Join-Path $root 'mise.zip'
@@ -1382,19 +1296,15 @@ jobs:
             $env:MISE_STATE_DIR = Join-Path $root 'state'
             $env:MISE_CONFIG_DIR = Join-Path $root 'cfgdir'
             $env:MISE_TRUSTED_CONFIG_PATHS = $root
-            $env:RUSTUP_HOME = Join-Path $root 'rustup'
-            $env:CARGO_HOME = Join-Path $root 'cargo'
 
             $project = Join-Path $root 'project'
             New-Item -ItemType Directory -Path $project | Out-Null
-            "[tools]`nrust = `"1.85.0`"" | Set-Content -LiteralPath (Join-Path $project 'mise.toml')
-            "[toolchain]`nchannel = `"1.85.0`"" | Set-Content -LiteralPath (Join-Path $project 'rust-toolchain.toml')
 
-            # Trimmed config: the generated [settings] plus only the entries
-            # under test (Rust, PowerShell, and a Rust-dependent cargo tool).
+            # Trimmed config: the generated [settings] plus only the PowerShell
+            # entry under test.
             $settings = ($text -split '(?m)^\[tools\]')[0]
-            $entries = $text -split "`r?`n" | Where-Object { $_ -match '^(rust|powershell|"cargo:cargo-clean-all")\s*=' }
-            if (@($entries).Count -lt 3) { throw "Expected rust, powershell and cargo-clean-all entries, got: $($entries -join ' | ')" }
+            $entries = $text -split "`r?`n" | Where-Object { $_ -match '^powershell\s*=' }
+            if (@($entries).Count -lt 1) { throw "Expected a powershell entry, got: $($entries -join ' | ')" }
             $trimmed = Join-Path $root 'trimmed.toml'
             ($settings + "[tools]`n" + ($entries -join "`n") + "`n") | Set-Content -LiteralPath $trimmed
 
@@ -1404,10 +1314,8 @@ jobs:
               try { return (& $mise install --dry-run 2>&1 | Out-String) } finally { Pop-Location }
             }
 
-            # Rust must be installable on Windows (the whole point of dropping
-            # the guard); PowerShell must stay excluded.
+            # PowerShell must stay excluded on Windows (WinGet owns it there).
             $windowsDryRun = Get-DryRun $trimmed
-            if ($windowsDryRun -notmatch 'rust@') { throw "mise must install Rust on Windows:`n$windowsDryRun" }
             if ($windowsDryRun -match 'powershell@') { throw "mise would install PowerShell on Windows:`n$windowsDryRun" }
           }
           finally {

@@ -373,7 +373,7 @@ run_verify() {
     return 0
   fi
 
-  # verify checks tools by name (rustc, cargo, ...), which only resolve inside the
+  # verify checks tools by name (node, python, ...), which only resolve inside the
   # mise environment. A bare LaunchAgent has a fixed PATH without mise shims, so
   # verify runs under `mise exec`. Missing mise is a documented skip, not a failure.
   # MISE_EXEC_AUTO_INSTALL=0 keeps verify from installing anything: a missing tool

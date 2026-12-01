@@ -45,10 +45,9 @@ Desired state describes the installation channel and required capability. Instal
 
 Ubuntu/WSL examples:
 
-- Rust: `rustup` stable
 - Claude Code: official native installer
 - OpenCode: official stable installer
-- Worktrunk: Cargo package
+- Worktrunk: mise registry tool
 
 NixOS uses the declared Nix package graph instead of those imperative installers.
 
@@ -64,11 +63,11 @@ For `platforms/ubuntu-wsl`:
 - development repositories live on the Linux filesystem (`~/src` by default), not `/mnt/c`
 - WSL is treated as its own development machine for tool installation and authentication
 - GitHub CLI uses the GitHub-maintained Debian/Ubuntu package repository
-- Rust uses `rustup`
+- Rust is project-scoped (ADR-0031): no machine-global toolchain; projects declare rust via `rust-toolchain.toml` or their own `mise.toml`
 - Bun uses the official installer
 - Claude Code uses the official native Linux/WSL installer
 - OpenCode uses the official stable installer
-- Worktrunk is installed through Cargo and receives shell integration
+- Worktrunk receives shell integration through mise
 - `ripgrep`, `fd`, `fzf`, `jq`, `bat`, compiler/build essentials and shell validation tools are present
 - aliases/symlinks needed to normalize Ubuntu executable names (`fdfind` -> `fd`, `batcat` -> `bat`) are user-local
 
