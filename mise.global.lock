@@ -165,11 +165,6 @@ version = "22.1.5"
 backend = "cargo:cargo-update"
 specifiers = ["latest"]
 
-[[tools."cargo:device-resource-utility"]]
-version = "0.1.1"
-backend = "cargo:device-resource-utility"
-specifiers = ["latest"]
-
 [[tools."cargo:just"]]
 version = "1.59.0"
 backend = "cargo:just"
@@ -446,6 +441,62 @@ checksum = "sha256:d2c6c9c971c43a0bfdde8c692a9a1a7a45c3e4807cd01ae45662b4734fac1
 url = "https://github.com/herdrdev/herdr/releases/download/v0.9.5/herdr-windows-x86_64.zip"
 url_api = "https://api.github.com/repos/herdrdev/herdr/releases/assets/640898234"
 provenance = "github-attestations"
+
+[[tools."github:rebuildup/res"]]
+version = "0.1.2"
+backend = "github:rebuildup/res"
+specifiers = ["latest"]
+
+[tools."github:rebuildup/res".options]
+asset_pattern = "res-x86_64-unknown-linux-gnu.tar.gz"
+
+[tools."github:rebuildup/res"."platforms.linux-x64"]
+checksum = "sha256:7049de5b1ed00f8846f13e8c5bf9f7936c3344e98afc3b9219a6bbbedfaae167"
+checksum_source = "mise-versions"
+url = "https://github.com/rebuildup/res/releases/download/v0.1.2/res-x86_64-unknown-linux-gnu.tar.gz"
+url_api = "https://api.github.com/repos/rebuildup/res/releases/assets/808097551"
+
+[[tools."github:rebuildup/res"]]
+version = "0.1.2"
+backend = "github:rebuildup/res"
+specifiers = ["latest"]
+
+[tools."github:rebuildup/res".options]
+asset_pattern = "res-aarch64-apple-darwin.tar.gz"
+
+[tools."github:rebuildup/res"."platforms.macos-arm64"]
+checksum = "sha256:c0809fe5e1d501543890e6933e6edb9e2a977e0d00ac1f4f875f69a29760fd27"
+checksum_source = "mise-versions"
+url = "https://github.com/rebuildup/res/releases/download/v0.1.2/res-aarch64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/rebuildup/res/releases/assets/808097522"
+
+[[tools."github:rebuildup/res"]]
+version = "0.1.2"
+backend = "github:rebuildup/res"
+specifiers = ["latest"]
+
+[tools."github:rebuildup/res".options]
+asset_pattern = "res-x86_64-apple-darwin.tar.gz"
+
+[tools."github:rebuildup/res"."platforms.macos-x64"]
+checksum = "sha256:ec4c268ef44396be678b6527d2c470877f7a83600fbcbc71dfb39604906d34f3"
+checksum_source = "mise-versions"
+url = "https://github.com/rebuildup/res/releases/download/v0.1.2/res-x86_64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/rebuildup/res/releases/assets/808097521"
+
+[[tools."github:rebuildup/res"]]
+version = "0.1.2"
+backend = "github:rebuildup/res"
+specifiers = ["latest"]
+
+[tools."github:rebuildup/res".options]
+asset_pattern = "res-x86_64-pc-windows-msvc.zip"
+
+[tools."github:rebuildup/res"."platforms.windows-x64"]
+checksum = "sha256:f02866ae27c456e7306f3a730f98c6f46a6a40aa99d854e5023903398723328c"
+checksum_source = "mise-versions"
+url = "https://github.com/rebuildup/res/releases/download/v0.1.2/res-x86_64-pc-windows-msvc.zip"
+url_api = "https://api.github.com/repos/rebuildup/res/releases/assets/808097524"
 
 [[tools."github:rebuildup/skill-graph"]]
 version = "0.5.0"
