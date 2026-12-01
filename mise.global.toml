@@ -70,22 +70,8 @@ herdr = { version = "latest", os = ["linux", "macos"] }
 # `crate` names the crate because the rtk repository holds more than one.
 "cargo:rtk-ai/rtk" = { version = "tag:v0.42.4", crate = "rtk", depends = ["rust"], os = ["windows"] }
 "cargo:rust-mcp-stack/rust-mcp-filesystem" = { version = "tag:v0.4.2", depends = ["rust"], os = ["windows"] }
-# res (Device Resource Utility) ships prebuilt archives per target on
-# rebuildup/res releases (res-<target>.{tar.gz,zip} with a single top-level
-# directory, which mise strips automatically). Only x86_64/aarch64-apple and
-# x86_64-pc targets exist upstream; linux-arm64 / windows-arm64 / musl have no
-# asset and fail resolution rather than falling back to a source build
-# (ADR-0031 binary-first).
-[tools."github:rebuildup/res"]
-version = "latest"
-bin = "res"
-
-[tools."github:rebuildup/res".platforms]
-linux-x64 = { asset_pattern = "res-x86_64-unknown-linux-gnu.tar.gz" }
-macos-x64 = { asset_pattern = "res-x86_64-apple-darwin.tar.gz" }
-macos-arm64 = { asset_pattern = "res-aarch64-apple-darwin.tar.gz" }
-windows-x64 = { asset_pattern = "res-x86_64-pc-windows-msvc.zip" }
-
+# res (Device Resource Utility) is declared as a github: backend below;
+# ADR-0031 binary-first replaces the former cargo:device-resource-utility entry.
 ripgrep = "latest"
 fd = "latest"
 fzf = "latest"
@@ -112,6 +98,22 @@ oh-my-pi = "latest"
 # it follows the same npm channel as OpenCode.
 "npm:devin" = { version = "latest", depends = ["node"] }
 ruby = "4"
+
+# res (Device Resource Utility) ships prebuilt archives per target on
+# rebuildup/res releases (res-<target>.{tar.gz,zip} with a single top-level
+# directory, which mise strips automatically). Only x86_64/aarch64-apple and
+# x86_64-pc targets exist upstream; linux-arm64 / windows-arm64 / musl have no
+# asset and fail resolution rather than falling back to a source build
+# (ADR-0031 binary-first).
+[tools."github:rebuildup/res"]
+version = "latest"
+bin = "res"
+
+[tools."github:rebuildup/res".platforms]
+linux-x64 = { asset_pattern = "res-x86_64-unknown-linux-gnu.tar.gz" }
+macos-x64 = { asset_pattern = "res-x86_64-apple-darwin.tar.gz" }
+macos-arm64 = { asset_pattern = "res-aarch64-apple-darwin.tar.gz" }
+windows-x64 = { asset_pattern = "res-x86_64-pc-windows-msvc.zip" }
 
 [tools."github:herdrdev/herdr"]
 version = "latest"
