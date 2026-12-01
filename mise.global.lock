@@ -706,6 +706,34 @@ backend = "github:rtk-ai/rtk"
 specifiers = ["latest"]
 
 [tools."github:rtk-ai/rtk".options]
+asset_pattern = "rtk-aarch64-apple-darwin.tar.gz"
+
+[tools."github:rtk-ai/rtk"."platforms.macos-arm64"]
+checksum = "sha256:f815ede4d19294150fb4d5cd6be337a2007ac621b8d3f669f5c9dce7996ef134"
+checksum_source = "mise-versions"
+url = "https://github.com/rtk-ai/rtk/releases/download/v1.3.0/rtk-aarch64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/rtk-ai/rtk/releases/assets/811764136"
+
+[[tools."github:rtk-ai/rtk"]]
+version = "1.3.0"
+backend = "github:rtk-ai/rtk"
+specifiers = ["latest"]
+
+[tools."github:rtk-ai/rtk".options]
+asset_pattern = "rtk-x86_64-apple-darwin.tar.gz"
+
+[tools."github:rtk-ai/rtk"."platforms.macos-x64"]
+checksum = "sha256:c60a043078b119053d9ddad781778007f1483e78e567900a3218dc5a48b6ee2f"
+checksum_source = "mise-versions"
+url = "https://github.com/rtk-ai/rtk/releases/download/v1.3.0/rtk-x86_64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/rtk-ai/rtk/releases/assets/811764109"
+
+[[tools."github:rtk-ai/rtk"]]
+version = "1.3.0"
+backend = "github:rtk-ai/rtk"
+specifiers = ["latest"]
+
+[tools."github:rtk-ai/rtk".options]
 asset_pattern = "rtk-x86_64-pc-windows-msvc.zip"
 
 [tools."github:rtk-ai/rtk"."platforms.windows-x64"]
