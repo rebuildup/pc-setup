@@ -145,11 +145,6 @@ version = "0.1.5"
 backend = "cargo:cargo-cleaner"
 specifiers = ["latest"]
 
-[[tools."cargo:cargo-compete"]]
-version = "0.10.7"
-backend = "cargo:cargo-compete"
-specifiers = ["latest"]
-
 [[tools."cargo:cargo-generate"]]
 version = "0.26.0"
 backend = "cargo:cargo-generate"
