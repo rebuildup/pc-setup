@@ -611,7 +611,7 @@ url_api = "https://api.github.com/repos/herdrdev/herdr/releases/assets/640898234
 provenance = "github-attestations"
 
 [[tools."github:rebuildup/res"]]
-version = "0.1.2"
+version = "0.1.3"
 backend = "github:rebuildup/res"
 specifiers = ["latest"]
 
@@ -619,13 +619,13 @@ specifiers = ["latest"]
 asset_pattern = "res-x86_64-unknown-linux-gnu.tar.gz"
 
 [tools."github:rebuildup/res"."platforms.linux-x64"]
-checksum = "sha256:7049de5b1ed00f8846f13e8c5bf9f7936c3344e98afc3b9219a6bbbedfaae167"
+checksum = "sha256:824592b09cbccafdc11b7616790a71a6bdfee659053b69d4374e6b6333045d5b"
 checksum_source = "mise-versions"
-url = "https://github.com/rebuildup/res/releases/download/v0.1.2/res-x86_64-unknown-linux-gnu.tar.gz"
-url_api = "https://api.github.com/repos/rebuildup/res/releases/assets/808097551"
+url = "https://github.com/rebuildup/res/releases/download/v0.1.3/res-x86_64-unknown-linux-gnu.tar.gz"
+url_api = "https://api.github.com/repos/rebuildup/res/releases/assets/812593288"
 
 [[tools."github:rebuildup/res"]]
-version = "0.1.2"
+version = "0.1.3"
 backend = "github:rebuildup/res"
 specifiers = ["latest"]
 
@@ -633,13 +633,13 @@ specifiers = ["latest"]
 asset_pattern = "res-aarch64-apple-darwin.tar.gz"
 
 [tools."github:rebuildup/res"."platforms.macos-arm64"]
-checksum = "sha256:c0809fe5e1d501543890e6933e6edb9e2a977e0d00ac1f4f875f69a29760fd27"
+checksum = "sha256:0f8502abf0df0b2b73705d35b7773f7906d7c616c0e069d950608b540074aaa5"
 checksum_source = "mise-versions"
-url = "https://github.com/rebuildup/res/releases/download/v0.1.2/res-aarch64-apple-darwin.tar.gz"
-url_api = "https://api.github.com/repos/rebuildup/res/releases/assets/808097522"
+url = "https://github.com/rebuildup/res/releases/download/v0.1.3/res-aarch64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/rebuildup/res/releases/assets/812593240"
 
 [[tools."github:rebuildup/res"]]
-version = "0.1.2"
+version = "0.1.3"
 backend = "github:rebuildup/res"
 specifiers = ["latest"]
 
@@ -647,13 +647,13 @@ specifiers = ["latest"]
 asset_pattern = "res-x86_64-apple-darwin.tar.gz"
 
 [tools."github:rebuildup/res"."platforms.macos-x64"]
-checksum = "sha256:ec4c268ef44396be678b6527d2c470877f7a83600fbcbc71dfb39604906d34f3"
+checksum = "sha256:4c791c7601ad59e9dc7b20976357e70d61d0ed6d9018bb11d693c5013efd9497"
 checksum_source = "mise-versions"
-url = "https://github.com/rebuildup/res/releases/download/v0.1.2/res-x86_64-apple-darwin.tar.gz"
-url_api = "https://api.github.com/repos/rebuildup/res/releases/assets/808097521"
+url = "https://github.com/rebuildup/res/releases/download/v0.1.3/res-x86_64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/rebuildup/res/releases/assets/812593239"
 
 [[tools."github:rebuildup/res"]]
-version = "0.1.2"
+version = "0.1.3"
 backend = "github:rebuildup/res"
 specifiers = ["latest"]
 
@@ -661,13 +661,13 @@ specifiers = ["latest"]
 asset_pattern = "res-x86_64-pc-windows-msvc.zip"
 
 [tools."github:rebuildup/res"."platforms.windows-x64"]
-checksum = "sha256:f02866ae27c456e7306f3a730f98c6f46a6a40aa99d854e5023903398723328c"
+checksum = "sha256:dbeee7daa8462873a8d1cabf573761f32b2180709fd653077a8e2d4723471372"
 checksum_source = "mise-versions"
-url = "https://github.com/rebuildup/res/releases/download/v0.1.2/res-x86_64-pc-windows-msvc.zip"
-url_api = "https://api.github.com/repos/rebuildup/res/releases/assets/808097524"
+url = "https://github.com/rebuildup/res/releases/download/v0.1.3/res-x86_64-pc-windows-msvc.zip"
+url_api = "https://api.github.com/repos/rebuildup/res/releases/assets/812593233"
 
 [[tools."github:rebuildup/skill-graph"]]
-version = "0.5.0"
+version = "0.6.0"
 backend = "github:rebuildup/skill-graph"
 specifiers = ["latest"]
 
@@ -675,13 +675,13 @@ specifiers = ["latest"]
 asset_pattern = "skill-graph-x86_64-unknown-linux-gnu.tar.gz"
 
 [tools."github:rebuildup/skill-graph"."platforms.linux-x64"]
-checksum = "sha256:0312687375a0e782548a605f355ee84f0d83a36afdc06eb3c751f1c465284ba8"
-url = "https://github.com/rebuildup/skill-graph/releases/download/v0.5.0/skill-graph-x86_64-unknown-linux-gnu.tar.gz"
-url_api = "https://api.github.com/repos/rebuildup/skill-graph/releases/assets/807136749"
+checksum = "sha256:87a6cff463fde52b26068d0b2a839bfeccf80372981a6512e2841ff1e35fe07f"
+url = "https://github.com/rebuildup/skill-graph/releases/download/v0.6.0/skill-graph-x86_64-unknown-linux-gnu.tar.gz"
+url_api = "https://api.github.com/repos/rebuildup/skill-graph/releases/assets/808547627"
 provenance = "github-attestations"
 
 [[tools."github:rebuildup/skill-graph"]]
-version = "0.5.0"
+version = "0.6.0"
 backend = "github:rebuildup/skill-graph"
 specifiers = ["latest"]
 
@@ -689,13 +689,13 @@ specifiers = ["latest"]
 asset_pattern = "skill-graph-aarch64-apple-darwin.tar.gz"
 
 [tools."github:rebuildup/skill-graph"."platforms.macos-arm64"]
-checksum = "sha256:689f863d1544f7701df4754e8b80fe0b898a1d9bd7adefb5de4e1281567b1e4b"
-url = "https://github.com/rebuildup/skill-graph/releases/download/v0.5.0/skill-graph-aarch64-apple-darwin.tar.gz"
-url_api = "https://api.github.com/repos/rebuildup/skill-graph/releases/assets/807136753"
+checksum = "sha256:0bfe893902473dbad78b6ef0cff86d552959e40fcdd9846bbfef312001625730"
+url = "https://github.com/rebuildup/skill-graph/releases/download/v0.6.0/skill-graph-aarch64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/rebuildup/skill-graph/releases/assets/808547629"
 provenance = "github-attestations"
 
 [[tools."github:rebuildup/skill-graph"]]
-version = "0.5.0"
+version = "0.6.0"
 backend = "github:rebuildup/skill-graph"
 specifiers = ["latest"]
 
@@ -703,9 +703,9 @@ specifiers = ["latest"]
 asset_pattern = "skill-graph-x86_64-apple-darwin.tar.gz"
 
 [tools."github:rebuildup/skill-graph"."platforms.macos-x64"]
-checksum = "sha256:2be972397da9cd21a2ee563ff775ea721968455fac8375a648bf2f0e6be404a0"
-url = "https://github.com/rebuildup/skill-graph/releases/download/v0.5.0/skill-graph-x86_64-apple-darwin.tar.gz"
-url_api = "https://api.github.com/repos/rebuildup/skill-graph/releases/assets/807136752"
+checksum = "sha256:fa8d326a2d544873f182571e1a0d306d2457f6dedb824d895743e138798b4e2a"
+url = "https://github.com/rebuildup/skill-graph/releases/download/v0.6.0/skill-graph-x86_64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/rebuildup/skill-graph/releases/assets/808547626"
 provenance = "github-attestations"
 
 [[tools."github:rustwasm/wasm-pack"]]
@@ -842,29 +842,29 @@ checksum = "sha256:4e12b7103b601ffc8f25954b4da100f339faa73dccb69a5b135e897fa3d89
 url = "https://github.com/neovim/neovim/releases/download/v0.12.6/nvim-win64.zip"
 
 [[tools.node]]
-version = "26.13.1"
+version = "26.14.0"
 backend = "core:node"
 specifiers = ["26"]
 
 [tools.node."platforms.linux-x64"]
-checksum = "sha256:518674de2b621728a5e4486f5fb3b7d2900bb3cc4aa97969edaa463db99f9778"
-url = "https://nodejs.org/dist/v26.13.1/node-v26.13.1-linux-x64.tar.gz"
+checksum = "sha256:a7fa9204c3f21869de0e3e6658ad8fbd119ade99de373d5791c3b72a7f34341c"
+url = "https://nodejs.org/dist/v26.14.0/node-v26.14.0-linux-x64.tar.gz"
 
 [tools.node."platforms.macos-arm64"]
-checksum = "sha256:aec2514ea1ceb2ba52455e9ec65986f6749a06dd759e5db2a72e6889668c9735"
-url = "https://nodejs.org/dist/v26.13.1/node-v26.13.1-darwin-arm64.tar.gz"
+checksum = "sha256:1c65aaa7d4f1a86e3448f09c536ea45f6e23e2ef472390eee080e9a8deb9a1fe"
+url = "https://nodejs.org/dist/v26.14.0/node-v26.14.0-darwin-arm64.tar.gz"
 
 [tools.node."platforms.macos-x64"]
-checksum = "sha256:82bb96078a24ca50b9c9a38f2379e6be6d87171fcd400fc14c8934b3bce96e2f"
-url = "https://nodejs.org/dist/v26.13.1/node-v26.13.1-darwin-x64.tar.gz"
+checksum = "sha256:beb83702da2b17cef03a9b714ece776ccdc4cc424c21d6403e4f5d12d9a74ce8"
+url = "https://nodejs.org/dist/v26.14.0/node-v26.14.0-darwin-x64.tar.gz"
 
 [tools.node."platforms.windows-x64"]
-checksum = "sha256:e2edda75bfb089654705cf65a13b58933bfd5f57148e8ebda916f58a2474f1f7"
-url = "https://nodejs.org/dist/v26.13.1/node-v26.13.1-win-x64.zip"
+checksum = "sha256:3a86e25cddbf8d669289f91130c59ba6b0d4a0f4726a5a1d85f26ea50806920c"
+url = "https://nodejs.org/dist/v26.14.0/node-v26.14.0-win-x64.zip"
 
 [[tools."npm:@deepseek-ai/dsh"]]
 version = "0.2.0-rc.2"
-aube = { path = ".mise/locks/mise.global/npm-deepseek-ai-dsh/0.2.0-rc.2", digest = "sha256:f652b845d70c7c5a4a3e69fdc2ae1c22734beee7f980aca59a228fa35e5f8f0f" }
+aube = { path = ".mise/locks/mise.global/npm-deepseek-ai-dsh/0.2.0-rc.2", digest = "sha256:685511ea816983348d50b478d752fb7e46f9120065543a5e253fb96c1a1077dc" }
 backend = "npm:@deepseek-ai/dsh"
 specifiers = ["0.2.0-rc.2"]
 
@@ -910,32 +910,32 @@ url = "https://github.com/can1357/oh-my-pi/releases/download/v19.3.0/omp-windows
 url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/806514431"
 
 [[tools.pnpm]]
-version = "12.23.0"
+version = "12.25.1"
 backend = "aqua:pnpm/pnpm"
 specifiers = ["latest"]
 
 [tools.pnpm."platforms.linux-x64"]
-checksum = "sha256:b515e29f2ac1adc0fbe63173414a6682827baff24f17e7ad3476821bdef236ac"
-url = "https://github.com/pnpm/pnpm/releases/download/v12.23.0/pnpm-linux-x64.tar.gz"
-url_api = "https://api.github.com/repos/pnpm/pnpm/releases/assets/779077165"
+checksum = "sha256:390495e98adbed7ff00d8c2828d68ee39ad0b5bd95490e1e1be745e5fdbb7723"
+url = "https://github.com/pnpm/pnpm/releases/download/v12.25.1/pnpm-linux-x64.tar.gz"
+url_api = "https://api.github.com/repos/pnpm/pnpm/releases/assets/810135310"
 provenance = "github-attestations"
 
 [tools.pnpm."platforms.macos-arm64"]
-checksum = "sha256:52bb314bf0d48928fc15126ccce42aa199275e29018bef112a04ae8acdcaaf14"
-url = "https://github.com/pnpm/pnpm/releases/download/v12.23.0/pnpm-darwin-arm64.tar.gz"
-url_api = "https://api.github.com/repos/pnpm/pnpm/releases/assets/779077158"
+checksum = "sha256:4085aac529c6583d0e6805079a4826faec4f1dbf7c6b5bceb178badf7b58d489"
+url = "https://github.com/pnpm/pnpm/releases/download/v12.25.1/pnpm-darwin-arm64.tar.gz"
+url_api = "https://api.github.com/repos/pnpm/pnpm/releases/assets/810135316"
 provenance = "github-attestations"
 
 [tools.pnpm."platforms.macos-x64"]
-checksum = "sha256:9655877c63f33bbb64508871e443fc05a5e4a87641c1becd83a45717a4b15d90"
-url = "https://github.com/pnpm/pnpm/releases/download/v12.23.0/pnpm-darwin-x64.tar.gz"
-url_api = "https://api.github.com/repos/pnpm/pnpm/releases/assets/779077167"
+checksum = "sha256:368bb745c246dd31c34b4173217f751a4b4f23aa1df5fbd8b8411e3fdf648c17"
+url = "https://github.com/pnpm/pnpm/releases/download/v12.25.1/pnpm-darwin-x64.tar.gz"
+url_api = "https://api.github.com/repos/pnpm/pnpm/releases/assets/810135315"
 provenance = "github-attestations"
 
 [tools.pnpm."platforms.windows-x64"]
-checksum = "sha256:1a954bdc1b15ff036294279391d01a09407b7d46ff972a59d81f23becce96c1c"
-url = "https://github.com/pnpm/pnpm/releases/download/v12.23.0/pnpm-win32-x64.zip"
-url_api = "https://api.github.com/repos/pnpm/pnpm/releases/assets/779077146"
+checksum = "sha256:729c9e30a2d00c1d8fb36e179e7e90d1d0da885da6ce4df8c22fb393c390d101"
+url = "https://github.com/pnpm/pnpm/releases/download/v12.25.1/pnpm-win32-x64.zip"
+url_api = "https://api.github.com/repos/pnpm/pnpm/releases/assets/810135329"
 provenance = "github-attestations"
 
 [[tools.powershell]]
