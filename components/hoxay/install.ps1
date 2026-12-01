@@ -1,12 +1,18 @@
 # hoxay stable install — native Electron app (Windows 11).
 #
 # Installs a verified release of rebuildup/hoxay into the managed state dir
-# as an independent per-ref checkout, builds the app once with
-# electron-builder (win-unpacked + NSIS installer), and only then selects
+# as an independent per-ref checkout, builds the app once (electron-builder
+# win-unpacked + NSIS installer for the electron flavor, or the GPUI shell
+# via `bun run native:pack` for the native flavor), and only then selects
 # it. A failed install or update never disturbs the selected release.
 #
-# Usage: install.ps1 [-Ref <ref>]
-param([string]$Ref = "")
+# Usage: install.ps1 [-Ref <ref>] [-Flavor electron|native]
+#   flavor: electron builds the desktop:pack bundle (default/web fallback);
+#           native builds the GPUI shell via native:pack. Resolution order:
+#           -Flavor argument, HOXAY_FLAVOR env, the recorded install flavor,
+#           then the fallback — native for a fresh install, electron for a
+#           legacy managed install that predates flavor recording.
+param([string]$Ref = "", [string]$Flavor = "")
 
 $ErrorActionPreference = "Stop"
 
@@ -17,6 +23,7 @@ $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $RepoUrl = "https://github.com/rebuildup/hoxay.git"
 Move-LegacyHoxayStateDir
 $StateDir = Resolve-HoxayStateDir
+$Flavor = Resolve-HoxayInstallFlavor -Flavor $Flavor -StateDir $StateDir
 $ReleasesDir = Join-Path $StateDir "releases"
 $CurrentFile = Join-Path $StateDir "current"
 $AppFile = Join-Path $StateDir "current_app"
@@ -122,9 +129,18 @@ try {
   if ($LASTEXITCODE -ne 0) { Die "mise install failed" }
   bun install --frozen-lockfile 2>&1 | Out-Null
   if ($LASTEXITCODE -ne 0) { Die "bun install failed" }
-  $env:CSC_IDENTITY_AUTO_DISCOVERY = "false"
-  bun run desktop:pack 2>&1 | Out-Null
-  if ($LASTEXITCODE -ne 0) { Die "electron-builder failed" }
+  if ($Flavor -eq "native") {
+    # GPUI shell: scripts/build-native.ts builds herdr-ui and stages
+    # native-dist/hoxay-windows-x64/hoxay.exe. Requires the Rust toolchain
+    # the repo mise.toml pins (rebuildup/hoxay#734); the script reaches
+    # ensure-native.sh through Git Bash on Windows.
+    bun run native:pack 2>&1 | Out-Null
+    if ($LASTEXITCODE -ne 0) { Die "native build failed" }
+  } else {
+    $env:CSC_IDENTITY_AUTO_DISCOVERY = "false"
+    bun run desktop:pack 2>&1 | Out-Null
+    if ($LASTEXITCODE -ne 0) { Die "electron-builder failed" }
+  }
 } finally {
   Pop-Location
   if ($null -eq $prevMiseGlobal) { Remove-Item Env:MISE_GLOBAL_CONFIG_FILE -ErrorAction SilentlyContinue }
@@ -133,22 +149,26 @@ try {
   else { $env:MISE_IGNORED_CONFIG_PATHS = $prevMiseIgnored }
 }
 
-$exe = Get-BuiltExecutable $target
-if (-not $exe) { Die "no built app under $target\release\win-unpacked" }
+$exe = Get-BuiltExecutable $target -Flavor $Flavor
+if (-not $exe) { Die "no $Flavor build under $target" }
 
 $prevCurrent = if (Test-Path $CurrentFile) { (Get-Content $CurrentFile -Raw).Trim() } else { $null }
 $prevApp = if (Test-Path $AppFile) { (Get-Content $AppFile -Raw).Trim() } else { $null }
+$FlavorFile = Join-Path $StateDir "flavor"
+$prevFlavor = if (Test-Path $FlavorFile) { (Get-Content $FlavorFile -Raw).Trim() } else { $null }
 $prevShortcut = Get-HoxayShortcutTarget
 
 try {
   Set-Content $CurrentFile $name
   Set-Content $AppFile $exe
+  Set-Content $FlavorFile $Flavor
   Set-HoxayShortcut -ExePath $exe
   Remove-LegacyHoxayShortcut -ExePath $exe
 } catch {
   if ($null -ne $prevCurrent) { Set-Content $CurrentFile $prevCurrent } else { Remove-Item $CurrentFile -Force -ErrorAction SilentlyContinue }
   if ($null -ne $prevApp) { Set-Content $AppFile $prevApp } else { Remove-Item $AppFile -Force -ErrorAction SilentlyContinue }
+  if ($null -ne $prevFlavor) { Set-Content $FlavorFile $prevFlavor } else { Remove-Item $FlavorFile -Force -ErrorAction SilentlyContinue }
   if ($prevShortcut) { try { Set-HoxayShortcut -ExePath $prevShortcut } catch { } }
   Die "shortcut registration failed; previous selection restored"
 }
-Log "installed $name ($commit); current -> $name ($exe)"
+Log "installed $name ($commit, $Flavor); current -> $name ($exe)"

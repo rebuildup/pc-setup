@@ -18,6 +18,7 @@ $STATE_DIR/                      # ~/.local/share/hoxay or %LOCALAPPDATA%\hoxay
   current                        # text file naming the selected release
   previous                       # release superseded by the last update
   current_app                    # path to the staged .app / built .exe
+  flavor                         # recorded build backend: electron | native
   installed                      # selected release name + commit
   logs/                          # build logs
 ```
@@ -35,8 +36,8 @@ of scope — the herdr TUI keeps its existing operation there.
 
 | Action | macOS/POSIX | Windows 11 |
 | --- | --- | --- |
-| install | `install.sh [--flavor electron\|native] [ref]` | `install.ps1 [-Ref <ref>]` |
-| update | `update.sh [ref]` | `update.ps1 [-Ref <ref>]` |
+| install | `install.sh [--flavor electron\|native] [ref]` | `install.ps1 [-Ref <ref>] [-Flavor electron\|native]` |
+| update | `update.sh [ref]` | `update.ps1 [-Ref <ref>] [-Flavor electron\|native]` |
 | launch | `launch.sh` | `launch.ps1` |
 | verify | `verify.sh [--live]` | `verify.ps1 [-Live]` |
 | rollback | `rollback.sh` | `rollback.ps1` |
@@ -64,29 +65,33 @@ leaves `current` (and the installed app / shortcut) untouched; `rollback`
 flips the pointer back to the previous release dir, which is kept on disk,
 and re-stages it.
 
-### Build flavor (macOS)
+### Build flavor
 
-`install.sh` builds one of two backends, recorded in `$STATE_DIR/flavor`:
+`install.sh` / `install.ps1` build one of two backends, recorded in
+`$STATE_DIR/flavor`:
 
 - `electron`: `desktop:pack` bundle — the web/terminal fallback path,
   and the default for legacy installs that predate flavor recording.
 - `native` (default for fresh installs, hoxay ADR-0040): `native:pack`
-  bundle — the GPUI shell (`herdr-ui`) staged as `hoxay.app` by hoxay's
-  `scripts/build-native.ts`. Requires the Rust toolchain the repo
-  `mise.toml` pins (rebuildup/hoxay#734); ad-hoc signed, local
-  distribution only.
+  bundle — the GPUI shell (`herdr-ui`). On macOS it is staged as
+  `hoxay.app` by hoxay's `scripts/build-native.ts`; on Windows the same
+  script emits `native-dist/hoxay-windows-x64/hoxay.exe`, which stays in
+  the release dir next to a Start Menu shortcut. Requires the Rust
+  toolchain the repo `mise.toml` pins (rebuildup/hoxay#734); macOS builds
+  are ad-hoc signed, local distribution only.
 
-Selection order: `--flavor`/`--native`/`--electron` flag, `HOXAY_FLAVOR`
-env, the recorded flavor, then the fallback — `native` when no managed
-install exists yet, `electron` when a `current` pointer predates flavor
-recording (never silently switch an existing install's backend). `update.sh` forwards its
-arguments to `install.sh`, so it keeps whichever flavor is recorded —
-passing `--flavor`/`--native`/`--electron` to `update.sh` switches
-backend deliberately. Both flavors produce the same bundle id
-(`com.github.rebuildup.herdr-t3`), so a flavor switch upgrades the same
-app identity in place; `verify` reports the recorded flavor and warns
-when the release checkout only carries the other flavor's build output.
-Windows stays Electron-only until GPUI packaging exists there.
+Selection order: `--flavor`/`-Flavor` (plus `--native`/`--electron` on
+POSIX), `HOXAY_FLAVOR` env, the recorded flavor, then the fallback —
+`native` when no managed install exists yet, `electron` when a `current`
+pointer predates flavor recording (never silently switch an existing
+install's backend). `update.sh` / `update.ps1` forward their arguments
+to the install script, so they keep whichever flavor is recorded —
+passing a flavor flag switches backend deliberately. Both flavors produce
+the same app identity (bundle id `com.github.rebuildup.herdr-t3` on
+macOS, `hoxay.exe`/`herdr-t3.exe` process names on Windows), so a flavor
+switch upgrades the same install in place; `verify` reports the recorded
+flavor and warns when the release checkout only carries the other
+flavor's build output.
 
 `verify --live` additionally checks that the app process is running, the
 herdr endpoint is reachable (macOS: `~/.config/herdr/herdr.sock`; Windows:

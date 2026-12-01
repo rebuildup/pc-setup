@@ -14,7 +14,11 @@ $AppFile = Join-Path $StateDir "current_app"
 
 if (-not (Test-Path $PrevFile)) { Write-Host "[hoxay] no previous release recorded" -ForegroundColor Red; exit 1 }
 $prev = (Get-Content $PrevFile -Raw).Trim()
-$prevExe = Get-BuiltExecutable (Join-Path $StateDir "releases\$prev")
+# The superseded release may predate a flavor switch; prefer the recorded
+# flavor but fall back to whichever artifact the checkout actually has.
+$prevRelease = Join-Path $StateDir "releases\$prev"
+$prevExe = Get-BuiltExecutable $prevRelease -Flavor (Get-HoxayFlavor $StateDir)
+if (-not $prevExe) { $prevExe = Get-BuiltExecutable $prevRelease }
 if (-not $prevExe) { Write-Host "[hoxay] previous release $prev has no built app" -ForegroundColor Red; exit 1 }
 $prevCurrent = if (Test-Path $CurrentFile) { (Get-Content $CurrentFile -Raw).Trim() } else { $null }
 $prevApp = if (Test-Path $AppFile) { (Get-Content $AppFile -Raw).Trim() } else { $null }

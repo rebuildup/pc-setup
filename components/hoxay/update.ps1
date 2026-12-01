@@ -1,7 +1,9 @@
 # Update the stable hoxay install (Windows 11).
 # Selects the newest v* tag (or -Ref), installs it, and records the
 # superseded release for rollback. Failed updates keep the current release.
-param([string]$Ref = "")
+# All arguments forward to install.ps1: a ref, or a flavor switch such as
+# `-Flavor native` (the recorded flavor is kept otherwise).
+param([string]$Ref = "", [string]$Flavor = "")
 
 $ErrorActionPreference = "Stop"
 
@@ -16,7 +18,7 @@ $PrevFile = Join-Path $StateDir "previous"
 $prev = ""
 if (Test-Path $CurrentFile) { $prev = (Get-Content $CurrentFile -Raw).Trim() }
 
-& (Join-Path $Here "install.ps1") -Ref $Ref
+& (Join-Path $Here "install.ps1") -Ref $Ref -Flavor $Flavor
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 if ($prev) {

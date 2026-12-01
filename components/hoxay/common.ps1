@@ -42,29 +42,95 @@ function Move-LegacyHoxayStateDir {
     Write-Host "[hoxay] state dir renamed: $legacy -> $current"
 }
 
+# Product flavor: `electron` (Electron bundle, web fallback) or `native`
+# (the GPUI shell bundled by hoxay's scripts/build-native.ts). The flavor is
+# recorded in $STATE_DIR/flavor at install time so update/verify/rollback
+# follow the installed backend instead of silently switching. A missing
+# flavor file means a legacy install, which is always electron.
+function Get-HoxayFlavor {
+    param([Parameter(Mandatory = $true)][string]$StateDir)
+    $flavorFile = Join-Path $StateDir "flavor"
+    if (Test-Path $flavorFile) {
+        $flavor = (Get-Content $flavorFile -Raw).Trim()
+        if ($flavor) { return $flavor }
+    }
+    return "electron"
+}
+
+# Resolve the flavor an install should build, mirroring install.sh's
+# precedence: explicit -Flavor argument, HOXAY_FLAVOR env, the recorded
+# install flavor, then the fallback — native for a fresh install (no
+# `current` pointer), electron for a legacy managed install that predates
+# flavor recording.
+function Resolve-HoxayInstallFlavor {
+    param(
+        [string]$Flavor = "",
+        [Parameter(Mandatory = $true)][string]$StateDir
+    )
+
+    $fallback = "electron"
+    if (-not (Test-Path (Join-Path $StateDir "current"))) { $fallback = "native" }
+
+    $resolved = $Flavor
+    if (-not $resolved) { $resolved = $env:HOXAY_FLAVOR }
+    if (-not $resolved) {
+        $flavorFile = Join-Path $StateDir "flavor"
+        if (Test-Path $flavorFile) { $resolved = (Get-Content $flavorFile -Raw).Trim() }
+    }
+    if (-not $resolved) { $resolved = $fallback }
+    if ($resolved -ne "electron" -and $resolved -ne "native") {
+        throw "unknown flavor: $resolved (expected electron or native)"
+    }
+    return $resolved
+}
+
 # Print the built executable of a release checkout (nothing when the release
 # has no build output). electron-builder writes
 # `release/win-unpacked/<product>.exe`; the product name comes from the
 # release's package.json, so a pre-rename release resolves to herdr-t3.exe.
+# The native flavor writes `native-dist/hoxay-windows-x64/hoxay.exe`
+# (hoxay scripts/build-native.ts). An optional -Flavor restricts the lookup
+# so a checkout carrying both outputs cannot pick the wrong artifact; with
+# no flavor the electron output wins, matching built_app_of on POSIX.
 function Get-BuiltExecutable {
-    param([Parameter(Mandatory = $true)][string]$ReleaseDir)
+    param(
+        [Parameter(Mandatory = $true)][string]$ReleaseDir,
+        [string]$Flavor = ""
+    )
 
-    $unpacked = Join-Path $ReleaseDir "release\win-unpacked"
-    if (-not (Test-Path $unpacked)) { return $null }
-
-    $package = Join-Path $ReleaseDir "package.json"
-    if (Test-Path $package) {
-        $meta = Get-Content $package -Raw | ConvertFrom-Json
-        if ($meta.name) {
-            $expected = Join-Path $unpacked "$($meta.name).exe"
-            if (Test-Path $expected) { return $expected }
-        }
+    if ($Flavor -eq "native") {
+        return Get-NativeBuiltExecutable $ReleaseDir
     }
 
-    $fallback = Get-ChildItem -Path $unpacked -Filter "*.exe" -File |
-        Where-Object { $_.Name -notlike "Uninstall*" } |
+    $unpacked = Join-Path $ReleaseDir "release\win-unpacked"
+    if (Test-Path $unpacked) {
+        $package = Join-Path $ReleaseDir "package.json"
+        if (Test-Path $package) {
+            $meta = Get-Content $package -Raw | ConvertFrom-Json
+            if ($meta.name) {
+                $expected = Join-Path $unpacked "$($meta.name).exe"
+                if (Test-Path $expected) { return $expected }
+            }
+        }
+
+        $fallback = Get-ChildItem -Path $unpacked -Filter "*.exe" -File |
+            Where-Object { $_.Name -notlike "Uninstall*" } |
+            Select-Object -First 1
+        if ($fallback) { return $fallback.FullName }
+    }
+    if ($Flavor -eq "electron") { return $null }
+    return Get-NativeBuiltExecutable $ReleaseDir
+}
+
+# Print the native (GPUI) executable of a release checkout, or nothing when
+# the checkout has no native build output.
+function Get-NativeBuiltExecutable {
+    param([Parameter(Mandatory = $true)][string]$ReleaseDir)
+    $nativeDir = Join-Path $ReleaseDir "native-dist\hoxay-windows-x64"
+    if (-not (Test-Path $nativeDir)) { return $null }
+    $native = Get-ChildItem -Path $nativeDir -Filter "*.exe" -File |
         Select-Object -First 1
-    if ($fallback) { return $fallback.FullName }
+    if ($native) { return $native.FullName }
     return $null
 }
 

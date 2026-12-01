@@ -15,6 +15,7 @@ Move-LegacyHoxayStateDir
 $StateDir = Resolve-HoxayStateDir
 $CurrentFile = Join-Path $StateDir "current"
 $AppFile = Join-Path $StateDir "current_app"
+$Flavor = Get-HoxayFlavor $StateDir
 
 function Fail($msg) { Write-Host "[hoxay] FAIL: $msg" -ForegroundColor Red; exit 1 }
 
@@ -24,10 +25,18 @@ $release = Join-Path $StateDir "releases\$name"
 if (-not (Test-Path (Join-Path $release ".git"))) { Fail "release dir missing: $release" }
 $exe = ""
 if (Test-Path $AppFile) { $exe = (Get-Content $AppFile -Raw).Trim() }
-if (-not $exe -or -not (Test-Path $exe)) { $exe = Get-BuiltExecutable $release }
-if (-not $exe) { Fail "no built app for $name ($release\release\win-unpacked)" }
+if (-not $exe -or -not (Test-Path $exe)) { $exe = Get-BuiltExecutable $release -Flavor $Flavor }
+if (-not $exe) { Fail "no $Flavor build for $name ($release)" }
 $commit = (git -C $release rev-parse HEAD).Trim()
-Write-Host "[hoxay] installed: $name @ $($commit.Substring(0,12)) -> $exe"
+Write-Host "[hoxay] installed: $name @ $($commit.Substring(0,12)) -> $exe ($Flavor)"
+
+# The recorded flavor must match a build artifact in the release checkout;
+# a mismatch means the release dir was built with the other backend.
+$flavorExe = Get-BuiltExecutable $release -Flavor $Flavor
+$anyExe = Get-BuiltExecutable $release
+if (-not $flavorExe -and $anyExe) {
+    Write-Host "[hoxay] WARN: flavor=$Flavor but release $name only has the other flavor's build output" -ForegroundColor Yellow
+}
 
 $lnk = Get-HoxayShortcutTarget
 if (-not $lnk) { Fail "Start Menu shortcut missing ($script:HoxayShortcutPath)" }
