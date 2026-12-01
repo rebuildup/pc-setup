@@ -57,7 +57,9 @@ herdr = { version = "latest", os = ["linux", "macos"] }
 # them too.
 "cargo:cargo-clean-all" = { version = "latest", depends = ["rust"] }
 "cargo:cargo-cleaner" = { version = "latest", depends = ["rust"] }
-"cargo:cargo-compete" = { version = "latest", depends = ["rust"] }
+# cargo-compete and atcoder-cli (ac) are AtCoder-domain tools managed by the
+# contest workspace mise.toml files (ADR-0031); they are intentionally absent
+# from the machine-global set.
 "cargo:cargo-generate" = { version = "latest", depends = ["rust"], os = ["windows"] }
 "cargo:cargo-ndk" = { version = "latest", depends = ["rust"], os = ["windows"] }
 "cargo:cargo-update" = { version = "latest", depends = ["rust"], os = ["windows"] }
