@@ -306,8 +306,8 @@ bin = "cargo-xwin"
 os = ["macos"]
 
 [tools."github:rust-cross/cargo-xwin".platforms]
-macos-x64 = { asset_pattern = "cargo-xwin-v{{version}}-universal2-apple-darwin.tar.gz" }
-macos-arm64 = { asset_pattern = "cargo-xwin-v{{version}}-universal2-apple-darwin.tar.gz" }
+macos-x64 = { asset_pattern = "cargo-xwin-v{{version}}.universal2-apple-darwin.tar.gz" }
+macos-arm64 = { asset_pattern = "cargo-xwin-v{{version}}.universal2-apple-darwin.tar.gz" }
 
 # macOS-only host packages. This file is the machine-wide config on every OS, so
 # each entry carries an explicit `os` condition instead of living in a separate
