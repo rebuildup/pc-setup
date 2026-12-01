@@ -33,8 +33,10 @@ codex = "latest"
 # wrapper normalizes that split.
 agy = "latest"
 # OpenCode 2 is distributed as @opencode/cli on npm; the legacy `opencode` tool
-# (aqua:anomalyco/opencode) only tracks the 1.x GitHub releases.
-"npm:@opencode/cli" = { version = "latest", depends = ["node"], allow_builds = ["@opencode/cli"] }
+# (aqua:anomalyco/opencode) only tracks the 1.x GitHub releases. The v2 line
+# ships per-target binaries on GitHub Releases, so the machine-global install
+# uses the github: backend below (ADR-0031 binary-first) and no longer needs
+# Node.js for this tool.
 worktrunk = "latest"
 # herdr: the aqua registry entry lags the GitHub releases, so Windows pins the GitHub
 # backend below (same as the maintained machine: 0.9.5 vs aqua 0.9.3). Linux/macOS
@@ -86,9 +88,10 @@ neovim = "latest"
 # would shadow it with an older shim.
 powershell = { version = "7.6.6", os = ["linux", "macos"] }
 # Pi moved from @mariozechner/pi-coding-agent to @earendil-works/pi-coding-agent
-# on 2026-05-07. 1.4.0 sends the x-opencode-session header required by OpenCode
-# Go; the old package stops at 0.73.1 and is no longer updated.
-"npm:@earendil-works/pi-coding-agent" = "latest"
+# on 2026-05-07; 1.4.0 sends the x-opencode-session header required by OpenCode
+# Go. The GitHub release archives ship a self-contained `pi` binary, so the
+# machine-global install uses the github: backend below (ADR-0031
+# binary-first) and no longer needs Node.js for this tool.
 # dsh (DeepSeek Harness) is only published as prereleases, so the machine-global
 # install pins the exact version instead of tracking a rolling selector.
 "npm:@deepseek-ai/dsh" = "0.2.0-rc.2"
@@ -96,8 +99,9 @@ powershell = { version = "7.6.6", os = ["linux", "macos"] }
 # routes. Native Pi above stays installed for rollback/native use.
 oh-my-pi = "latest"
 # Devin CLI (Cognition) runs locally in the terminal; the npm package ships a
-# Node launcher plus a per-platform native binary as an optional dependency, so
-# it follows the same npm channel as OpenCode.
+# Node launcher plus a per-platform native binary as an optional dependency.
+# npm remains the channel because the launcher resolves the platform package
+# at install time, and Node.js stays in the global set for dsh/npkill anyway.
 "npm:devin" = { version = "latest", depends = ["node"] }
 ruby = "4"
 
@@ -162,6 +166,39 @@ macos-x64 = { asset_pattern = "opencodereview-darwin-amd64" }
 macos-arm64 = { asset_pattern = "opencodereview-darwin-arm64" }
 windows-x64 = { asset_pattern = "opencodereview-windows-amd64.exe" }
 windows-arm64 = { asset_pattern = "opencodereview-windows-arm64.exe" }
+
+# OpenCode v2 CLI binaries (anomalyco/opencode releases). The zips ship a
+# single `opencode` executable; the tarballs contain one top-level directory
+# that mise strips automatically. The repo's GitHub "latest release" marker
+# still points at the legacy 1.x line, so `latest` would resolve 1.19.x;
+# pin the major instead and let prefix resolution track v2 releases.
+[tools."github:anomalyco/opencode"]
+version = "2"
+bin = "opencode"
+
+[tools."github:anomalyco/opencode".platforms]
+linux-x64 = { asset_pattern = "opencode-linux-x64.tar.gz" }
+linux-arm64 = { asset_pattern = "opencode-linux-arm64.tar.gz" }
+macos-x64 = { asset_pattern = "opencode-darwin-x64.zip" }
+macos-arm64 = { asset_pattern = "opencode-darwin-arm64.zip" }
+windows-x64 = { asset_pattern = "opencode-windows-x64.zip" }
+windows-arm64 = { asset_pattern = "opencode-windows-arm64.zip" }
+
+# Pi coding agent (earendil-works/pi releases, npm name
+# @earendil-works/pi-coding-agent). Archives contain a top-level `pi/`
+# directory; after mise strips it the self-contained Bun-compiled `pi`
+# binary sits at the package root.
+[tools."github:earendil-works/pi"]
+version = "latest"
+bin = "pi"
+
+[tools."github:earendil-works/pi".platforms]
+linux-x64 = { asset_pattern = "pi-linux-x64.tar.gz" }
+linux-arm64 = { asset_pattern = "pi-linux-arm64.tar.gz" }
+macos-x64 = { asset_pattern = "pi-darwin-x64.tar.gz" }
+macos-arm64 = { asset_pattern = "pi-darwin-arm64.tar.gz" }
+windows-x64 = { asset_pattern = "pi-windows-x64.zip" }
+windows-arm64 = { asset_pattern = "pi-windows-arm64.zip" }
 
 # macOS-only host packages. This file is the machine-wide config on every OS, so
 # each entry carries an explicit `os` condition instead of living in a separate

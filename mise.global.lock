@@ -423,6 +423,118 @@ url = "https://github.com/alibaba/open-code-review/releases/download/v1.14.4/ope
 url_api = "https://api.github.com/repos/alibaba/open-code-review/releases/assets/794002823"
 provenance = "github-attestations"
 
+[[tools."github:anomalyco/opencode"]]
+version = "2.4.3"
+backend = "github:anomalyco/opencode"
+specifiers = ["2"]
+
+[tools."github:anomalyco/opencode".options]
+asset_pattern = "opencode-linux-x64.tar.gz"
+
+[tools."github:anomalyco/opencode"."platforms.linux-x64"]
+checksum = "sha256:1bf509e8055b00693bf14d1623fd74712a7c6c107565e2acf38044944e7535d7"
+url = "https://github.com/anomalyco/opencode/releases/download/v2.4.3/opencode-linux-x64.tar.gz"
+url_api = "https://api.github.com/repos/anomalyco/opencode/releases/assets/809619206"
+provenance = "github-attestations"
+
+[[tools."github:anomalyco/opencode"]]
+version = "2.4.3"
+backend = "github:anomalyco/opencode"
+specifiers = ["2"]
+
+[tools."github:anomalyco/opencode".options]
+asset_pattern = "opencode-darwin-arm64.zip"
+
+[tools."github:anomalyco/opencode"."platforms.macos-arm64"]
+checksum = "sha256:81a7abcf4587e2d48ff814206a41ae9ff3937efec155eb4e74d4ba034e678233"
+url = "https://github.com/anomalyco/opencode/releases/download/v2.4.3/opencode-darwin-arm64.zip"
+url_api = "https://api.github.com/repos/anomalyco/opencode/releases/assets/809617965"
+provenance = "github-attestations"
+
+[[tools."github:anomalyco/opencode"]]
+version = "2.4.3"
+backend = "github:anomalyco/opencode"
+specifiers = ["2"]
+
+[tools."github:anomalyco/opencode".options]
+asset_pattern = "opencode-darwin-x64.zip"
+
+[tools."github:anomalyco/opencode"."platforms.macos-x64"]
+checksum = "sha256:59b31589021b96f6817e04c6e4d0ca5ee929233a39e11aec35f1fb89b8277aac"
+url = "https://github.com/anomalyco/opencode/releases/download/v2.4.3/opencode-darwin-x64.zip"
+url_api = "https://api.github.com/repos/anomalyco/opencode/releases/assets/809617964"
+provenance = "github-attestations"
+
+[[tools."github:anomalyco/opencode"]]
+version = "2.4.3"
+backend = "github:anomalyco/opencode"
+specifiers = ["2"]
+
+[tools."github:anomalyco/opencode".options]
+asset_pattern = "opencode-windows-x64.zip"
+
+[tools."github:anomalyco/opencode"."platforms.windows-x64"]
+checksum = "sha256:4b78df40b66b70bb1f7c02690294d4a0467c38f4563b2f35309b402bc77ad92d"
+url = "https://github.com/anomalyco/opencode/releases/download/v2.4.3/opencode-windows-x64.zip"
+url_api = "https://api.github.com/repos/anomalyco/opencode/releases/assets/809619407"
+provenance = "github-attestations"
+
+[[tools."github:earendil-works/pi"]]
+version = "1.7.0"
+backend = "github:earendil-works/pi"
+specifiers = ["latest"]
+
+[tools."github:earendil-works/pi".options]
+asset_pattern = "pi-linux-x64.tar.gz"
+
+[tools."github:earendil-works/pi"."platforms.linux-x64"]
+checksum = "sha256:42f7ed67e83f727fe51dd2746d50dc45c7d1784159a9518296a282402ac68f4a"
+checksum_source = "mise-versions"
+url = "https://github.com/earendil-works/pi/releases/download/v1.7.0/pi-linux-x64.tar.gz"
+url_api = "https://api.github.com/repos/earendil-works/pi/releases/assets/801243839"
+
+[[tools."github:earendil-works/pi"]]
+version = "1.7.0"
+backend = "github:earendil-works/pi"
+specifiers = ["latest"]
+
+[tools."github:earendil-works/pi".options]
+asset_pattern = "pi-darwin-arm64.tar.gz"
+
+[tools."github:earendil-works/pi"."platforms.macos-arm64"]
+checksum = "sha256:ff95a9ae160a55bb0417b35031a86c3fa52b39216999fba540b53568f2efc6eb"
+checksum_source = "mise-versions"
+url = "https://github.com/earendil-works/pi/releases/download/v1.7.0/pi-darwin-arm64.tar.gz"
+url_api = "https://api.github.com/repos/earendil-works/pi/releases/assets/801243847"
+
+[[tools."github:earendil-works/pi"]]
+version = "1.7.0"
+backend = "github:earendil-works/pi"
+specifiers = ["latest"]
+
+[tools."github:earendil-works/pi".options]
+asset_pattern = "pi-darwin-x64.tar.gz"
+
+[tools."github:earendil-works/pi"."platforms.macos-x64"]
+checksum = "sha256:427d03ed20d14ddeddbe610f56cc7a493f5880f5800e0ecae174284a0a9c4691"
+checksum_source = "mise-versions"
+url = "https://github.com/earendil-works/pi/releases/download/v1.7.0/pi-darwin-x64.tar.gz"
+url_api = "https://api.github.com/repos/earendil-works/pi/releases/assets/801243838"
+
+[[tools."github:earendil-works/pi"]]
+version = "1.7.0"
+backend = "github:earendil-works/pi"
+specifiers = ["latest"]
+
+[tools."github:earendil-works/pi".options]
+asset_pattern = "pi-windows-x64.zip"
+
+[tools."github:earendil-works/pi"."platforms.windows-x64"]
+checksum = "sha256:e98bb945fb7f6917a4bea1956759ce9faf07cf6bdd8c42bfef521eccf2276a17"
+checksum_source = "mise-versions"
+url = "https://github.com/earendil-works/pi/releases/download/v1.7.0/pi-windows-x64.zip"
+url_api = "https://api.github.com/repos/earendil-works/pi/releases/assets/801243908"
+
 [[tools."github:herdrdev/herdr"]]
 version = "0.9.5"
 backend = "github:herdrdev/herdr"
@@ -663,21 +775,6 @@ version = "0.2.0-rc.2"
 aube = { path = ".mise/locks/mise.global/npm-deepseek-ai-dsh/0.2.0-rc.2", digest = "sha256:f652b845d70c7c5a4a3e69fdc2ae1c22734beee7f980aca59a228fa35e5f8f0f" }
 backend = "npm:@deepseek-ai/dsh"
 specifiers = ["0.2.0-rc.2"]
-
-[[tools."npm:@earendil-works/pi-coding-agent"]]
-version = "1.7.0"
-aube = { path = ".mise/locks/mise.global/npm-earendil-works-pi-coding-agent/1.7.0", digest = "sha256:52bc723a155d846c4a9c9730230c427c536c4c78f273c7af524014ea18b56097" }
-backend = "npm:@earendil-works/pi-coding-agent"
-specifiers = ["latest"]
-
-[[tools."npm:@opencode/cli"]]
-version = "2.4.2"
-aube = { path = ".mise/locks/mise.global/npm-opencode-cli/2.4.2~009061c2", digest = "sha256:e2c041c208838433713c3f73ff7c42a6447e32b5f2d0cefdc7aee3697b8804ff" }
-backend = "npm:@opencode/cli"
-specifiers = ["latest"]
-
-[tools."npm:@opencode/cli".options]
-allow_builds = '["@opencode/cli"]'
 
 [[tools."npm:devin"]]
 version = "3000.15.14"
