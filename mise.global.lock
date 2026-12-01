@@ -185,14 +185,6 @@ version = "0.1.5"
 backend = "cargo:cargo-cleaner"
 specifiers = ["latest"]
 
-[[tools."cargo:rtk-ai/rtk"]]
-version = "tag:v0.42.4"
-backend = "cargo:rtk-ai/rtk"
-specifiers = ["tag:v0.42.4"]
-
-[tools."cargo:rtk-ai/rtk".options]
-crate = "rtk"
-
 [[tools."cargo:rust-mcp-stack/rust-mcp-filesystem"]]
 version = "tag:v0.4.2"
 backend = "cargo:rust-mcp-stack/rust-mcp-filesystem"
@@ -708,6 +700,40 @@ url = "https://github.com/rebuildup/skill-graph/releases/download/v0.6.0/skill-g
 url_api = "https://api.github.com/repos/rebuildup/skill-graph/releases/assets/808547626"
 provenance = "github-attestations"
 
+[[tools."github:rtk-ai/rtk"]]
+version = "1.3.0"
+backend = "github:rtk-ai/rtk"
+specifiers = ["latest"]
+
+[tools."github:rtk-ai/rtk".options]
+asset_pattern = "rtk-x86_64-pc-windows-msvc.zip"
+
+[tools."github:rtk-ai/rtk"."platforms.windows-x64"]
+checksum = "sha256:350863b6a2ad31f6a359b4ce63a644e3fe859be6fd070dd0ea971b2bd4c0b971"
+checksum_source = "mise-versions"
+url = "https://github.com/rtk-ai/rtk/releases/download/v1.3.0/rtk-x86_64-pc-windows-msvc.zip"
+url_api = "https://api.github.com/repos/rtk-ai/rtk/releases/assets/811764106"
+
+[[tools."github:rust-cross/cargo-xwin"]]
+version = "0.24.2"
+backend = "github:rust-cross/cargo-xwin"
+specifiers = ["latest"]
+
+[tools."github:rust-cross/cargo-xwin".options]
+asset_pattern = "cargo-xwin-v{{ version }}.universal2-apple-darwin.tar.gz"
+
+[tools."github:rust-cross/cargo-xwin"."platforms.macos-arm64"]
+checksum = "sha256:5063cf5a2d8222f5301b599eb39ca753db5122ebbcf14003ff0488dcefac72ab"
+checksum_source = "mise-versions"
+url = "https://github.com/rust-cross/cargo-xwin/releases/download/v0.24.2/cargo-xwin-v0.24.2.universal2-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/rust-cross/cargo-xwin/releases/assets/795737850"
+
+[tools."github:rust-cross/cargo-xwin"."platforms.macos-x64"]
+checksum = "sha256:5063cf5a2d8222f5301b599eb39ca753db5122ebbcf14003ff0488dcefac72ab"
+checksum_source = "mise-versions"
+url = "https://github.com/rust-cross/cargo-xwin/releases/download/v0.24.2/cargo-xwin-v0.24.2.universal2-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/rust-cross/cargo-xwin/releases/assets/795737850"
+
 [[tools."github:rustwasm/wasm-pack"]]
 version = "0.15.1"
 backend = "github:rustwasm/wasm-pack"
@@ -1011,40 +1037,6 @@ checksum = "sha256:f418ae83e63046a94a7b5f3a44bf3a169f66e689164856ecee02547131c73
 checksum_source = "mise-versions"
 url = "https://github.com/BurntSushi/ripgrep/releases/download/16.0.0/ripgrep-16.0.0-x86_64-pc-windows-msvc.zip"
 url_api = "https://api.github.com/repos/BurntSushi/ripgrep/releases/assets/780739355"
-
-[[tools.ruby]]
-version = "4.0.10"
-backend = "core:ruby"
-specifiers = ["4"]
-
-[tools.ruby.options]
-compile = "false"
-precompiled_url = "jdx/ruby"
-ruby_build_repo = "https://github.com/rbenv/ruby-build.git"
-ruby_install = "false"
-
-[tools.ruby."platforms.linux-x64"]
-checksum = "sha256:ca54d2d9204f9f9724f7aa1620b30538723da3a9365d9195951b82fa6765fd4e"
-url = "https://github.com/jdx/ruby/releases/download/4.0.10-1/ruby-4.0.10.x86_64_linux.tar.gz"
-provenance = "github-attestations"
-
-[tools.ruby."platforms.macos-arm64"]
-checksum = "sha256:624211a09a77f20e7a7f6f743c4b6e0727e10240027ae40c8f369748459b9c9b"
-url = "https://github.com/jdx/ruby/releases/download/4.0.10-1/ruby-4.0.10.macos.tar.gz"
-provenance = "github-attestations"
-
-[tools.ruby."platforms.macos-x64"]
-checksum = "sha256:b53eef3371fa5d3e3b74340edcd015f06d5d8853968d4e539a5264fce41ed9f1"
-url = "https://cache.ruby-lang.org/pub/ruby/4.0/ruby-4.0.10.tar.gz"
-
-[[tools.ruby]]
-version = "4.0.10"
-backend = "core:ruby"
-specifiers = ["4"]
-
-[tools.ruby."platforms.windows-x64"]
-checksum = "sha256:0d8f693bb4027378d2c92c285c0bb405f9825623bfbf2caad0d52acabbd4978c"
-url = "https://github.com/oneclick/rubyinstaller2/releases/download/RubyInstaller-4.0.10-1/rubyinstaller-4.0.10-1-x64.7z"
 
 [[tools.rust]]
 version = "stable"
