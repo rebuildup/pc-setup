@@ -154,6 +154,14 @@ if stale:
     raise SystemExit(f"ADR index references absent files: {', '.join(stale)}")
 PY
 
+printf 'Checking the machine-global mise apply rules...\n'
+# scripts/apply-global-mise.sh has to write copies of the repository config and
+# lock, never symlinks into the checkout. A symlink let `mise use -g` and an
+# unlocked install modify the deployment checkout, and a dirty deployment
+# checkout is refused by converge, so the machine stopped adopting `main`
+# (rebuildup/pc-setup#282).
+bash scripts/test-apply-global-mise.sh
+
 printf 'Checking macOS container runtime contract...\n'
 grep -Fq "bash \"\$repo_root/platforms/macos/containers/install.sh\"" scripts/apply-platform.sh
 grep -Fq "mise -C \"\$HOME\" bootstrap packages apply" scripts/apply-global-mise.sh
@@ -400,6 +408,15 @@ PY
 
 grep -Fq 'bash scripts/apply-platform.sh' mise.toml
 
+printf 'Checking the devices sync failure classification...\n'
+# Another machine's reachability is not this machine's configuration state. A
+# devices sync that fails only because a node is unreachable is recorded as
+# pending, so the hourly convergence keeps reporting the real result
+# (rebuildup/pc-setup#289).
+grep -Fq "unavailable or rejected" scripts/converge.sh
+grep -Fq "record devices-sync pending" scripts/converge.sh
+grep -Fq "Add-Step 'devices-sync' 'pending'" platforms/windows-11/converge.ps1
+
 printf 'Checking macOS Kanata service contract...\n'
 python3 - <<'PY'
 import plistlib
@@ -509,6 +526,8 @@ grep -Fq 'windows-mise-config.ps1' scripts/apply-global-mise.ps1
 if command -v pwsh >/dev/null 2>&1; then
   printf 'Running Windows mise config renderer checks...\n'
   pwsh -NoProfile -NonInteractive -File scripts/test-windows-mise-config.ps1
+  printf 'Running machine-global mise config target checks...\n'
+  pwsh -NoProfile -NonInteractive -File scripts/test-mise-config-target.ps1
 fi
 
 # Both CI steps that run apply-global-mise.sh under a strict fake mise have to
@@ -605,6 +624,15 @@ for template, installer, render_name in checks:
     print(f"ok      {template} marker and placeholders match {installer}")
 PY
 
+printf 'Checking the Windows PowerShell module path rules...\n'
+if command -v pwsh >/dev/null 2>&1; then
+  # Windows PowerShell 5.1 inherits PowerShell 7's PSModulePath when it is
+  # started from a PowerShell 7 session and then loses its own cmdlets
+  # (Get-FileHash, Import-PowerShellDataFile). The converge and verification
+  # entry points restore the machine's module path (rebuildup/pc-setup#287).
+  pwsh -NoProfile -NonInteractive -File scripts/test-ps-module-path.ps1
+fi
+
 printf 'Checking executable bits...\n'
 for script in "${shell_scripts[@]}"; do
   if [[ ! -x "$script" ]]; then
@@ -617,5 +645,14 @@ printf 'Checking parent-shell activation UX...\n'
 grep -Fq 'cannot modify the parent shell PATH' bootstrap.sh
 grep -Fq 'source ~/.bashrc' bootstrap.sh
 grep -Fq 'bootstrap.sh | bash && source ~/.bashrc' platforms/ubuntu-wsl/README.md
+
+printf 'Checking the Windows dotfiles sync rules...\n'
+if command -v pwsh >/dev/null 2>&1; then
+  # scripts/sync-dotfiles.ps1 is the Windows counterpart of
+  # scripts/sync-dotfiles.sh. A machine-global dotfiles checkout that was left
+  # on a release branch has to be moved onto main before it is fast-forwarded,
+  # and a dirty or non-git path has to be refused (rebuildup/pc-setup#283).
+  pwsh -NoProfile -NonInteractive -File scripts/test-sync-dotfiles.ps1
+fi
 
 printf 'All repository checks passed.\n'

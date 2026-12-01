@@ -27,32 +27,110 @@ fi
 
 mkdir -p "$(dirname "$target_config")"
 
-if [[ -L "$target_config" ]]; then
-  rm "$target_config"
-elif [[ -e "$target_config" ]]; then
-  if ! head -n 1 "$target_config" | grep -Fxq "$managed_marker"; then
-    printf 'refusing to overwrite unmanaged mise global config: %s\n' "$target_config" >&2
-    exit 1
+# The machine-global config is a *copy* of the repository's config, not a
+# symlink into it.
+#
+# A symlink made the deployment checkout part of the machine's mutable mise
+# state: `mise use -g <tool>` writes into the global config, and an install
+# that runs without MISE_LOCKED rewrites the global lock. Through a symlink
+# both writes landed in the deployment checkout's tracked files, which made the
+# checkout dirty, and a dirty deployment checkout is refused by converge
+# (ADR-0016 §3). The result was a machine that stopped adopting `main` and
+# stayed on whatever state it had. Copying keeps the checkout pristine and
+# gives the machine its own writable copy, which is what Windows already did.
+#
+# The rules for the target are the same as on Windows
+# (scripts/mise-config-target.ps1): a config that holds content is only
+# overwritten when this repository wrote it, a zero-length config is adopted,
+# and the write replaces the target as a whole.
+config_state() {
+  local path="$1" first_line
+  if [[ ! -e "$path" ]]; then
+    printf 'missing'
+    return 0
   fi
-  rm "$target_config"
+  if [[ ! -s "$path" ]]; then
+    printf 'empty'
+    return 0
+  fi
+  first_line="$(head -n 1 "$path" 2>/dev/null || true)"
+  if [[ "$first_line" == "$managed_marker" ]]; then
+    printf 'managed'
+    return 0
+  fi
+  printf 'unmanaged'
+}
+
+config_state_value="$(config_state "$target_config")"
+if [[ "$config_state_value" == "unmanaged" ]]; then
+  printf 'refusing to overwrite unmanaged mise global config: %s\n' "$target_config" >&2
+  exit 1
 fi
 
-ln -s "$source_config" "$target_config"
-printf 'linked  %s -> %s\n' "$target_config" "$source_config"
+if [[ -e "$target_config" ]] && ! cmp -s "$source_config" "$target_config"; then
+  config_backup="${target_config}.pc-setup-backup-$(date +%Y%m%d-%H%M%S)"
+  cp -p "$target_config" "$config_backup"
+  printf 'backup  %s\n' "$config_backup"
+fi
+
+# Replace the target as a whole: a truncated config would leave every mise shim
+# unusable, and the managed marker guard above would refuse to repair it.
+config_tmp="${target_config}.pc-setup-tmp.$$"
+cp "$source_config" "$config_tmp"
+mv -f "$config_tmp" "$target_config"
+printf 'applied %s <- %s\n' "$target_config" "$source_config"
+
+# The backup copies above are kept per content change, which made the config
+# directory grow without bound. Keep the most recent ones and drop the rest.
+config_backup_keep="${PC_SETUP_MISE_CONFIG_BACKUP_KEEP:-5}"
+# macOS ships bash 3.2, which has no mapfile, so the list is read with a loop.
+config_backup_index=0
+while IFS= read -r stale_backup; do
+  [[ -n "$stale_backup" ]] || continue
+  config_backup_index=$((config_backup_index + 1))
+  if [[ "$config_backup_index" -gt "$config_backup_keep" ]]; then
+    rm -f "$stale_backup"
+    printf 'pruned  %s\n' "$stale_backup"
+  fi
+done < <(find "$(dirname "$target_config")" -maxdepth 1 -name "$(basename "$target_config").pc-setup-backup-*" -type f 2>/dev/null | sort -r)
 
 if [[ -f "$source_lock" ]]; then
-  if [[ -L "$target_lock" ]]; then
-    rm "$target_lock"
-  elif [[ -e "$target_lock" ]]; then
+  # The lock belongs to this script together with the machine-global config: the
+  # managed marker on the config is the ownership proof. A lock that sits next
+  # to a config this repository did not write is somebody else's and is never
+  # replaced.
+  if [[ -f "$target_lock" && ! -L "$target_lock" && "$config_state_value" != "managed" && "$config_state_value" != "empty" ]]; then
     printf 'refusing to overwrite unmanaged mise global lock: %s\n' "$target_lock" >&2
     exit 1
   fi
+  lock_tmp="${target_lock}.pc-setup-tmp.$$"
+  cp "$source_lock" "$lock_tmp"
+  mv -f "$lock_tmp" "$target_lock"
+  printf 'applied %s <- %s\n' "$target_lock" "$source_lock"
 
-  ln -s "$source_lock" "$target_lock"
-  printf 'linked  %s -> %s\n' "$target_lock" "$source_lock"
-elif [[ -L "$target_lock" && "$(readlink "$target_lock")" == "$source_lock" ]]; then
+  # The lock references its dependency sidecars by a path relative to the lock
+  # file (`aube = { path = ".mise/locks/mise.global/<tool>/<version>" }`), so
+  # the sidecar tree has to sit next to the lock. The lock is a copy now, so
+  # mise resolves those paths against the config directory.
+  source_sidecars="$repo_root/.mise"
+  target_sidecars="$(dirname "$target_lock")/.mise"
+  if [[ -d "$source_sidecars" ]]; then
+    sidecars_tmp="${target_sidecars}.pc-setup-tmp.$$"
+    rm -rf "$sidecars_tmp"
+    cp -R "$source_sidecars" "$sidecars_tmp"
+    rm -rf "$target_sidecars"
+    mv -f "$sidecars_tmp" "$target_sidecars"
+    printf 'applied %s <- %s\n' "$target_sidecars" "$source_sidecars"
+  fi
+elif [[ -L "$target_lock" ]]; then
   rm "$target_lock"
   printf 'removed stale managed mise global lock link: %s\n' "$target_lock"
+elif [[ -f "$target_lock" && ( "$config_state_value" == "managed" || "$config_state_value" == "empty" ) ]]; then
+  # The machine's lock is a copy of the repository's lock. When the repository
+  # no longer publishes one, the copy is stale and has to go, otherwise mise
+  # keeps installing from a lock the repository abandoned.
+  rm -f "$target_lock"
+  printf 'removed the stale mise global lock copy: %s\n' "$target_lock"
 fi
 
 export MISE_HTTP_TIMEOUT="${MISE_HTTP_TIMEOUT:-120s}"
@@ -62,9 +140,10 @@ export MISE_HTTP_RETRIES="${MISE_HTTP_RETRIES:-5}"
 # it installs from, so the unlocked `mise install gh` bootstrap below replaces the
 # committed lock before `--locked` is ever consulted (observed: 38393 -> 75443
 # bytes) and the machine installs a different tool set than the repository pins.
-# On POSIX the lock is a symlink into the checkout, so that rewrite also dirties
-# the work tree. Lock reads for the rest of the run when a committed lock exists;
-# a machine with no committed lock must still be able to create one.
+# The lock the machine reads is a copy of the repository's lock, so that rewrite
+# now lands in the copy and the repository's lock stays untouched. Lock reads for
+# the rest of the run when a committed lock exists; a machine with no committed
+# lock must still be able to create one.
 if [[ -f "$source_lock" ]]; then
   export MISE_LOCKED=1
 fi

@@ -338,6 +338,24 @@ jobs:
           fi
           grep -Fxq "120s|5|-C $HOME install|token=set" "$log"
 
+      # Another machine's reachability is not this machine's configuration
+      # state: a devices sync that fails only because a node is unreachable is
+      # recorded as pending, so the hourly convergence keeps reporting the
+      # real result.
+      - name: Validate the devices sync failure classification
+        shell: pwsh
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+
+          $converge = Get-Content -LiteralPath ./platforms/windows-11/converge.ps1 -Raw
+          if (-not $converge.Contains("Add-Step 'devices-sync' 'pending'")) {
+            throw 'the devices sync step must record an unreachable node as pending.'
+          }
+          if (-not $converge.Contains('unavailable or rejected')) {
+            throw 'the devices sync step must recognise the reachability failure.'
+          }
+
       - name: Validate global lock adoption
         run: |
           set -euo pipefail
@@ -372,8 +390,11 @@ jobs:
           : > "$source_lock"
           ./scripts/apply-global-mise.sh
 
-          test -L "$target_lock"
-          test "$(readlink "$target_lock")" = "$source_lock"
+          # The machine-global lock is a copy of the repository's lock, never a
+          # symlink into the checkout: a symlink lets an unlocked install
+          # rewrite the repository's tracked lock file (rebuildup/pc-setup#282).
+          test ! -L "$target_lock"
+          cmp -s "$source_lock" "$target_lock"
           grep -Fxq -- "-C $HOME install --locked" "$log"
 
           : > "$log"
@@ -521,6 +542,35 @@ jobs:
           }
           finally {
             Remove-Item -LiteralPath $probePath -Force -ErrorAction SilentlyContinue
+          }
+
+      # Windows PowerShell 5.1 does not populate $PSScriptRoot while the param
+      # block is evaluated, so a default value that uses it fails whenever the
+      # script is started with `powershell.exe -File`. The repository's Windows
+      # scripts are started that way by the converge task.
+      - name: Validate that no param default uses $PSScriptRoot
+        shell: pwsh
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+
+          $files = Get-ChildItem -Path . -Recurse -Filter '*.ps1' |
+            Where-Object { $_.FullName -notmatch '[\\/]\.git[\\/]' }
+          foreach ($file in $files) {
+            $errors = $null
+            $ast = [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$null, [ref]$errors)
+            if (-not $ast -or -not $ast.ParamBlock) { continue }
+            foreach ($parameter in $ast.ParamBlock.Parameters) {
+              if (-not $parameter.DefaultValue) { continue }
+              $uses = $parameter.DefaultValue.FindAll({
+                  param($node)
+                  $node -is [System.Management.Automation.Language.VariableExpressionAst] -and
+                    $node.VariablePath.UserPath -eq 'PSScriptRoot'
+                }, $true)
+              if ($uses.Count -gt 0) {
+                throw "$($file.FullName): the param default of `$$($parameter.Name.VariablePath.UserPath) uses `$PSScriptRoot, which Windows PowerShell 5.1 does not populate while the param block is evaluated."
+              }
+            }
           }
 
       - name: Validate Notion MSIX boundary
@@ -751,6 +801,24 @@ jobs:
             throw 'converge.ps1 must run user-path.ps1 as a named step.'
           }
 
+      # Native Windows dotfiles linking is not canonical yet: the user-level
+      # agent configuration is owned by the WSL side until the Windows link
+      # adapter is enabled. A failing link step must not fail the machine
+      # convergence.
+      - name: Validate the Windows dotfiles link step stays non-fatal
+        shell: pwsh
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+
+          $converge = Get-Content -LiteralPath ./platforms/windows-11/converge.ps1 -Raw
+          if ($converge -notmatch "Add-Step 'dotfiles-link' 'pending'") {
+            throw 'the Windows dotfiles link step must be recorded as pending, not as an error.'
+          }
+          if ($converge -match "Add-Step 'dotfiles-link' 'error'") {
+            throw 'the Windows dotfiles link step must not be recorded as an error.'
+          }
+
       - name: Validate converge survives a step error and always reports
         shell: pwsh
         run: |
@@ -801,6 +869,14 @@ jobs:
           if ($text -notmatch 'failed to write ') {
             throw 'converge.ps1 must treat an unwritable status report as a failed run.'
           }
+
+      # scripts/test-sync-dotfiles.ps1 exercises the Windows counterpart of
+      # scripts/sync-dotfiles.sh against a real git fixture: a checkout left on
+      # a release branch has to converge onto main, and a dirty or non-git path
+      # has to be refused.
+      - name: Validate dotfiles sync convergence
+        shell: pwsh
+        run: ./scripts/test-sync-dotfiles.ps1
 
       - name: Validate best-effort Windows desktop apps
         shell: pwsh
@@ -868,6 +944,17 @@ jobs:
             Remove-Item Env:FAKE_WINGET_LOG -ErrorAction SilentlyContinue
             Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
           }
+
+      # scripts/test-ps-module-path.ps1 checks that Windows PowerShell 5.1 keeps
+      # its own cmdlet set when the process is started from a PowerShell 7
+      # session, which hands it PowerShell 7's PSModulePath. The behavioural
+      # part needs a 5.1 parent, so the test runs once with PowerShell 7 (the
+      # static contract) and once with Windows PowerShell 5.1.
+      - name: Validate the Windows PowerShell module path
+        shell: pwsh
+        run: |
+          ./scripts/test-ps-module-path.ps1
+          powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ./scripts/test-ps-module-path.ps1
 
       - name: Validate adoption of existing installs
         shell: pwsh
@@ -956,6 +1043,14 @@ jobs:
         shell: pwsh
         run: ./scripts/test-windows-mise-config.ps1
 
+      # scripts/test-mise-config-target.ps1 exercises the protection rules for
+      # the machine-global mise config target (scripts/mise-config-target.ps1):
+      # an empty config has to be adoptable, an unmanaged one has to be
+      # refused, and the write has to replace the target as a whole.
+      - name: Validate machine-global mise config target rules
+        shell: pwsh
+        run: ./scripts/test-mise-config-target.ps1
+
       - name: Validate the apply keeps the committed lock read-only
         shell: pwsh
         run: |
@@ -1007,6 +1102,51 @@ jobs:
             # The caller's environment must not be left mutated.
             $leftover = [Environment]::GetEnvironmentVariable('MISE_LOCKED', 'Process')
             if ($leftover) { throw "apply left MISE_LOCKED set in the caller: '$leftover'" }
+          }
+          finally {
+            $env:PATH = $oldPath
+            Remove-Item Env:MISE_GLOBAL_CONFIG_FILE, Env:MISE_GITHUB_TOKEN, Env:MISE_LOCKED -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+          }
+
+      # Regression: an interrupted apply left the machine-global config at zero
+      # bytes, and the managed-marker guard then refused to overwrite it, so
+      # every later apply failed and every mise shim stayed broken
+      # ("No version is set for shim: gh"). The apply has to adopt a zero-length
+      # config and write the rendered one.
+      - name: Validate the apply recovers an empty machine-global config
+        shell: pwsh
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+
+          $root = Join-Path ([System.IO.Path]::GetTempPath()) "pc-setup-emptyconfig-$([guid]::NewGuid())"
+          $fakeBin = Join-Path $root 'bin'
+          $target = Join-Path $root 'config.toml'
+          New-Item -ItemType Directory -Path $fakeBin -Force | Out-Null
+          $oldPath = $env:PATH
+
+          try {
+            $fakeMise = @(
+              '@echo off',
+              'exit /b 0'
+            ) -join "`r`n"
+            Set-Content -LiteralPath (Join-Path $fakeBin 'mise.cmd') -Value $fakeMise
+            $env:PATH = "$fakeBin;$oldPath"
+            $env:MISE_GLOBAL_CONFIG_FILE = $target
+            $env:MISE_GITHUB_TOKEN = 'ci-placeholder'
+
+            # The state an interrupted write leaves behind.
+            [System.IO.File]::WriteAllText($target, '')
+
+            & ./scripts/apply-global-mise.ps1 | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "apply-global-mise.ps1 exited $LASTEXITCODE" }
+
+            $content = [System.IO.File]::ReadAllText($target)
+            if ($content.Length -eq 0) { throw 'the apply left the machine-global config empty' }
+            if (-not $content.StartsWith('# Managed by rebuildup/pc-setup.')) {
+              throw 'the apply did not write a managed config'
+            }
           }
           finally {
             $env:PATH = $oldPath

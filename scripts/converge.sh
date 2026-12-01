@@ -210,26 +210,32 @@ apply_mise() {
     return 0
   fi
 
-  local previous_target="" rc=0 lock_before="" lock_after=""
-  previous_target="$(readlink "$mise_config_path" 2>/dev/null || true)"
+  local previous_config="" rc=0 lock_before="" lock_after=""
+  # The machine-global config is a copy of the repository's config, so the
+  # previous content has to be read before the apply replaces it. It is what
+  # the dsh-declaration check below compares against the deployed config.
+  if [[ -f "$mise_config_path" ]]; then
+    previous_config="$(cat "$mise_config_path" 2>/dev/null || true)"
+  fi
   lock_before="$(git -C "$deploy_dir" hash-object mise.global.lock 2>/dev/null || true)"
 
   # apply-global-mise.sh runs one unlocked `mise install gh` before its auth check.
-  # Without MISE_LOCKED=1, mise writes lock-time provenance into the linked
-  # mise.global.lock (observed: ~650 added lines in the deployment checkout).
-  # MISE_LOCKED=1 keeps that write from happening. The lock hash is compared
-  # afterwards as a safety net; the script reports a change and never restores it.
+  # Without MISE_LOCKED=1, mise writes lock-time provenance into the machine's
+  # lock (observed: ~650 added lines in the deployment checkout while the lock
+  # was a symlink into it). The lock is a copy now, so that rewrite lands in the
+  # copy; MISE_LOCKED=1 keeps it from happening at all. The lock hash is
+  # compared afterwards as a safety net; the script reports a change and never
+  # restores it.
   #
-  # apply-global-mise.sh links the config into the deployment checkout and then
+  # apply-global-mise.sh copies the config from the deployment checkout and then
   # runs `mise install --locked`. A failed install is not rolled back: mise
   # installs are additive, the previous versions stay on disk, and the status
-  # report lists what is missing. Rolling the link back would reintroduce the
-  # dirty work checkout that this step exists to remove.
+  # report lists what is missing.
   if MISE_LOCKED=1 "$deploy_dir/scripts/apply-global-mise.sh" >>"$log_file" 2>&1; then
     if grep -Fq 'using committed mise global lock' "$log_file"; then
-      record mise-apply ok "config linked to deploy checkout; locked install ok"
+      record mise-apply ok "config applied from deploy checkout; locked install ok"
     else
-      record mise-apply ok "config linked to deploy checkout; install ok without a committed lock"
+      record mise-apply ok "config applied from deploy checkout; install ok without a committed lock"
     fi
   else
     rc=$?
@@ -242,8 +248,8 @@ apply_mise() {
   fi
 
   # Known caveat (ADR-0016): npm:@deepseek-ai/dsh exists only in unmerged PR #154.
-  if [[ -n "$previous_target" && -f "$previous_target" ]] \
-    && grep -Fq 'deepseek-ai/dsh' "$previous_target" \
+  if [[ -n "$previous_config" ]] \
+    && grep -Fq 'deepseek-ai/dsh' <<<"$previous_config" \
     && ! grep -Fq 'deepseek-ai/dsh' "$deploy_dir/mise.global.toml"; then
     record dsh-declaration pending "npm:@deepseek-ai/dsh is declared only in unmerged PR #154; dsh is no longer managed by main"
   fi
@@ -319,11 +325,22 @@ sync_devices() {
   fi
 
   local rc=0
-  if (cd "$dotfiles_dir" && PATH="$HOME/.local/share/mise/shims:$PATH" bun "$devices_script" sync </dev/null >>"$log_file" 2>&1); then
+  local devices_output=""
+  if devices_output="$(cd "$dotfiles_dir" && PATH="$HOME/.local/share/mise/shims:$PATH" bun "$devices_script" sync </dev/null 2>&1)"; then
+    printf '%s\n' "$devices_output" >>"$log_file"
     record devices-sync ok "devices sync converged"
   else
     rc=$?
-    record devices-sync error "devices sync exited $rc; see $log_file"
+    printf '%s\n' "$devices_output" >>"$log_file"
+    # Another machine's reachability is not this machine's configuration state:
+    # the local definitions were applied and only the unreachable nodes stay
+    # pending. Failing the whole convergence for a machine that happens to be
+    # offline hides the real result (rebuildup/pc-setup#289).
+    if printf '%s' "$devices_output" | grep -Fq 'unavailable or rejected'; then
+      record devices-sync pending "some devices are unreachable or rejected; the local definitions are applied and the unreachable nodes stay pending; see $log_file"
+    else
+      record devices-sync error "devices sync exited $rc; see $log_file"
+    fi
   fi
 }
 
@@ -376,6 +393,43 @@ run_verify() {
   fi
 }
 
+# ci-hygiene: self-hosted runner fleet maintenance (docker prune, _work
+# cleanup, journald vacuum). WSL-only; installs systemd USER units from the
+# deploy checkout. Idempotent: units are rewritten every run and the timer is
+# re-enabled only when it is not already active. Machines without
+# actions-runner-* dirs or a reachable user manager record a skip.
+install_ci_hygiene() {
+  if [[ "$(uname -s)" != "Linux" ]] || ! is_wsl; then
+    return 0
+  fi
+  if ! compgen -G "$HOME/actions-runner-*/_work" >/dev/null; then
+    return 0
+  fi
+  if ! command -v systemctl >/dev/null 2>&1 \
+    || ! systemctl --user show-environment >/dev/null 2>&1; then
+    record ci-hygiene skipped "systemd user manager not reachable"
+    return 0
+  fi
+
+  local unit_dir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+  local deploy_platform="$deploy_dir/platforms/ubuntu-wsl"
+  mkdir -p "$unit_dir"
+
+  # Render the service unit: @DEPLOY_DIR@ points at this deployment checkout
+  # so the timer always runs the converged copy of the script.
+  sed "s|@DEPLOY_DIR@|$deploy_dir|g" \
+    "$deploy_platform/ci-hygiene.service.in" >"$unit_dir/ci-hygiene.service"
+  cp "$deploy_platform/ci-hygiene.timer.in" "$unit_dir/ci-hygiene.timer"
+  chmod +x "$deploy_platform/ci-hygiene.sh"
+
+  if systemctl --user daemon-reload >/dev/null 2>&1 \
+    && systemctl --user enable --now ci-hygiene.timer >/dev/null 2>&1; then
+    record ci-hygiene ok "user units installed; ci-hygiene.timer enabled"
+  else
+    record ci-hygiene error "could not enable ci-hygiene.timer; see $log_file"
+  fi
+}
+
 exit_code_from_steps() {
   if grep -Eq $'\t(error|fail)\t' "$steps_file"; then
     return 1
@@ -407,6 +461,7 @@ main() {
   sync_dotfiles
   sync_devices
   run_verify
+  install_ci_hygiene
 
   local rc=0
   exit_code_from_steps || rc=$?

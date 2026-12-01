@@ -4,6 +4,13 @@ param()
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+# Windows PowerShell 5.1 inherits PowerShell 7's PSModulePath when the process
+# is started from a PowerShell 7 session, and then loses its own cmdlets
+# (Get-FileHash, Import-PowerShellDataFile). The machine's own module path is
+# the only one that carries them.
+. (Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) 'ps-module-path.ps1')
+Reset-WindowsPowerShellModulePath | Out-Null
+
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $RepoRoot = Resolve-Path (Join-Path $ScriptDir '..\..')
 

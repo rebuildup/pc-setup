@@ -30,6 +30,13 @@ param(
 $ErrorActionPreference = 'Continue'
 Set-StrictMode -Version 2.0
 
+# Windows PowerShell 5.1 inherits PowerShell 7's PSModulePath when the process
+# is started from a PowerShell 7 session, and then loses its own cmdlets
+# (Get-FileHash, Import-PowerShellDataFile). The machine's own module path is
+# the only one that carries them.
+. (Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) 'ps-module-path.ps1')
+Reset-WindowsPowerShellModulePath | Out-Null
+
 $script:Steps = New-Object System.Collections.ArrayList
 $script:DeployOk = $false
 $script:RunStarted = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
@@ -272,9 +279,27 @@ function Invoke-DotfilesSync {
             return
         }
         $fetch = Invoke-Git -Dir $DotfilesDir -GitArgs @('fetch', '--quiet', 'origin', 'main')
-        $merge = Invoke-Git -Dir $DotfilesDir -GitArgs @('merge', '--quiet', '--ff-only', 'origin/main')
-        if ($fetch.Code -ne 0 -or $merge.Code -ne 0) {
-            Add-Step 'dotfiles-sync' 'error' 'fetch or fast-forward of dotfiles origin/main failed'
+        if ($fetch.Code -ne 0) {
+            Add-Step 'dotfiles-sync' 'error' 'fetch of dotfiles origin/main failed'
+            return
+        }
+        # The sync itself lives in scripts/sync-dotfiles.ps1, the Windows
+        # counterpart of scripts/sync-dotfiles.sh, so the machine-global dotfiles
+        # checkout converges the same way on every OS. In particular the checkout
+        # is moved onto main before it is fast-forwarded: a checkout left on a
+        # release branch cannot fast-forward to origin/main and would fail on
+        # every run (rebuildup/pc-setup#283).
+        $syncScript = Join-Path (Join-Path $DeployDir 'scripts') 'sync-dotfiles.ps1'
+        if (-not (Test-Path -LiteralPath $syncScript)) {
+            Add-Step 'dotfiles-sync' 'skipped' 'no sync-dotfiles.ps1 in the deploy checkout'
+            return
+        }
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $syncScript `
+            -DotfilesDir $DotfilesDir -RepoUrl $DotfilesRepoUrl -Ref 'main' *>&1 |
+            ForEach-Object { Write-Log ([string]$_) }
+        $syncCode = $LASTEXITCODE
+        if ($syncCode -ne 0) {
+            Add-Step 'dotfiles-sync' 'error' ('sync-dotfiles.ps1 exited ' + $syncCode + '; see ' + $script:LogFile)
             return
         }
         Add-Step 'dotfiles-sync' 'ok' ('fast-forwarded ' + $DotfilesDir)
@@ -284,7 +309,7 @@ function Invoke-DotfilesSync {
     }
     $link = Join-Path (Join-Path $DotfilesDir 'script') 'link.ps1'
     if (-not (Test-Path -LiteralPath $link)) {
-        Add-Step 'dotfiles-link' 'error' ($link + ' is missing')
+        Add-Step 'dotfiles-link' 'pending' ($link + ' is missing; native Windows dotfiles linking is not canonical yet')
         return
     }
     # -Apply is adoption-first in link.ps1: it creates absent links and never
@@ -302,7 +327,12 @@ function Invoke-DotfilesSync {
             $why = '; ' + ([string]$conflict[0]).Trim()
             if ($why.Length -gt 200) { $why = $why.Substring(0, 200) }
         }
-        Add-Step 'dotfiles-link' 'error' ('link.ps1 exited ' + $LASTEXITCODE + $why + '; see ' + $script:LogFile)
+        # Native Windows dotfiles linking is not canonical yet: the user-level
+        # agent configuration is owned by the WSL side until the Windows link
+        # adapter is enabled (platforms/windows-11/README.md). A failure here is
+        # therefore recorded as pending instead of failing the machine
+        # convergence (rebuildup/pc-setup#288).
+        Add-Step 'dotfiles-link' 'pending' ('link.ps1 exited ' + $LASTEXITCODE + $why + '; native Windows dotfiles linking is not canonical yet; see ' + $script:LogFile)
     }
 }
 
@@ -335,10 +365,11 @@ function Sync-Devices {
     $previousPath = $env:PATH
     $env:PATH = (Join-Path $env:LOCALAPPDATA 'mise\shims') + ';' + $env:PATH
     $code = 0
+    $devicesOut = @()
     try {
         Push-Location $DotfilesDir
         try {
-            & $bunPath $devicesScript sync *>> $script:LogFile
+            $devicesOut = @(& $bunPath $devicesScript sync *>&1 | ForEach-Object { [string]$_ })
             $code = $LASTEXITCODE
         } finally {
             Pop-Location
@@ -346,9 +377,18 @@ function Sync-Devices {
     } finally {
         $env:PATH = $previousPath
     }
+    $devicesOut | ForEach-Object { Write-Log $_ }
     if ($code -eq 0) {
         Add-Step 'devices-sync' 'ok' 'devices sync converged'
-    } else {
+    }
+    elseif (($devicesOut -join "`n") -match 'unavailable or rejected') {
+        # Another machine's reachability is not this machine's configuration
+        # state: the local definitions were applied and only the unreachable
+        # nodes stay pending. Failing the whole convergence for a machine that
+        # happens to be offline hides the real result (rebuildup/pc-setup#289).
+        Add-Step 'devices-sync' 'pending' ('some devices are unreachable or rejected; the local definitions are applied and the unreachable nodes stay pending; see ' + $script:LogFile)
+    }
+    else {
         Add-Step 'devices-sync' 'error' ('devices sync exited ' + $code + '; see ' + $script:LogFile)
     }
 }

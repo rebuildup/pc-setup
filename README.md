@@ -83,6 +83,7 @@ OSに依存しにくい開発CLI/runtimeは一度だけ宣言する。
 - GitHub CLI / Infisical CLI
 - Claude Code / Codex / OpenCode / Devin
 - Worktrunk / Herdr
+- res (Device Resource Utility)
 - Open Code Review / npkill / cargo-clean-all
 - ripgrep / fd / fzf / jq / bat / gdu
 - ShellCheck / Neovim

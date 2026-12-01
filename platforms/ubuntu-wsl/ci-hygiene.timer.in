@@ -1,0 +1,10 @@
+# managed-by: rebuildup/pc-setup platforms/ubuntu-wsl/ci-hygiene units
+[Unit]
+Description=Daily CI runner fleet hygiene
+
+[Timer]
+OnCalendar=*-*-* 04:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
