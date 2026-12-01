@@ -294,6 +294,13 @@ windows-arm64 = { asset_pattern = "wasm-pack-v{{version}}-aarch64-pc-windows-msv
 # exists and makes every `docker pull` fail. This formula provides the same
 # Keychain-backed helper without Docker Desktop.
 "brew:docker-credential-helper" = { version = "latest", os = "macos" }
+# kanata is owned by platforms/macos/kanata (install-kanata.sh expects
+# brew:kanata from this bootstrap set); the pin matches the installer.
+"brew:kanata" = { version = "1.12.0", os = "macos" }
+# postgresql@16 runs as a user LaunchAgent service with existing data under
+# /opt/homebrew/var/postgresql@16; declaring it keeps converge authoritative
+# instead of leaving an unmanaged brew leaf.
+"brew:postgresql@16" = { version = "latest", os = "macos" }
 
 [bootstrap.brew.taps]
 # antibodysw/homebrew-tap#1 fixes `version.tr` -> `version.to_s.tr`, which mise's
