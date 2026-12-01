@@ -119,6 +119,9 @@
         "python3"
         "bun"
         "pnpm"
+        # Rust commands stay as project-local launchers only: no Rust
+        # toolchain is machine-global since ADR-0031, but a wrapper lets a
+        # project-scoped mise declaration resolve rustc/cargo in $PWD.
         "rustc"
         "cargo"
         "rustfmt"
@@ -132,6 +135,18 @@
         "devin"
         "wt"
         "herdr"
+        # Machine-global tools whose binary name differs from the mise tool
+        # name or that were missing from the baseline.
+        "res"
+        "agy"
+        "pi"
+        "omp"
+        "dsh"
+        "pwsh"
+        "yq"
+        "yt-dlp"
+        "age"
+        "skill-graph"
         # Compatibility launchers for optional host and project-local tools.
         # These wrappers do not install CLI binaries or imply credentials.
         "gcloud"
@@ -193,7 +208,7 @@
             name = "pc-setup-bootstrap";
             runtimeInputs = bootstrapPackages pkgs;
             text = ''
-              pc_setup_dir="''${PC_SETUP_DIR:-$HOME/src/pc-setup}"
+              pc_setup_dir="''${PC_SETUP_DIR:-$HOME/.local/share/pc-setup/deploy}"
               pc_setup_ref="''${PC_SETUP_REF:-main}"
               pc_setup_repo_url="''${PC_SETUP_REPO_URL:-https://github.com/rebuildup/pc-setup.git}"
               dotfiles_dir="''${DOTFILES_DIR:-$HOME/.dotfiles}"

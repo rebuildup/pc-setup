@@ -45,7 +45,7 @@ pc-setup の system profile 適用後は `nix-command` / `flakes` が恒久的�
 
 必要な bootstrap tools は Flake が解決します。その後 `mise.global.toml` のportable CLI baselineを適用します。
 
-NixOSではgeneric Linux binaryをbare hostから直接実行できないため、このmise install phaseだけはFlakeが用意する一時FHS compatibility environment内で実行します。bootstrap中は `MISE_ALL_COMPILE=0`（Node/Pythonもcompile=false）として、miseのNixOS source-build fallbackではなくprebuilt artifactを使用します。これによりBun / rustup / Node等のinstaller child processも同じFHS environment内で動作します。
+NixOSではgeneric Linux binaryをbare hostから直接実行できないため、このmise install phaseだけはFlakeが用意する一時FHS compatibility environment内で実行します。bootstrap中は `MISE_ALL_COMPILE=0`（Node/Pythonもcompile=false）として、miseのNixOS source-build fallbackではなくprebuilt artifactを使用します。これによりBun / Node等のinstaller child processも同じFHS environment内で動作します。
 
 install 後は `user-baseline` package を persistent out-link `~/.local/state/pc-setup/nix-user-baseline` として構築します。この package は `claude` / `opencode` / `devin` / `node` / `cargo` / `gcloud` 等の command wrapper を持ち、各 command を FHS environment 内の `mise -C "$PWD" exec` へ渡します。これにより system profile / nix-ld 適用前でも通常 shell からCLIを実行でき、project-local mise configも反映されます。
 
@@ -77,7 +77,7 @@ The bootstrap Flake additionally provides temporary GitHub CLI / Infisical / jq 
 
 Portable user CLI baseline (`mise.global.toml`):
 
-- Node.js / pnpm / Bun / Rust
+- Node.js / Python / pnpm / Bun
 - GitHub CLI
 - Claude Code / Codex / OpenCode / Devin
 - Worktrunk / Herdr
@@ -205,7 +205,7 @@ nix --extra-experimental-features 'nix-command flakes' \
   run --no-write-lock-file 'github:rebuildup/pc-setup?dir=platforms/nixos'
 ```
 
-Flake app が必要なbootstrap toolsとFHS compatibility environmentを一時的に用意し、`~/src/pc-setup` のcheckoutを準備します。既存checkoutがある場合はoriginを検証し、`PC_SETUP_REF` をfetchしてtracking branchへ切り替え、fast-forward onlyで同期します。その後 `mise.global.toml` を適用し、`mise install` とdotfiles bootstrapをFHS environment内で実行します。最後に persistent CLI wrapper baseline を構築し、通常 shell 相当の PATH で `verify.sh` を通してから `pc-setup bootstrap complete` とします。
+Flake app が必要なbootstrap toolsとFHS compatibility environmentを一時的に用意し、`~/.local/share/pc-setup/deploy` のcheckoutを準備します。既存checkoutがある場合はoriginを検証し、`PC_SETUP_REF` をfetchしてtracking branchへ切り替え、fast-forward onlyで同期します。その後 `mise.global.toml` を適用し、`mise install` とdotfiles bootstrapをFHS environment内で実行します。最後に persistent CLI wrapper baseline を構築し、通常 shell 相当の PATH で `verify.sh` を通してから `pc-setup bootstrap complete` とします。
 
 pc-setup の system profile 適用後は `nix-command` / `flakes` が有効になります。remote bootstrap 側は read-only GitHub flake なので、再実行時も `--no-write-lock-file` は維持します。
 
@@ -346,7 +346,7 @@ verify は:
 - Flakes capability
 - baseline CLI
 - JS/TS toolchain
-- Rust toolchain
+- machine-global CLI(ADR-0031 の管理範囲。Rust toolchain や Excluded ツールは project scope で解決するため対象外)
 - Claude Code / OpenCode / Worktrunk
 - GitHub auth
 - Git identity

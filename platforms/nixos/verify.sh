@@ -48,6 +48,10 @@ fi
 check_command nix
 check_command nixos-version
 
+# Required commands reflect the ADR-0031 machine-global set plus the Nix
+# baseline packages. Rust toolchain commands and Excluded tools (npkill,
+# cargo-clean-all, ...) are intentionally absent: they resolve only through
+# project-scoped mise declarations, not the global baseline.
 commands=(
   git
   gh
@@ -61,6 +65,10 @@ commands=(
   jq
   bat
   gdu
+  yq
+  yt-dlp
+  age
+  skill-graph
   shellcheck
   nvim
   python3
@@ -74,20 +82,19 @@ commands=(
   node
   pnpm
   bun
-  rustc
-  cargo
-  rustfmt
-  cargo-clippy
-  rust-analyzer
   claude
+  codex
   opencode
   devin
   res
+  agy
+  pi
+  omp
+  dsh
+  pwsh
   wt
   herdr
-  npkill
   ocr
-  cargo-clean-all
 )
 
 for command_name in "${commands[@]}"; do
