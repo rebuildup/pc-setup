@@ -84,7 +84,8 @@ gdu = "latest"
 # declaring them here moves management to the locked mise plane (ADR-0031).
 yq = "latest"
 yt-dlp = "latest"
-mas = "latest"
+# mas (Mac App Store CLI) publishes macOS binaries only.
+mas = { version = "latest", os = ["macos"] }
 age = "latest"
 shellcheck = "latest"
 neovim = "latest"
