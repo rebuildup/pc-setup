@@ -75,6 +75,8 @@ bunx skills add rebuildup/aude-skills --skill \
   parallel-orchestration policy-evaluation quality-gate sandbox-runtime secrets-management \
   security-audit security-maintenance worktree-workflow \
   --agent claude-code --agent codex -y
+bunx skills add rebuildup/writing-skills --skill writing-discipline natural-japanese \
+  --agent claude-code --agent codex -y
 """
 
 [tasks.skills-update]

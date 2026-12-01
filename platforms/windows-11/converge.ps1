@@ -403,7 +403,7 @@ function Invoke-Verify {
         Add-Step 'verify' 'skipped' 'no verify.ps1 in the deploy checkout'
         return
     }
-    # verify checks tools by name (rustc, cargo, ...). The Scheduled Task has no
+    # verify checks tools by name (node, python, ...). The Scheduled Task has no
     # mise activation, so verify runs inside `mise exec`. A missing mise is a
     # documented skip, not a failure. MISE_EXEC_AUTO_INSTALL=0: verify never installs.
     $mise = Get-Command mise -ErrorAction SilentlyContinue

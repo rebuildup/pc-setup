@@ -90,23 +90,21 @@ NotionはWinGetのNSIS installerをmandatory mise phaseでは使用しない。v
 OSごとにWinGet packageを重複宣言せず、`mise.global.toml [tools]` を共有する。
 
 - Node.js / pnpm / Bun
-- Python / Rust
+- Python
 - GitHub CLI / Infisical
 - Claude Code / Codex / OpenCode / Devin
 - Worktrunk / Herdr
-- Open Code Review / npkill / cargo-clean-all
+- Open Code Review
 - ripgrep / fd / fzf / jq / bat / gdu
 - ShellCheck / Neovim
 
 ### Rust on Windows
 
-Windows の Rust も mise が管理する。`mise.global.toml` の `rust = "stable"` は全 OS 共通で、`core:rust` backend が rustup を前提に toolchain を入れる。
+Rust は machine-global から外れ、プロジェクトスコープ (ADR-0031)。Rust を使う project の `mise.toml` / `rust-toolchain.toml` が toolchain を宣言し、mise の `core:rust` backend が rustup を前提に入れる。machine-global の `rust = "stable"` と cargo backend tool (`cargo-clean-all` 等) は 2026-12 に全廃した。
 
 - 旧 policy (`scripts/apply-global-mise.ps1` が Windows 用 copy に `disable_tools = ["rust"]` を注入) は 2026-11-04 に破棄した。当該 machine には rustup.rs の standalone rustup が存在せず、guard は mise 自身の rustup + stable toolchain を PATH から隠すだけで、`cargo` / `rustc` が一切使えない状態を招いていた。
-- 2026-10-17 の incident (mise shim を 1 回呼んだだけで既存 rustup toolchain の `rustc.exe` / `cargo.exe` が消えた) は standalone rustup と mise Rust の**併用**で起きた。guard の代わりに併用を禁止する: standalone rustup (`~/.cargo/bin`) をこの machine に入れない。Rust の正本は mise だけであり、入れ替え時は必ず `platforms/windows-11/verify.ps1` で実バイナリを確認する。
-- プロジェクトの `mise.toml` / `rust-toolchain.toml` の pin は `idiomatic_version_file_enable_tools = ["rust"]` により machine-global の `stable` より優先される。
-- `cargo:cargo-clean-all` など Rust 依存の cargo backend tool は `depends = ["rust"]` で Rust を要求する。
-- `verify.ps1` は `rustup run stable rustc/cargo` で実バイナリを確認する。
+- 2026-10-17 の incident (mise shim を 1 回呼んだだけで既存 rustup toolchain の `rustc.exe` / `cargo.exe` が消えた) は standalone rustup と mise Rust の**併用**で起きた。併用は禁止のまま: standalone rustup (`~/.cargo/bin`) をこの machine に入れない。Rust の正本は project の mise 宣言だけであり、project で使う場合はその directory で `mise install` する。
+- `scripts/windows-mise-config.ps1` が注入する `RUSTUP_HOME` / `CARGO_HOME` (`%LOCALAPPDATA%\mise\...`) と `auto_install_disable_tools = ["rust"]` は project-scoped Rust 用に残す。shim が toolchain を勝手に入れないよう、install は project 内で明示的に行う。
 
 ### Optional apps and pending items
 

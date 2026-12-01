@@ -84,7 +84,7 @@ OSに依存しにくい開発CLI/runtimeは一度だけ宣言する。
 - Claude Code / Codex / OpenCode / Devin
 - Worktrunk / Herdr
 - res (Device Resource Utility)
-- Open Code Review / npkill / cargo-clean-all
+- Open Code Review
 - ripgrep / fd / fzf / jq / bat / gdu
 - ShellCheck / Neovim
 
@@ -94,7 +94,7 @@ Open Code Review は npm trust policy を迂回せず、公式 `alibaba/open-cod
 
 Vercel CLI は npm の trust policy を通らないため baseline に含めない。必要なマシンは project 側で導入する。詳細は [ADR-0023](./docs/adr/ADR-0023.md) を参照。
 
-`mise.global.toml` は `~/.config/mise/config.toml` として適用されます。project固有versionは各projectの `mise.toml` / Flake / toolchain file等が上書きします。Rustは `idiomatic_version_file_enable_tools = ["rust"]` によりmiseが `rust-toolchain.toml` を読むため、projectの `rust-toolchain.toml` と `mise.toml` の `rust` のどちらでも、machine-globalの `stable` より優先されます。
+`mise.global.toml` は `~/.config/mise/config.toml` として適用されます。project固有versionは各projectの `mise.toml` / Flake / toolchain file等が上書きします。Rust は machine-global に置かず (ADR-0031)、project の `rust-toolchain.toml` / `mise.toml` が toolchain を宣言します。mise は `idiomatic_version_file_enable_tools = ["rust"]` で `rust-toolchain.toml` を読みます。
 
 ### Continuous update train
 

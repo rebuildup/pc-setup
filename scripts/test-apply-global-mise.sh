@@ -23,9 +23,6 @@ cat > "$fake_bin/mise" <<'SH'
 #!/usr/bin/env bash
 set -euo pipefail
 printf '%s\n' "$*" >> "$FAKE_MISE_LOG"
-case "$*" in
-  *"rustup default"*) printf 'stable\n' ;;
-esac
 exit 0
 SH
 chmod +x "$fake_bin/mise"

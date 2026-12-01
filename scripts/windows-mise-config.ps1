@@ -18,7 +18,9 @@
 # never let mise touch the (assumed) standalone rustup installation. That machine
 # had no standalone rustup, so the guard only hid mise's own rustup + stable
 # toolchain and made `cargo` unreachable. Rust is mise-managed on Windows too as
-# of 2026-11-04; see platforms/windows-11/README.md.
+# of 2026-11-04; see platforms/windows-11/README.md. Since ADR-0031 rust left
+# the machine-global set entirely and is project-scoped, but the homes below
+# still unify where project-level rust installs put their toolchains.
 #
 # The functions here have no side effects and are dot-sourced by
 # apply-global-mise.ps1 so that they can be exercised directly in CI.
@@ -76,10 +78,12 @@ function ConvertTo-WindowsMiseConfig {
 }
 
 # Windows keeps exactly one rustup home and one Cargo home, both owned by mise
-# under %LOCALAPPDATA%\mise. `[env]` values cannot carry an `os` condition, and
-# {{env.LOCALAPPDATA}} does not exist on Linux/macOS, so they are rendered here.
-# `auto_install_disable_tools` keeps a shim from installing a toolchain by
-# itself; install it explicitly with `mise install rust`.
+# under %LOCALAPPDATA%\mise. Rust is project-scoped since ADR-0031, but a project
+# mise.toml that declares rust still needs one stable home; `[env]` values cannot
+# carry an `os` condition, and {{env.LOCALAPPDATA}} does not exist on
+# Linux/macOS, so they are rendered here. `auto_install_disable_tools` keeps a
+# shim from installing a toolchain by itself; install it explicitly with
+# `mise install rust` in the project.
 function Add-WindowsRustHomes {
     [CmdletBinding()]
     param(
