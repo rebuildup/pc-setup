@@ -66,33 +66,33 @@ url = "https://github.com/google-antigravity/antigravity-cli/releases/download/1
 url_api = "https://api.github.com/repos/google-antigravity/antigravity-cli/releases/assets/774858003"
 
 [[tools.agy]]
-version = "1.5.20"
+version = "1.5.21"
 backend = "aqua:google-antigravity/antigravity-cli"
 specifiers = ["latest"]
 
 [tools.agy."platforms.linux-x64"]
-checksum = "sha256:7a29d559fed896471a846e067023eee84e4bed60654f1dd0c9e00f70671565eb"
+checksum = "sha256:45c992ac7a08475fe895a4fc7cbb865f62d8454027f2f5174a5902c4621b426b"
 checksum_source = "mise-versions"
-url = "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.20/agy_cli_linux_x64.tar.gz"
-url_api = "https://api.github.com/repos/google-antigravity/antigravity-cli/releases/assets/806921578"
+url = "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.21/agy_cli_linux_x64.tar.gz"
+url_api = "https://api.github.com/repos/google-antigravity/antigravity-cli/releases/assets/816376378"
 
 [tools.agy."platforms.macos-arm64"]
-checksum = "sha256:361b26b1425890022e53d38c8ad5744fe769ead87cc1ec81c722f2c8d1ee7d2e"
+checksum = "sha256:e16448a245531879074e2959eb03b181defa25f5b8e70dfb5b2d7a0e9fac1342"
 checksum_source = "mise-versions"
-url = "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.20/agy_cli_mac_arm64.tar.gz"
-url_api = "https://api.github.com/repos/google-antigravity/antigravity-cli/releases/assets/806921808"
+url = "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.21/agy_cli_mac_arm64.tar.gz"
+url_api = "https://api.github.com/repos/google-antigravity/antigravity-cli/releases/assets/816376778"
 
 [tools.agy."platforms.macos-x64"]
-checksum = "sha256:57f24d7068cf49f023759a3f930cd9aabc40e973b754d300d2a7191bbec1e13a"
+checksum = "sha256:ca6cfe6b56f4a151da33772b29df55b17c634df5a417463f78aaac9c29bf2be1"
 checksum_source = "mise-versions"
-url = "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.20/agy_cli_mac_x64.tar.gz"
-url_api = "https://api.github.com/repos/google-antigravity/antigravity-cli/releases/assets/806921583"
+url = "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.21/agy_cli_mac_x64.tar.gz"
+url_api = "https://api.github.com/repos/google-antigravity/antigravity-cli/releases/assets/816376372"
 
 [tools.agy."platforms.windows-x64"]
-checksum = "sha256:a5980b15ee373157734f78b897a37e27e3868af4341a3ef97f247ec6185c9d5f"
+checksum = "sha256:02623086aac6cfd77df9e8e1570ce703cc55508e3210b2111a415c1bb22bb3a0"
 checksum_source = "mise-versions"
-url = "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.20/agy_cli_windows_x64.zip"
-url_api = "https://api.github.com/repos/google-antigravity/antigravity-cli/releases/assets/806921815"
+url = "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.21/agy_cli_windows_x64.zip"
+url_api = "https://api.github.com/repos/google-antigravity/antigravity-cli/releases/assets/816376793"
 
 [[tools.bat]]
 version = "0.27.0"
@@ -521,7 +521,7 @@ url_api = "https://api.github.com/repos/herdrdev/herdr/releases/assets/640898234
 provenance = "github-attestations"
 
 [[tools."github:rebuildup/res"]]
-version = "0.1.4"
+version = "0.1.6"
 backend = "github:rebuildup/res"
 specifiers = ["latest"]
 
@@ -529,13 +529,13 @@ specifiers = ["latest"]
 asset_pattern = "res-x86_64-unknown-linux-gnu.tar.gz"
 
 [tools."github:rebuildup/res"."platforms.linux-x64"]
-checksum = "sha256:cbc096c61005913391bdc3757ac60469b3da738b7c228fa50f0cb480a1b08c4a"
+checksum = "sha256:5e58f4b47f51419e1eabf0002984c7365ea3dc4aa37497eed16511d59e1ff580"
 checksum_source = "mise-versions"
-url = "https://github.com/rebuildup/res/releases/download/v0.1.4/res-x86_64-unknown-linux-gnu.tar.gz"
-url_api = "https://api.github.com/repos/rebuildup/res/releases/assets/815268821"
+url = "https://github.com/rebuildup/res/releases/download/v0.1.6/res-x86_64-unknown-linux-gnu.tar.gz"
+url_api = "https://api.github.com/repos/rebuildup/res/releases/assets/817133747"
 
 [[tools."github:rebuildup/res"]]
-version = "0.1.4"
+version = "0.1.6"
 backend = "github:rebuildup/res"
 specifiers = ["latest"]
 
@@ -543,13 +543,13 @@ specifiers = ["latest"]
 asset_pattern = "res-aarch64-apple-darwin.tar.gz"
 
 [tools."github:rebuildup/res"."platforms.macos-arm64"]
-checksum = "sha256:ad0c037f6bbe1e33e3ea56bd10ef1a7688495c675ed783e0df0c45e711128f74"
+checksum = "sha256:a2865224a8ae8950f25409f79d9077a4f74c85bcba32697dc23d191ab9db9242"
 checksum_source = "mise-versions"
-url = "https://github.com/rebuildup/res/releases/download/v0.1.4/res-aarch64-apple-darwin.tar.gz"
-url_api = "https://api.github.com/repos/rebuildup/res/releases/assets/815268789"
+url = "https://github.com/rebuildup/res/releases/download/v0.1.6/res-aarch64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/rebuildup/res/releases/assets/817132930"
 
 [[tools."github:rebuildup/res"]]
-version = "0.1.4"
+version = "0.1.6"
 backend = "github:rebuildup/res"
 specifiers = ["latest"]
 
@@ -557,13 +557,13 @@ specifiers = ["latest"]
 asset_pattern = "res-x86_64-apple-darwin.tar.gz"
 
 [tools."github:rebuildup/res"."platforms.macos-x64"]
-checksum = "sha256:5e8163d9275109b1cea3036b757893db74730f4ca9743f22a6db620a91fa3103"
+checksum = "sha256:9a7802bb5947eb99d30ed76c44a06fca522d49d9cdc46f61f25536c37c2f028d"
 checksum_source = "mise-versions"
-url = "https://github.com/rebuildup/res/releases/download/v0.1.4/res-x86_64-apple-darwin.tar.gz"
-url_api = "https://api.github.com/repos/rebuildup/res/releases/assets/815268787"
+url = "https://github.com/rebuildup/res/releases/download/v0.1.6/res-x86_64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/rebuildup/res/releases/assets/817133337"
 
 [[tools."github:rebuildup/res"]]
-version = "0.1.4"
+version = "0.1.6"
 backend = "github:rebuildup/res"
 specifiers = ["latest"]
 
@@ -571,10 +571,10 @@ specifiers = ["latest"]
 asset_pattern = "res-x86_64-pc-windows-msvc.zip"
 
 [tools."github:rebuildup/res"."platforms.windows-x64"]
-checksum = "sha256:45606e7f7b7459bd5615e5887df3691ef17bd9fe1896357892f65d28fdced105"
+checksum = "sha256:b1056491912ed523d7e049a86984e4182d34e3b394ecd79e30a8036e52e382b5"
 checksum_source = "mise-versions"
-url = "https://github.com/rebuildup/res/releases/download/v0.1.4/res-x86_64-pc-windows-msvc.zip"
-url_api = "https://api.github.com/repos/rebuildup/res/releases/assets/815268785"
+url = "https://github.com/rebuildup/res/releases/download/v0.1.6/res-x86_64-pc-windows-msvc.zip"
+url_api = "https://api.github.com/repos/rebuildup/res/releases/assets/817133569"
 
 [[tools."github:rebuildup/skill-graph"]]
 version = "0.6.0"
