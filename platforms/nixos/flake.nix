@@ -208,12 +208,17 @@
             name = "pc-setup-bootstrap";
             runtimeInputs = bootstrapPackages pkgs;
             text = ''
-              pc_setup_dir="''${PC_SETUP_DIR:-$HOME/.local/share/pc-setup/deploy}"
+              deploy_dir="''${PC_SETUP_DEPLOY_DIR:-$HOME/.local/share/pc-setup/deploy}"
+              pc_setup_dir="''${PC_SETUP_DIR:-$deploy_dir}"
               pc_setup_ref="''${PC_SETUP_REF:-main}"
               pc_setup_repo_url="''${PC_SETUP_REPO_URL:-https://github.com/rebuildup/pc-setup.git}"
               dotfiles_dir="''${DOTFILES_DIR:-$HOME/.dotfiles}"
 
-              bash "${./sync-checkout.sh}" "$pc_setup_repo_url" "$pc_setup_ref" "$pc_setup_dir"
+              if [[ "$pc_setup_ref" != main && ( -z "''${PC_SETUP_DIR:-}" || "$pc_setup_dir" == "$deploy_dir" ) ]]; then
+                printf 'non-main bootstrap requires a separate PC_SETUP_DIR\n' >&2
+                exit 1
+              fi
+              bash "${./sync-checkout.sh}" "$pc_setup_repo_url" "$pc_setup_ref" "$pc_setup_dir" "$deploy_dir"
 
               printf 'installing portable global CLI baseline through mise (NixOS FHS compatibility)\n'
               MISE_ALL_COMPILE=0 \

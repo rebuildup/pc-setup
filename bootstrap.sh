@@ -3,7 +3,12 @@ set -euo pipefail
 
 repo_url="${PC_SETUP_REPO_URL:-https://github.com/rebuildup/pc-setup.git}"
 repo_ref="${PC_SETUP_REF:-main}"
-target_dir="${PC_SETUP_DIR:-$HOME/src/pc-setup}"
+deploy_dir="${PC_SETUP_DEPLOY_DIR:-$HOME/.local/share/pc-setup/deploy}"
+target_dir="${PC_SETUP_DIR:-$deploy_dir}"
+if [[ "$repo_ref" != main && ( -z "${PC_SETUP_DIR:-}" || "$target_dir" == "$deploy_dir" ) ]]; then
+  printf 'non-main bootstrap requires a separate PC_SETUP_DIR\n' >&2
+  exit 1
+fi
 
 log() {
   printf '\n==> %s\n' "$*"
@@ -158,10 +163,23 @@ else
     exit 1
   fi
 
+  if [[ -n "$(git -C "$target_dir" status --porcelain)" ]]; then
+    printf 'refusing to update dirty checkout: %s\n' "$target_dir" >&2
+    exit 1
+  fi
+  if [[ "$target_dir" == "$deploy_dir" && "$(git -C "$target_dir" branch --show-current)" != main ]]; then
+    printf 'managed deployment must be on main\n' >&2
+    exit 1
+  fi
+
   log "Updating existing pc-setup checkout to $repo_ref"
   git -C "$target_dir" fetch origin "$repo_ref"
   git -C "$target_dir" switch "$repo_ref"
   git -C "$target_dir" merge --ff-only "origin/$repo_ref"
+  if [[ "$target_dir" == "$deploy_dir" && "$(git -C "$target_dir" rev-parse HEAD)" != "$(git -C "$target_dir" rev-parse "origin/$repo_ref")" ]]; then
+    printf 'managed deployment contains unpublished commits\n' >&2
+    exit 1
+  fi
 fi
 
 cd "$target_dir"

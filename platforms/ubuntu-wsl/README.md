@@ -106,18 +106,14 @@ Credentials are not stored in pc-setup.
 
 ## Workspace
 
-Development repositories belong on the Linux filesystem:
-
-```text
-~/src/
-```
+Development repositories belong on the Linux filesystem at an explicitly selected project path; bootstrap does not create a general-purpose source root.
 
 Do not use `/mnt/c` as the normal Git/build/watch/worktree workspace.
 
-The root bootstrap checkout itself defaults to:
+The root bootstrap checkout itself defaults to the managed deploy area:
 
 ```text
-~/src/pc-setup
+~/.local/share/pc-setup/deploy
 ```
 
 ## Verify
@@ -125,7 +121,7 @@ The root bootstrap checkout itself defaults to:
 After the canonical fresh-setup one-liner above, the current Bash shell is already refreshed. If bootstrap was invoked directly without the trailing `source ~/.bashrc`, either source it manually or open a fresh shell, then run:
 
 ```bash
-cd ~/src/pc-setup
+cd ~/.local/share/pc-setup/deploy
 ./platforms/ubuntu-wsl/verify.sh
 ```
 
@@ -149,8 +145,9 @@ sudo apt-get install -y git curl ca-certificates
 curl -fsSL https://mise.run/bash | sh
 export PATH="$HOME/.local/bin:$PATH"
 
-git clone --branch main --single-branch https://github.com/rebuildup/pc-setup.git "$HOME/src/pc-setup"
-cd "$HOME/src/pc-setup"
+mkdir -p "$HOME/.local/share/pc-setup"
+git clone --branch main --single-branch https://github.com/rebuildup/pc-setup.git "$HOME/.local/share/pc-setup/deploy"
+cd "$HOME/.local/share/pc-setup/deploy"
 ./bootstrap.sh
 source ~/.bashrc
 ```
