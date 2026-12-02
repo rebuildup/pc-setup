@@ -342,12 +342,16 @@ sync_devices() {
   else
     rc=$?
     printf '%s\n' "$devices_output" >>"$log_file"
-    # Another machine's reachability is not this machine's configuration state:
-    # the local definitions were applied and only the unreachable nodes stay
-    # pending. Failing the whole convergence for a machine that happens to be
-    # offline hides the real result (rebuildup/pc-setup#289).
-    if printf '%s' "$devices_output" | grep -Fq 'unavailable or rejected'; then
-      record devices-sync pending "some devices are unreachable or rejected; the local definitions are applied and the unreachable nodes stay pending; see $log_file"
+    # The devices CLI separates the two cases: exit 75 means the other machine
+    # is temporarily unreachable, exit 1 means the configuration itself is
+    # wrong. A temporarily unreachable machine recovers on its own, and the next
+    # tick of this converge retries it, so the run completes with a pending
+    # step instead of a failure (rebuildup/dotfiles#263,
+    # rebuildup/pc-setup#296). The 'unavailable or rejected' string match is a
+    # transitional fallback for devices CLI builds that predate the exit-code
+    # contract; it only ever reported the transient case.
+    if [[ "$rc" == 75 ]] || printf '%s' "$devices_output" | grep -Fq 'unavailable or rejected'; then
+      record devices-sync pending "some devices are temporarily unreachable; the next converge run retries them; see $log_file"
     else
       record devices-sync error "devices sync exited $rc; see $log_file"
     fi

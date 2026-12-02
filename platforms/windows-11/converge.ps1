@@ -309,7 +309,7 @@ function Invoke-DotfilesSync {
     }
     $link = Join-Path (Join-Path $DotfilesDir 'script') 'link.ps1'
     if (-not (Test-Path -LiteralPath $link)) {
-        Add-Step 'dotfiles-link' 'pending' ($link + ' is missing; native Windows dotfiles linking is not canonical yet')
+        Add-Step 'dotfiles-link' 'error' ($link + ' is missing')
         return
     }
     # -Apply is adoption-first in link.ps1: it creates absent links and never
@@ -327,12 +327,10 @@ function Invoke-DotfilesSync {
             $why = '; ' + ([string]$conflict[0]).Trim()
             if ($why.Length -gt 200) { $why = $why.Substring(0, 200) }
         }
-        # Native Windows dotfiles linking is not canonical yet: the user-level
-        # agent configuration is owned by the WSL side until the Windows link
-        # adapter is enabled (platforms/windows-11/README.md). A failure here is
-        # therefore recorded as pending instead of failing the machine
-        # convergence (rebuildup/pc-setup#288).
-        Add-Step 'dotfiles-link' 'pending' ('link.ps1 exited ' + $LASTEXITCODE + $why + '; native Windows dotfiles linking is not canonical yet; see ' + $script:LogFile)
+        # link.ps1 is adoption-first: it reports the files it leaves alone and
+        # still succeeds, so a failure here is a real anomaly of the adapter
+        # and not a temporary condition (rebuildup/pc-setup#296).
+        Add-Step 'dotfiles-link' 'error' ('link.ps1 exited ' + $LASTEXITCODE + $why + '; see ' + $script:LogFile)
     }
 }
 
@@ -401,12 +399,16 @@ function Sync-Devices {
     if ($code -eq 0) {
         Add-Step 'devices-sync' 'ok' 'devices sync converged'
     }
-    elseif (($devicesOut -join "`n") -match 'unavailable or rejected') {
-        # Another machine's reachability is not this machine's configuration
-        # state: the local definitions were applied and only the unreachable
-        # nodes stay pending. Failing the whole convergence for a machine that
-        # happens to be offline hides the real result (rebuildup/pc-setup#289).
-        Add-Step 'devices-sync' 'pending' ('some devices are unreachable or rejected; the local definitions are applied and the unreachable nodes stay pending; see ' + $script:LogFile)
+    elseif ($code -eq 75 -or (($devicesOut -join "`n") -match 'unavailable or rejected')) {
+        # The devices CLI separates the two cases: exit 75 means the other
+        # machine is temporarily unreachable, exit 1 means the configuration
+        # itself is wrong. A temporarily unreachable machine recovers on its
+        # own, and the next tick of this converge retries it, so the run
+        # completes with a pending step instead of a failure
+        # (rebuildup/dotfiles#263, rebuildup/pc-setup#296). The string match is
+        # a transitional fallback for devices CLI builds that predate the
+        # exit-code contract; it only ever reported the transient case.
+        Add-Step 'devices-sync' 'pending' ('some devices are temporarily unreachable; the next converge run retries them; see ' + $script:LogFile)
     }
     else {
         Add-Step 'devices-sync' 'error' ('devices sync exited ' + $code + '; see ' + $script:LogFile)

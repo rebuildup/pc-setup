@@ -424,13 +424,19 @@ PY
 grep -Fq 'bash scripts/apply-platform.sh' mise.toml
 
 printf 'Checking the devices sync failure classification...\n'
-# Another machine's reachability is not this machine's configuration state. A
-# devices sync that fails only because a node is unreachable is recorded as
-# pending, so the hourly convergence keeps reporting the real result
-# (rebuildup/pc-setup#289).
-grep -Fq "unavailable or rejected" scripts/converge.sh
+# The devices CLI distinguishes a temporarily unreachable machine (exit 75) from
+# a permanent anomaly (exit 1). The converge records the first as pending, so
+# the next tick retries it, and the second as an error (rebuildup/pc-setup#296).
+grep -Fq 'rc" == 75' scripts/converge.sh
 grep -Fq "record devices-sync pending" scripts/converge.sh
+grep -Fq "record devices-sync error" scripts/converge.sh
+grep -Fq 'code -eq 75' platforms/windows-11/converge.ps1
 grep -Fq "Add-Step 'devices-sync' 'pending'" platforms/windows-11/converge.ps1
+grep -Fq "Add-Step 'devices-sync' 'error'" platforms/windows-11/converge.ps1
+# Transitional fallback: devices CLI builds older than the exit-code contract
+# still report transient unreachability with this string (rebuildup/dotfiles#263).
+grep -Fq "unavailable or rejected" scripts/converge.sh
+grep -Fq "unavailable or rejected" platforms/windows-11/converge.ps1
 
 printf 'Checking the unattended Infisical machine identity contract...\n'
 # devices sync must be able to run without an interactive user session: both
