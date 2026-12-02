@@ -54,15 +54,7 @@ Host packages include the native build foundation such as:
 - Python venv support
 - OpenSSH client
 
-Portable developer tools are declared once in `mise.global.toml`, which is linked as the user's global mise config:
-
-- Node.js / Python / pnpm / Bun / Rust
-- GitHub CLI / Infisical CLI
-- Claude Code / Codex / OpenCode / Devin
-- Worktrunk / Herdr
-- Open Code Review
-- ripgrep / fd / fzf / jq / bat / gdu
-- ShellCheck / Neovim
+Portable developer tools and their versions are declared in [`mise.global.toml`](../../mise.global.toml), applied as the user's global mise config by the managed deployment ([ADR-0016](../../docs/adr/ADR-0016.md)). Rust is project-scoped; the ownership and binary-first policy is defined by [ADR-0031](../../docs/adr/ADR-0031.md).
 
 AWS / Google Cloud は使うホストの任意機能、Supabase / Playwright は各プロジェクト側のバージョン管理対象です。CLIの有無は共通bootstrapの成否に含めません（[ADR-0029](../../docs/adr/ADR-0029.md)）。
 
