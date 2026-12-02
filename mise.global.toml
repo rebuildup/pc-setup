@@ -11,6 +11,9 @@
 # installs nothing globally.
 [settings]
 idiomatic_version_file_enable_tools = ["rust"]
+# res is a first-party tool released by the maintainer; the default 24h
+# minimum_release_age only delays its own releases (rebuildup/pc-setup#363).
+minimum_release_age_excludes = ["github:rebuildup/res"]
 
 [tools]
 node = "26"
