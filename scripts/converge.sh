@@ -27,6 +27,10 @@ steps_file="$converge_dir/steps.tsv"
 run_file="$converge_dir/run.env"
 log_dir="$state_dir/logs"
 mise_config_path="$HOME/.config/mise/config.toml"
+# Optional machine-local Infisical Machine Identity credentials for unattended
+# steps (devices sync). The file is never committed or logged; absent file means
+# ambient auth (user session) is used instead (rebuildup/pc-setup#343).
+secrets_env_file="${PC_SETUP_SECRETS_ENV_FILE:-$HOME/.config/infisical/machine-identity.env}"
 
 log_file="${PC_SETUP_CONVERGE_LOG:-$log_dir/converge-$(date -u +%Y%m%dT%H%M%SZ)-$$.log}"
 deploy_ok="${PC_SETUP_CONVERGE_DEPLOY_OK:-0}"
@@ -326,6 +330,12 @@ sync_devices() {
 
   local rc=0
   local devices_output=""
+  # Machine Identity auth for unattended runs: export the client credentials
+  # only for this step's environment. Values are never written to the log.
+  if [[ -r "$secrets_env_file" ]]; then
+    # shellcheck disable=SC1090
+    source "$secrets_env_file"
+  fi
   if devices_output="$(cd "$dotfiles_dir" && PATH="$HOME/.local/share/mise/shims:$PATH" bun "$devices_script" sync </dev/null 2>&1)"; then
     printf '%s\n' "$devices_output" >>"$log_file"
     record devices-sync ok "devices sync converged"

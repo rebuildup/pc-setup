@@ -432,6 +432,17 @@ grep -Fq "unavailable or rejected" scripts/converge.sh
 grep -Fq "record devices-sync pending" scripts/converge.sh
 grep -Fq "Add-Step 'devices-sync' 'pending'" platforms/windows-11/converge.ps1
 
+printf 'Checking the unattended Infisical machine identity contract...\n'
+# devices sync must be able to run without an interactive user session: both
+# converge implementations load an optional machine-local env file that may
+# carry INFISICAL_UNIVERSAL_AUTH_CLIENT_ID / _SECRET, and never log its values
+# (rebuildup/pc-setup#343).
+grep -Fq 'machine-identity.env' scripts/converge.sh
+grep -Fq 'PC_SETUP_SECRETS_ENV_FILE' scripts/converge.sh
+grep -Fq 'INFISICAL_UNIVERSAL_AUTH_CLIENT_ID' platforms/windows-11/converge.ps1
+grep -Fq 'INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET' platforms/windows-11/converge.ps1
+grep -Fq 'machine-identity.env' README.md
+
 printf 'Checking macOS Kanata service contract...\n'
 python3 - <<'PY'
 import plistlib
