@@ -23,7 +23,7 @@ remote bootstrap Flake 自体には `flake.lock` を置いていない。GitHub 
 
 pc-setup の NixOS system profile 適用後は `nix-command` / `flakes` が恒久的に有効になる。ただし remote bootstrap を再実行する場合は `--no-write-lock-file` は引き続き必要。
 
-Flake / Home Managerがsystem/build packageのcanonical sourceです。portableなユーザーCLIは他OSと同じ `mise.global.toml` を使いますが、NixOS bootstrapでは bare host の dynamic linker に依存しないよう、mise install を一時的な FHS compatibility environment 内で実行します。既存 `~/src/pc-setup` がある場合も `PC_SETUP_REF` へ fast-forward only で同期してから適用します。source compile のNixOS自動fallbackは使わず、bootstrap中だけ `MISE_ALL_COMPILE=0` としてprebuilt artifactを利用します。
+Flake / Home Managerがsystem/build packageのcanonical sourceです。portableなユーザーCLIは他OSと同じ `mise.global.toml` を使いますが、NixOS bootstrapでは bare host の dynamic linker に依存しないよう、mise install を一時的な FHS compatibility environment 内で実行します。既存の配備用 checkout がある場合も `PC_SETUP_REF` へ fast-forward only で同期してから適用します。source compile のNixOS自動fallbackは使わず、bootstrap中だけ `MISE_ALL_COMPILE=0` としてprebuilt artifactを利用します。
 
 NixOS bootstrap は install 済み CLI を bare PATH へ直接出さず、persistent FHS wrapper baseline を `~/.local/state/pc-setup/nix-user-baseline` に構築する。通常 shell の `claude` / `opencode` / `node` 等は、その wrapper から FHS 内の `mise exec` を呼ぶため、system profile 適用前でも generic Linux binary を実行できる。project-local mise config も同じ wrapper から解決する。
 
@@ -174,6 +174,10 @@ platforms/
 plans/
   macos/
 ```
+
+## Managed checkout
+
+通常の remote bootstrap は Unix / NixOS では `~/.local/share/pc-setup/deploy`、Windows では `%LOCALAPPDATA%\pc-setup\deploy` を使う。定期配備と同じ管理領域で、`PC_SETUP_DEPLOY_DIR` で変更できる。一般の開発領域を自動生成しない。非 main の候補を適用する場合は別の `PC_SETUP_DIR` を明示する。旧 checkout は自動移動・削除しない。配置規則は [ADR-0016](docs/adr/ADR-0016.md) を参照。
 
 ## Existing checkout
 

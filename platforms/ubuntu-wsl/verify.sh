@@ -128,10 +128,11 @@ case "$REPO_ROOT" in
     ;;
 esac
 
-if [[ -d "$HOME/src" ]]; then
-  ok "workspace exists: $HOME/src"
+deploy_dir="${PC_SETUP_DEPLOY_DIR:-$HOME/.local/share/pc-setup/deploy}"
+if [[ -d "$deploy_dir" ]]; then
+  ok "managed deploy checkout exists: $deploy_dir"
 else
-  fail "workspace is missing: $HOME/src"
+  fail "managed deploy checkout is missing: $deploy_dir"
 fi
 
 commands=(

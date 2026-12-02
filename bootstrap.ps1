@@ -6,7 +6,18 @@ $ErrorActionPreference = 'Stop'
 
 $RepoUrl = if ($env:PC_SETUP_REPO_URL) { $env:PC_SETUP_REPO_URL } else { 'https://github.com/rebuildup/pc-setup.git' }
 $RepoRef = if ($env:PC_SETUP_REF) { $env:PC_SETUP_REF } else { 'main' }
-$TargetDir = if ($env:PC_SETUP_DIR) { $env:PC_SETUP_DIR } else { Join-Path $HOME 'src\pc-setup' }
+$DeployDir = if ($env:PC_SETUP_DEPLOY_DIR) { $env:PC_SETUP_DEPLOY_DIR } else { Join-Path $env:LOCALAPPDATA 'pc-setup\deploy' }
+$TargetDir = if ($env:PC_SETUP_DIR) { $env:PC_SETUP_DIR } else { $DeployDir }
+
+function Resolve-FullPath {
+    param([Parameter(Mandatory)][string]$Path)
+    return [System.IO.Path]::GetFullPath($Path).TrimEnd('\', '/')
+}
+
+$sameDeployDir = (Resolve-FullPath $TargetDir) -ieq (Resolve-FullPath $DeployDir)
+if ($RepoRef -ne 'main' -and (-not $env:PC_SETUP_DIR -or $sameDeployDir)) {
+    throw 'non-main bootstrap requires a separate PC_SETUP_DIR'
+}
 
 function Write-Step {
     param([Parameter(Mandatory)][string]$Message)
@@ -176,6 +187,10 @@ else {
             throw "existing checkout has unexpected origin: $currentOrigin"
         }
 
+        $changes = @(& git -C $TargetDir status --porcelain 2>$null)
+        if ($LASTEXITCODE -ne 0 -or $changes.Count -gt 0) { throw "refusing to update dirty or unreadable checkout: $TargetDir" }
+        if ($sameDeployDir -and (& git -C $TargetDir branch --show-current) -ne 'main') { throw 'managed deployment must be on main' }
+
         Write-Step "Updating existing pc-setup checkout to $RepoRef"
         $remoteTrackingRef = "refs/remotes/origin/$RepoRef"
         $fetchRefSpec = "+refs/heads/${RepoRef}:$remoteTrackingRef"
@@ -202,6 +217,7 @@ else {
 
         & git -C $TargetDir merge --ff-only "origin/$RepoRef"
         if ($LASTEXITCODE -ne 0) { throw "git fast-forward failed with exit code $LASTEXITCODE" }
+        if ($sameDeployDir -and (& git -C $TargetDir rev-parse HEAD) -ne (& git -C $TargetDir rev-parse "origin/$RepoRef")) { throw 'managed deployment contains unpublished commits' }
     }
 
     $applyDir = $TargetDir
