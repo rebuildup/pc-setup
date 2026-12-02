@@ -73,3 +73,24 @@ function Get-ProcessName {
     param([Parameter(Mandatory = $true)][string]$ExePath)
     return [System.IO.Path]::GetFileNameWithoutExtension($ExePath)
 }
+
+# Releases accumulate one directory per update and rollback only ever needs
+# `current` and `previous`, so drop everything else (rebuildup/pc-setup#353).
+# Release dirs are reproducible build output, not user data. Call only after
+# the previous pointer is recorded.
+function Invoke-HoxayReleasePrune {
+    param([Parameter(Mandatory = $true)][string]$StateDir)
+    $current = ""
+    $previous = ""
+    $currentFile = Join-Path $StateDir "current"
+    $previousFile = Join-Path $StateDir "previous"
+    if (Test-Path $currentFile) { $current = (Get-Content $currentFile -Raw).Trim() }
+    if (Test-Path $previousFile) { $previous = (Get-Content $previousFile -Raw).Trim() }
+    $releasesDir = Join-Path $StateDir "releases"
+    if (-not (Test-Path $releasesDir)) { return }
+    foreach ($dir in Get-ChildItem -Path $releasesDir -Directory) {
+        if ($dir.Name -eq $current -or $dir.Name -eq $previous) { continue }
+        Remove-Item -Path $dir.FullName -Recurse -Force
+        Write-Host "[hoxay] pruned stale release $($dir.Name)"
+    }
+}

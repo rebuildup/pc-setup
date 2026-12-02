@@ -27,8 +27,26 @@ exit 0
 SH
 chmod +x "$fake_bin/mise"
 
+# WSL fakes: cmd.exe reports a Windows profile and wslpath maps it to /mnt/c.
+# With WSL_DISTRO_NAME set the apply must drop a managed miserc.toml that
+# hides the Windows machine-global config from WSL config discovery
+# (rebuildup/pc-setup#274).
+cat > "$fake_bin/cmd.exe" <<'SH'
+#!/usr/bin/env bash
+printf 'C:\\Users\\tester\r\n'
+SH
+cat > "$fake_bin/wslpath" <<'SH'
+#!/usr/bin/env bash
+printf '/mnt/c/Users/tester\n'
+SH
+chmod +x "$fake_bin/cmd.exe" "$fake_bin/wslpath"
+
 export PATH="$fake_bin:$PATH"
 export HOME="$root/home"
+# CI runners set XDG_CONFIG_HOME globally (runner image /etc/environment),
+# which would move the miserc target away from the fake HOME asserted below.
+export XDG_CONFIG_HOME="$root/home/.config"
+export WSL_DISTRO_NAME="Ubuntu"
 export MISE_GLOBAL_CONFIG_FILE="$root/home/.config/mise/config.toml"
 export FAKE_MISE_LOG="$root/mise.log"
 export MISE_GITHUB_TOKEN="gho_ci_test_token"
@@ -75,6 +93,34 @@ if [[ ! -d "$(dirname "$lock_target")/.mise/locks" ]]; then
   exit 1
 fi
 printf 'ok      dependency sidecars sit next to the copied lock\n'
+
+# On WSL the apply drops a managed miserc.toml that hides the Windows
+# machine-global mise config from config discovery.
+miserc_target="$(dirname "$config_target")/miserc.toml"
+if [[ ! -f "$miserc_target" ]]; then
+  printf 'the WSL apply did not write %s\n' "$miserc_target" >&2
+  exit 1
+fi
+if ! grep -Fq 'ignored_config_paths = ["/mnt/c/Users/tester/.config/mise"]' "$miserc_target"; then
+  printf 'the miserc ignore path is wrong:\n' >&2
+  cat "$miserc_target" >&2
+  exit 1
+fi
+printf 'ok      the WSL miserc ignores the Windows mise config\n'
+
+# A miserc the user wrote is never replaced.
+printf 'ignored_config_paths = ["/elsewhere"]\n' > "$miserc_target"
+"$apply_script" > "$root/apply-miserc.log" 2>&1 || {
+  cat "$root/apply-miserc.log" >&2
+  printf 'the apply must still succeed with an unmanaged miserc\n' >&2
+  exit 1
+}
+if ! grep -Fq '"/elsewhere"' "$miserc_target"; then
+  printf 'the unmanaged miserc was overwritten\n' >&2
+  exit 1
+fi
+printf 'ok      an unmanaged miserc is left untouched\n'
+: > "$miserc_target"
 
 # The repository's tracked files must not be touched by the apply.
 if [[ "$config_hash_before" != "$(cksum < "$source_config")" ]]; then
@@ -161,5 +207,22 @@ if [ -e "$lock_target" ]; then
   exit 1
 fi
 printf 'ok      a stale machine-global lock copy is removed\n'
+
+# Outside WSL there is no /mnt/c config to hide, so no miserc is written.
+home_plain="$root/home-plain"
+mkdir -p "$home_plain"
+HOME="$home_plain" \
+MISE_GLOBAL_CONFIG_FILE="$home_plain/.config/mise/config.toml" \
+WSL_DISTRO_NAME='' \
+  "$apply_script" > "$root/apply7.log" 2>&1 || {
+  cat "$root/apply7.log" >&2
+  printf 'the non-WSL apply failed\n' >&2
+  exit 1
+}
+if [[ -e "$home_plain/.config/mise/miserc.toml" ]]; then
+  printf 'the non-WSL apply must not write a miserc\n' >&2
+  exit 1
+fi
+printf 'ok      the non-WSL apply writes no miserc\n'
 
 printf 'ok      machine-global mise apply rules verified\n'

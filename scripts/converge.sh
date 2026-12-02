@@ -27,6 +27,10 @@ steps_file="$converge_dir/steps.tsv"
 run_file="$converge_dir/run.env"
 log_dir="$state_dir/logs"
 mise_config_path="$HOME/.config/mise/config.toml"
+# Optional machine-local Infisical Machine Identity credentials for unattended
+# steps (devices sync). The file is never committed or logged; absent file means
+# ambient auth (user session) is used instead (rebuildup/pc-setup#343).
+secrets_env_file="${PC_SETUP_SECRETS_ENV_FILE:-$HOME/.config/infisical/machine-identity.env}"
 
 log_file="${PC_SETUP_CONVERGE_LOG:-$log_dir/converge-$(date -u +%Y%m%dT%H%M%SZ)-$$.log}"
 deploy_ok="${PC_SETUP_CONVERGE_DEPLOY_OK:-0}"
@@ -326,18 +330,32 @@ sync_devices() {
 
   local rc=0
   local devices_output=""
+  # Machine Identity auth for unattended runs: export the client credentials
+  # only for this step's environment. Values are never written to the log.
+  if [[ -r "$secrets_env_file" ]]; then
+    # shellcheck disable=SC1090
+    source "$secrets_env_file"
+    # The file uses plain KEY=value lines; sourced variables stay shell-local
+    # unless exported, and bun only inherits the environment.
+    export INFISICAL_UNIVERSAL_AUTH_CLIENT_ID INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET
+  fi
   if devices_output="$(cd "$dotfiles_dir" && PATH="$HOME/.local/share/mise/shims:$PATH" bun "$devices_script" sync </dev/null 2>&1)"; then
     printf '%s\n' "$devices_output" >>"$log_file"
     record devices-sync ok "devices sync converged"
   else
     rc=$?
     printf '%s\n' "$devices_output" >>"$log_file"
-    # Another machine's reachability is not this machine's configuration state:
-    # the local definitions were applied and only the unreachable nodes stay
-    # pending. Failing the whole convergence for a machine that happens to be
-    # offline hides the real result (rebuildup/pc-setup#289).
-    if printf '%s' "$devices_output" | grep -Fq 'unavailable or rejected'; then
-      record devices-sync pending "some devices are unreachable or rejected; the local definitions are applied and the unreachable nodes stay pending; see $log_file"
+    # The devices CLI separates the two cases: exit 75 means the other machine
+    # is temporarily unreachable, exit 1 means the configuration itself is
+    # wrong. A temporarily unreachable machine recovers on its own, and the next
+    # tick of this converge retries it, so the run completes with a pending
+    # step instead of a failure (rebuildup/dotfiles#263,
+    # rebuildup/pc-setup#296). The 'unavailable or rejected' string match is a
+    # transitional fallback for devices CLI builds that predate the exit-code
+    # contract; it only ever reported the transient case. Restrict it to
+    # rc == 1 so other permanent failures are not masked as pending.
+    if [[ "$rc" == 75 ]] || { [[ "$rc" == 1 ]] && printf '%s' "$devices_output" | grep -Fq 'unavailable or rejected'; }; then
+      record devices-sync pending "some devices are temporarily unreachable; the next converge run retries them; see $log_file"
     else
       record devices-sync error "devices sync exited $rc; see $log_file"
     fi

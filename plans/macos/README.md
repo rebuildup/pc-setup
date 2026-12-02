@@ -34,13 +34,7 @@ Amphetamine is distributed through the Mac App Store. The candidate mise config 
 
 ### Development baseline
 
-Cross-machine developer CLI/runtime requirements are inherited from root `mise.toml`:
-
-- GitHub CLI / Infisical
-- Node.js / Python / pnpm / Bun / Rust
-- Claude Code / Codex / OpenCode / Devin / Worktrunk / Herdr
-- Open Code Review
-- ripgrep / fd / fzf / jq / bat / gdu / ShellCheck / Neovim
+Cross-machine developer CLI/runtime requirements are declared in root `mise.global.toml` (applied as the global mise config). The managed set, versions, and OS conditions live there; scope and distribution policy are defined by [ADR-0031](../../docs/adr/ADR-0031.md) and the ownership boundary by [ADR-0029](../../docs/adr/ADR-0029.md). Rust is project-scoped and not part of this baseline.
 
 AWS / Google Cloud はホスト任意機能、Supabase / Playwright はプロジェクト依存として管理します（[ADR-0029](../../docs/adr/ADR-0029.md)）。
 

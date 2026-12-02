@@ -350,10 +350,13 @@ jobs:
 
           $converge = Get-Content -LiteralPath ./platforms/windows-11/converge.ps1 -Raw
           if (-not $converge.Contains("Add-Step 'devices-sync' 'pending'")) {
-            throw 'the devices sync step must record an unreachable node as pending.'
+            throw 'the devices sync step must record a temporarily unreachable node as pending.'
           }
-          if (-not $converge.Contains('unavailable or rejected')) {
-            throw 'the devices sync step must recognise the reachability failure.'
+          if (-not $converge.Contains('$code -eq 75')) {
+            throw 'the devices sync step must recognise the temporary-failure exit code.'
+          }
+          if (-not $converge.Contains("Add-Step 'devices-sync' 'error'")) {
+            throw 'a permanent devices sync failure must stay an error.'
           }
 
       - name: Validate global lock adoption
@@ -820,18 +823,21 @@ jobs:
       # agent configuration is owned by the WSL side until the Windows link
       # adapter is enabled. A failing link step must not fail the machine
       # convergence.
-      - name: Validate the Windows dotfiles link step stays non-fatal
+      # The link script is adoption-first: it reports the files it leaves alone
+      # and still succeeds. A failure is therefore a real anomaly of the
+      # adapter and must not be hidden as pending (rebuildup/pc-setup#296).
+      - name: Validate the Windows dotfiles link step reports a real failure
         shell: pwsh
         run: |
           Set-StrictMode -Version Latest
           $ErrorActionPreference = 'Stop'
 
           $converge = Get-Content -LiteralPath ./platforms/windows-11/converge.ps1 -Raw
-          if ($converge -notmatch "Add-Step 'dotfiles-link' 'pending'") {
-            throw 'the Windows dotfiles link step must be recorded as pending, not as an error.'
+          if ($converge -notmatch "Add-Step 'dotfiles-link' 'error'") {
+            throw 'a failing Windows dotfiles link step must be recorded as an error.'
           }
-          if ($converge -match "Add-Step 'dotfiles-link' 'error'") {
-            throw 'the Windows dotfiles link step must not be recorded as an error.'
+          if ($converge -match "Add-Step 'dotfiles-link' 'pending'") {
+            throw 'the Windows dotfiles link step must not be recorded as pending.'
           }
 
       - name: Validate converge survives a step error and always reports

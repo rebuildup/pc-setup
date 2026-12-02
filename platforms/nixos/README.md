@@ -75,13 +75,7 @@ verify は bootstrap app の一時 `runtimeInputs` PATH を継承せず、`user-
 
 The bootstrap Flake additionally provides temporary GitHub CLI / Infisical / jq / Neovim before the global layer is active.
 
-Portable user CLI baseline (`mise.global.toml`):
-
-- Node.js / Python / pnpm / Bun
-- GitHub CLI
-- Claude Code / Codex / OpenCode / Devin
-- Worktrunk / Herdr
-- Open Code Review / gdu
+Portable user CLI baseline: the managed set, versions, and OS conditions are declared in [`mise.global.toml`](../../mise.global.toml); scope and distribution policy are defined by [ADR-0031](../../docs/adr/ADR-0031.md). Rust is project-scoped and resolved through project mise declarations.
 
 AWS / Google Cloud / Supabase は共通インストール対象外です。`flake.nix` には project-local / optional CLI を実行するための FHS wrapper 名だけ残します。wrapper があることと CLI のインストール済み・認証済みであることは別です（[ADR-0029](../../docs/adr/ADR-0029.md)）。
 

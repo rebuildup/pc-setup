@@ -76,17 +76,7 @@ root `mise.toml` がmachine orchestration、`mise.global.toml` がportableなmac
 
 OSに依存しにくい開発CLI/runtimeは一度だけ宣言する。
 
-現在のbaseline:
-
-- Node.js 24 / pnpm / Bun
-- Python / Rust
-- GitHub CLI / Infisical CLI
-- Claude Code / Codex / OpenCode / Devin
-- Worktrunk / Herdr
-- res (Device Resource Utility)
-- Open Code Review
-- ripgrep / fd / fzf / jq / bat / gdu
-- ShellCheck / Neovim
+現行の管理対象・バージョン・OS 条件は [`mise.global.toml`](./mise.global.toml) を参照する。管理範囲・binary-first・残存ランタイムの判断は [ADR-0031](./docs/adr/ADR-0031.md) が所有する。
 
 AWS CLI / Google Cloud CLI は必要なホストだけに導入する任意機能です。Supabase CLI は各プロジェクトの `mise.toml`、Playwright は各プロジェクトの依存管理で版を指定します。CLIの導入範囲と認証アカウントの範囲は別の判断です。詳細は [ADR-0029](./docs/adr/ADR-0029.md)。
 
@@ -151,6 +141,24 @@ Unixではportable tool installation後に:
 - user-level symlink configuration
 
 Secret valuesはpc-setupへ保存しない。portable secretのsource of truthはInfisical。
+
+### Unattended Infisical auth (devices sync)
+
+Scheduler-driven converge runs `devices sync`, which reads `/devices` secrets from the self-hosted Infisical instance. An interactive `infisical login` session cannot be renewed by a scheduler, so each device may instead carry a least-privilege Machine Identity (Universal Auth) scoped to read access on the dotfiles project `/devices` path only.
+
+Provisioning (human step, requires Infisical admin):
+
+1. In Infisical, create a Machine Identity with Universal Auth for the device, granting read access to project `d4c2fc09-a923-4a38-9cf4-b51769aadb76`, environment `dev`, path `/devices`.
+2. On the device, write the credentials to the machine-local file `~/.config/infisical/machine-identity.env` (`%USERPROFILE%\.config\infisical\machine-identity.env` on Windows) with mode `600`:
+
+   ```sh
+   INFISICAL_UNIVERSAL_AUTH_CLIENT_ID=...
+   INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET=...
+   ```
+
+   The converge loads this file only for the `devices-sync` step, never logs its values, and falls back to the ambient user session when the file is absent. Override the path with `PC_SETUP_SECRETS_ENV_FILE`. Do not commit the file or place it under any dotfiles-managed path.
+
+   Persisting the client secret in a machine-local file is a deliberate exception to the no-persisted-credentials rule; the boundary and rationale are recorded in [ADR-0033](docs/adr/ADR-0033.md).
 
 Windows nativeのdotfiles symlinkはcross-platform adapterが完成するまで自動適用しない。Windows machine setup自体はmiseで進め、user-level agent configは当面WSL側をcanonicalとする。
 
