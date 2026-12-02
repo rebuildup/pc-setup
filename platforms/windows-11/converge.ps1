@@ -364,6 +364,23 @@ function Sync-Devices {
     $bunPath = [string]$bun.Source
     $previousPath = $env:PATH
     $env:PATH = (Join-Path $env:LOCALAPPDATA 'mise\shims') + ';' + $env:PATH
+    # Optional machine-local Infisical Machine Identity credentials for
+    # unattended runs (rebuildup/pc-setup#343). The file is never committed or
+    # logged; absent file means ambient auth (user session) is used instead.
+    $secretsEnvFile = if ($env:PC_SETUP_SECRETS_ENV_FILE) { $env:PC_SETUP_SECRETS_ENV_FILE } else { Join-Path $env:USERPROFILE '.config\infisical\machine-identity.env' }
+    $miVars = @('INFISICAL_UNIVERSAL_AUTH_CLIENT_ID', 'INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET')
+    $savedMi = @{}
+    if (Test-Path -LiteralPath $secretsEnvFile) {
+        foreach ($line in Get-Content -LiteralPath $secretsEnvFile) {
+            if ($line -match '^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$') {
+                $name = $Matches[1]; $value = $Matches[2].Trim().Trim('"').Trim("'")
+                if ($miVars -contains $name) {
+                    $savedMi[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
+                    [Environment]::SetEnvironmentVariable($name, $value, 'Process')
+                }
+            }
+        }
+    }
     $code = 0
     $devicesOut = @()
     try {
@@ -376,6 +393,9 @@ function Sync-Devices {
         }
     } finally {
         $env:PATH = $previousPath
+        foreach ($name in $savedMi.Keys) {
+            [Environment]::SetEnvironmentVariable($name, $savedMi[$name], 'Process')
+        }
     }
     $devicesOut | ForEach-Object { Write-Log $_ }
     if ($code -eq 0) {

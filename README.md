@@ -152,6 +152,22 @@ Unixではportable tool installation後に:
 
 Secret valuesはpc-setupへ保存しない。portable secretのsource of truthはInfisical。
 
+### Unattended Infisical auth (devices sync)
+
+Scheduler-driven converge runs `devices sync`, which reads `/devices` secrets from the self-hosted Infisical instance. An interactive `infisical login` session cannot be renewed by a scheduler, so each device may instead carry a least-privilege Machine Identity (Universal Auth) scoped to read access on the dotfiles project `/devices` path only.
+
+Provisioning (human step, requires Infisical admin):
+
+1. In Infisical, create a Machine Identity with Universal Auth for the device, granting read access to project `d4c2fc09-a923-4a38-9cf4-b51769aadb76`, environment `dev`, path `/devices`.
+2. On the device, write the credentials to the machine-local file `~/.config/infisical/machine-identity.env` (`%USERPROFILE%\.config\infisical\machine-identity.env` on Windows) with mode `600`:
+
+   ```sh
+   INFISICAL_UNIVERSAL_AUTH_CLIENT_ID=...
+   INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET=...
+   ```
+
+   The converge loads this file only for the `devices-sync` step, never logs its values, and falls back to the ambient user session when the file is absent. Override the path with `PC_SETUP_SECRETS_ENV_FILE`. Do not commit the file or place it under any dotfiles-managed path.
+
 Windows nativeのdotfiles symlinkはcross-platform adapterが完成するまで自動適用しない。Windows machine setup自体はmiseで進め、user-level agent configは当面WSL側をcanonicalとする。
 
 ## Platform state
