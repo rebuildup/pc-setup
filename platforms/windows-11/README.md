@@ -87,16 +87,7 @@ NotionはWinGetのNSIS installerをmandatory mise phaseでは使用しない。v
 
 ### Portable tools via mise
 
-OSごとにWinGet packageを重複宣言せず、`mise.global.toml [tools]` を共有する。
-
-- Node.js / pnpm / Bun
-- Python
-- GitHub CLI / Infisical
-- Claude Code / Codex / OpenCode / Devin
-- Worktrunk / Herdr
-- Open Code Review
-- ripgrep / fd / fzf / jq / bat / gdu
-- ShellCheck / Neovim
+OSごとにWinGet packageを重複宣言せず、`mise.global.toml [tools]` を共有する。管理対象・版・OS 条件の正本は [`mise.global.toml`](../../mise.global.toml) であり、管理範囲と配布方針は [ADR-0031](../../docs/adr/ADR-0031.md)、所有境界は [ADR-0029](../../docs/adr/ADR-0029.md) が定める。Rust は project-scoped (後述)。
 
 ### Rust on Windows
 
@@ -343,7 +334,9 @@ pwsh -NoProfile -File platforms/windows-11/user-path.ps1 -Restore <backup-file>
 - `mise install <tool>` はこれを修復しない ("already installed" と判断する)。修復は `mise install <key> --force` で行う。
 - 失敗時は mise key と実行したコマンド、終了コード、出力の先頭を表示する。
 
-### Legacy `%USERPROFILE%\.rustup` / `%USERPROFILE%\.cargo` (removed)
+### Legacy `%USERPROFILE%\.rustup` / `%USERPROFILE%\.cargo` (removed; historical migration evidence)
+
+以下は 2026-11-20 の移行時点の検証・復旧記録であり、現行の global Rust / cargo tool の導入要件ではない。通常の復旧・新規構築では [ADR-0031](../../docs/adr/ADR-0031.md) と [ADR-0021](../../docs/adr/ADR-0021.md) の有効範囲に従い、project-scoped Rust と現行 PATH / home 契約を維持する。
 
 ADR-0015 / #150 は Rust と Cargo の home を `%LOCALAPPDATA%\mise\{rustup,cargo}` に移した。旧 `%USERPROFILE%\.rustup` と `%USERPROFILE%\.cargo` は移行後は参照されない (orphaned) ため、2026-11-20 に削除した (#206)。削除後も `rustc` / `cargo` / 全 `cargo:` tool が新 home だけで動作することを確認済み。
 

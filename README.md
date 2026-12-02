@@ -76,17 +76,7 @@ root `mise.toml` がmachine orchestration、`mise.global.toml` がportableなmac
 
 OSに依存しにくい開発CLI/runtimeは一度だけ宣言する。
 
-現在のbaseline:
-
-- Node.js 24 / pnpm / Bun
-- Python / Rust
-- GitHub CLI / Infisical CLI
-- Claude Code / Codex / OpenCode / Devin
-- Worktrunk / Herdr
-- res (Device Resource Utility)
-- Open Code Review
-- ripgrep / fd / fzf / jq / bat / gdu
-- ShellCheck / Neovim
+現行の管理対象・バージョン・OS 条件は [`mise.global.toml`](./mise.global.toml) を参照する。管理範囲・binary-first・残存ランタイムの判断は [ADR-0031](./docs/adr/ADR-0031.md) が所有する。
 
 AWS CLI / Google Cloud CLI は必要なホストだけに導入する任意機能です。Supabase CLI は各プロジェクトの `mise.toml`、Playwright は各プロジェクトの依存管理で版を指定します。CLIの導入範囲と認証アカウントの範囲は別の判断です。詳細は [ADR-0029](./docs/adr/ADR-0029.md)。
 
