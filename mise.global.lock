@@ -521,7 +521,7 @@ url_api = "https://api.github.com/repos/herdrdev/herdr/releases/assets/640898234
 provenance = "github-attestations"
 
 [[tools."github:rebuildup/res"]]
-version = "0.1.7"
+version = "0.1.11"
 backend = "github:rebuildup/res"
 specifiers = ["latest"]
 
@@ -529,13 +529,13 @@ specifiers = ["latest"]
 asset_pattern = "res-x86_64-unknown-linux-gnu.tar.gz"
 
 [tools."github:rebuildup/res"."platforms.linux-x64"]
-checksum = "sha256:16bd2614f69882e31bb7f25bdc3ccf2de486ed203f54d4b24988d1ba7fc090e2"
+checksum = "sha256:0f6dc49031040f87e2f35abba6d95018765d6e3075cecc22440f28a14455bee1"
 checksum_source = "mise-versions"
-url = "https://github.com/rebuildup/res/releases/download/v0.1.7/res-x86_64-unknown-linux-gnu.tar.gz"
-url_api = "https://api.github.com/repos/rebuildup/res/releases/assets/817372535"
+url = "https://github.com/rebuildup/res/releases/download/v0.1.11/res-x86_64-unknown-linux-gnu.tar.gz"
+url_api = "https://api.github.com/repos/rebuildup/res/releases/assets/823328492"
 
 [[tools."github:rebuildup/res"]]
-version = "0.1.7"
+version = "0.1.11"
 backend = "github:rebuildup/res"
 specifiers = ["latest"]
 
@@ -543,13 +543,13 @@ specifiers = ["latest"]
 asset_pattern = "res-aarch64-apple-darwin.tar.gz"
 
 [tools."github:rebuildup/res"."platforms.macos-arm64"]
-checksum = "sha256:bed2211ff2008d847c9af5680e669644c808561972bb9604fbd574ffa4b882b9"
+checksum = "sha256:7bb472f3d2f7c7971fb76914775bd4c3e6905534e4ebfcb07a5aa5ad8bcd97bb"
 checksum_source = "mise-versions"
-url = "https://github.com/rebuildup/res/releases/download/v0.1.7/res-aarch64-apple-darwin.tar.gz"
-url_api = "https://api.github.com/repos/rebuildup/res/releases/assets/817371051"
+url = "https://github.com/rebuildup/res/releases/download/v0.1.11/res-aarch64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/rebuildup/res/releases/assets/823328442"
 
 [[tools."github:rebuildup/res"]]
-version = "0.1.7"
+version = "0.1.11"
 backend = "github:rebuildup/res"
 specifiers = ["latest"]
 
@@ -557,13 +557,13 @@ specifiers = ["latest"]
 asset_pattern = "res-x86_64-apple-darwin.tar.gz"
 
 [tools."github:rebuildup/res"."platforms.macos-x64"]
-checksum = "sha256:390832a642aaa7f03e34d51a340a2e314c4c6aab38e691d09fde7396086b5ec3"
+checksum = "sha256:966ab21ba2345ea831ef7e73fbe82ce94f05cd2d1b18a57796118b69e01b7c4e"
 checksum_source = "mise-versions"
-url = "https://github.com/rebuildup/res/releases/download/v0.1.7/res-x86_64-apple-darwin.tar.gz"
-url_api = "https://api.github.com/repos/rebuildup/res/releases/assets/817371310"
+url = "https://github.com/rebuildup/res/releases/download/v0.1.11/res-x86_64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/rebuildup/res/releases/assets/823328441"
 
 [[tools."github:rebuildup/res"]]
-version = "0.1.7"
+version = "0.1.11"
 backend = "github:rebuildup/res"
 specifiers = ["latest"]
 
@@ -571,10 +571,10 @@ specifiers = ["latest"]
 asset_pattern = "res-x86_64-pc-windows-msvc.zip"
 
 [tools."github:rebuildup/res"."platforms.windows-x64"]
-checksum = "sha256:9f33aab020232b130740080877c5b566098bf050ef6aa78e50c2236bbe0b961d"
+checksum = "sha256:f8ea0c565910b4de1579b03a9962ced00c6649cda3d7c37e3d77b71235bc652b"
 checksum_source = "mise-versions"
-url = "https://github.com/rebuildup/res/releases/download/v0.1.7/res-x86_64-pc-windows-msvc.zip"
-url_api = "https://api.github.com/repos/rebuildup/res/releases/assets/817372202"
+url = "https://github.com/rebuildup/res/releases/download/v0.1.11/res-x86_64-pc-windows-msvc.zip"
+url_api = "https://api.github.com/repos/rebuildup/res/releases/assets/823328439"
 
 [[tools."github:rebuildup/skill-graph"]]
 version = "0.6.0"
@@ -771,33 +771,33 @@ backend = "npm:devin"
 specifiers = ["latest"]
 
 [[tools.oh-my-pi]]
-version = "19.4.0"
+version = "19.4.1"
 backend = "github:can1357/oh-my-pi"
 specifiers = ["latest"]
 
 [tools.oh-my-pi."platforms.linux-x64"]
-checksum = "sha256:2f1c455f5c29d349608971fbb0f2b188e94868924fd447ef5107ac43209463f5"
+checksum = "sha256:475506912c5973958ceafb8ccfb1a52ef0208a46eb37daf74b726d7faad0a9cc"
 checksum_source = "mise-versions"
-url = "https://github.com/can1357/oh-my-pi/releases/download/v19.4.0/omp-linux-x64"
-url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/813006024"
+url = "https://github.com/can1357/oh-my-pi/releases/download/v19.4.1/omp-linux-x64"
+url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/818723944"
 
 [tools.oh-my-pi."platforms.macos-arm64"]
-checksum = "sha256:67b2cce774bd353c4d402a6ea1710ca3050603feeec60c2ac54ad453514bea62"
+checksum = "sha256:c8539978d3e7d82889252b170f1605b2ad1003315690a8c3568d1337958a1413"
 checksum_source = "mise-versions"
-url = "https://github.com/can1357/oh-my-pi/releases/download/v19.4.0/omp-darwin-arm64"
-url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/813006025"
+url = "https://github.com/can1357/oh-my-pi/releases/download/v19.4.1/omp-darwin-arm64"
+url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/818723942"
 
 [tools.oh-my-pi."platforms.macos-x64"]
-checksum = "sha256:90ae7c792429986fa153ecaa77549f89585862d27cf33c2feb3f63b0d58a0be6"
+checksum = "sha256:b65c683a646088b3697905fd65ebc0175b4ec662b6e35b88518a45bfe2177e92"
 checksum_source = "mise-versions"
-url = "https://github.com/can1357/oh-my-pi/releases/download/v19.4.0/omp-darwin-x64"
-url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/813006045"
+url = "https://github.com/can1357/oh-my-pi/releases/download/v19.4.1/omp-darwin-x64"
+url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/818723937"
 
 [tools.oh-my-pi."platforms.windows-x64"]
-checksum = "sha256:844fab3ddbb4666d7a4b69d778f4bc7f268267102738ee2030561561815ac23f"
+checksum = "sha256:c54735e7c3bfbf6c2c01ffa6a0b3dd41a533b01484b0043a8976e40d98e62fdc"
 checksum_source = "mise-versions"
-url = "https://github.com/can1357/oh-my-pi/releases/download/v19.4.0/omp-windows-x64.exe"
-url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/813006019"
+url = "https://github.com/can1357/oh-my-pi/releases/download/v19.4.1/omp-windows-x64.exe"
+url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/818723936"
 
 [[tools.pnpm]]
 version = "12.25.1"
