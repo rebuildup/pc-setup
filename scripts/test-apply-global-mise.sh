@@ -148,8 +148,10 @@ printf 'ok      the legacy symlink state is migrated to copies\n'
 
 # When the repository no longer publishes a lock, the machine's copy is stale
 # and has to go, otherwise mise keeps installing from an abandoned lock.
-rm -f "$source_lock"
-"$apply_script" > "$root/apply6.log" 2>&1 || {
+# Point the source lock at a missing path instead of deleting the tracked
+# repository file: rm -f "$source_lock" used to remove mise.global.lock from
+# the checkout itself and leave it dirty.
+PC_SETUP_MISE_SOURCE_LOCK_FILE="$root/no-such-lock" "$apply_script" > "$root/apply6.log" 2>&1 || {
   cat "$root/apply6.log" >&2
   printf 'the apply must succeed without a committed lock\n' >&2
   exit 1

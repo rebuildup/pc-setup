@@ -60,7 +60,7 @@ Do not pin continuously updated user tools merely to make a snapshot look reprod
 For `platforms/ubuntu-wsl`:
 
 - target WSL2 + Ubuntu
-- development repositories live on the Linux filesystem (`~/src` by default), not `/mnt/c`
+- development repositories live on the Linux filesystem at explicitly selected project paths, not `/mnt/c`; bootstrap does not establish a general-purpose development root
 - WSL is treated as its own development machine for tool installation and authentication
 - GitHub CLI uses the GitHub-maintained Debian/Ubuntu package repository
 - Rust is project-scoped (ADR-0031): no machine-global toolchain; projects declare rust via `rust-toolchain.toml` or their own `mise.toml`
