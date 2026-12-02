@@ -94,9 +94,11 @@ oh-my-pi = "latest"
 # npm remains the channel because the launcher resolves the platform package
 # at install time, and Node.js stays in the global set for dsh anyway.
 "npm:devin" = { version = "latest", depends = ["node"] }
-# ruby is intentionally absent from the machine-global set: no dotfiles script,
-# pc-setup verifier, or project mise.toml consumes it, so language runtimes stay
-# project-scoped per ADR-0031. Re-add here only if a machine-wide consumer appears.
+# ruby stays machine-global only for macOS: the brew-cask backend must
+# evaluate third-party tap cask definitions (orca, wiztree) that require
+# Ruby >= 3, and `mise install --locked` cannot resolve an unlocked tool.
+# Scoped to macOS so Windows/WSL never install it (rebuildup/pc-setup#356).
+ruby = { version = "latest", os = ["macos"] }
 
 # res (Device Resource Utility) ships prebuilt archives per target on
 # rebuildup/res releases (res-<target>.{tar.gz,zip} with a single top-level
