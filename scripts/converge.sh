@@ -347,8 +347,10 @@ sync_devices() {
     # wrong. A temporarily unreachable machine recovers on its own, and the next
     # tick of this converge retries it, so the run completes with a pending
     # step instead of a failure (rebuildup/dotfiles#263,
-    # rebuildup/pc-setup#296).
-    if [[ "$rc" == 75 ]]; then
+    # rebuildup/pc-setup#296). The 'unavailable or rejected' string match is a
+    # transitional fallback for devices CLI builds that predate the exit-code
+    # contract; it only ever reported the transient case.
+    if [[ "$rc" == 75 ]] || printf '%s' "$devices_output" | grep -Fq 'unavailable or rejected'; then
       record devices-sync pending "some devices are temporarily unreachable; the next converge run retries them; see $log_file"
     else
       record devices-sync error "devices sync exited $rc; see $log_file"

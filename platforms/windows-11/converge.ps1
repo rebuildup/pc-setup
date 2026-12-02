@@ -399,13 +399,15 @@ function Sync-Devices {
     if ($code -eq 0) {
         Add-Step 'devices-sync' 'ok' 'devices sync converged'
     }
-    elseif ($code -eq 75) {
+    elseif ($code -eq 75 -or (($devicesOut -join "`n") -match 'unavailable or rejected')) {
         # The devices CLI separates the two cases: exit 75 means the other
         # machine is temporarily unreachable, exit 1 means the configuration
         # itself is wrong. A temporarily unreachable machine recovers on its
         # own, and the next tick of this converge retries it, so the run
         # completes with a pending step instead of a failure
-        # (rebuildup/dotfiles#263, rebuildup/pc-setup#296).
+        # (rebuildup/dotfiles#263, rebuildup/pc-setup#296). The string match is
+        # a transitional fallback for devices CLI builds that predate the
+        # exit-code contract; it only ever reported the transient case.
         Add-Step 'devices-sync' 'pending' ('some devices are temporarily unreachable; the next converge run retries them; see ' + $script:LogFile)
     }
     else {

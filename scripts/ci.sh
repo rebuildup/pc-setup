@@ -433,6 +433,10 @@ grep -Fq "record devices-sync error" scripts/converge.sh
 grep -Fq 'code -eq 75' platforms/windows-11/converge.ps1
 grep -Fq "Add-Step 'devices-sync' 'pending'" platforms/windows-11/converge.ps1
 grep -Fq "Add-Step 'devices-sync' 'error'" platforms/windows-11/converge.ps1
+# Transitional fallback: devices CLI builds older than the exit-code contract
+# still report transient unreachability with this string (rebuildup/dotfiles#263).
+grep -Fq "unavailable or rejected" scripts/converge.sh
+grep -Fq "unavailable or rejected" platforms/windows-11/converge.ps1
 
 printf 'Checking the unattended Infisical machine identity contract...\n'
 # devices sync must be able to run without an interactive user session: both
