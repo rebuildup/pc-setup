@@ -35,3 +35,7 @@ if [[ -n "$prev" && -f "$CURRENT_FILE" ]]; then
     printf 'previous=%s (%s)\ncurrent=%s\n' "$prev" "$prev_commit" "$cur"
   fi
 fi
+
+# Only after `previous` is recorded: older releases have no rollback value
+# and each costs ~1.5 GiB (rebuildup/pc-setup#353).
+prune_hoxay_releases "$STATE_DIR"

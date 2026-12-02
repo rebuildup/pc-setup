@@ -23,3 +23,7 @@ if ($prev) {
   $cur = (Get-Content $CurrentFile -Raw).Trim()
   if ($cur -ne $prev) { Set-Content -Path $PrevFile -Value "$prev`n" -NoNewline }
 }
+
+# Only after `previous` is recorded: older releases have no rollback value
+# (rebuildup/pc-setup#353).
+Invoke-HoxayReleasePrune -StateDir $StateDir

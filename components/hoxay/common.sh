@@ -245,3 +245,24 @@ stage_app() { # $1 = source .app, $2 = destination .app
   rm -rf "$dst"
   mv "$staging" "$dst"
 }
+
+# Releases accumulate one directory per update (~1.5 GiB each) and rollback
+# only ever needs `current` and `previous`, so drop everything else
+# (rebuildup/pc-setup#353). Release dirs are reproducible build output,
+# not user data. Call only after the previous pointer is recorded: inside
+# install.sh the superseded release would be pruned before update.sh can
+# point `previous` at it.
+prune_hoxay_releases() { # $1 = state dir
+  local state_dir_path="$1" current previous dir name
+  current=""
+  previous=""
+  [[ -f "$state_dir_path/current" ]] && current="$(cat "$state_dir_path/current")"
+  [[ -f "$state_dir_path/previous" ]] && previous="$(cat "$state_dir_path/previous")"
+  for dir in "$state_dir_path"/releases/*/; do
+    [[ -d "$dir" ]] || continue
+    name="$(basename "$dir")"
+    [[ "$name" == "$current" || "$name" == "$previous" ]] && continue
+    rm -rf "$dir"
+    log "pruned stale release $name"
+  done
+}
