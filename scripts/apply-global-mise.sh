@@ -87,16 +87,22 @@ printf 'applied %s <- %s\n' "$target_config" "$source_config"
 # ~/.config/mise/miserc.toml is read before config discovery, so ignoring the
 # Windows config directory there keeps WSL shells on the WSL global config.
 # Non-WSL POSIX systems have no /mnt/c config to hide and get no file.
-miserc_target="$(dirname "$target_config")/miserc.toml"
+# miserc.toml is a mise rc file, not part of the managed config: mise always
+# reads it from the global mise config directory (~/.config/mise, or
+# $XDG_CONFIG_HOME/mise), independent of MISE_GLOBAL_CONFIG_FILE. Placing it
+# next to a custom config target would write a file mise never reads.
+mise_config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/mise"
+miserc_target="$mise_config_dir/miserc.toml"
 miserc_ignore_path=""
-if [[ -n "${WSL_DISTRO_NAME:-}" ]] && command -v wslpath >/dev/null 2>&1; then
-  windows_profile="$(cmd.exe /c 'echo %USERPROFILE%' 2>/dev/null | tr -d '\r' | head -n 1)"
+if [[ -n "${WSL_DISTRO_NAME:-}" ]] && command -v wslpath >/dev/null 2>&1 && command -v cmd.exe >/dev/null 2>&1; then
+  windows_profile="$(cmd.exe /c 'echo %USERPROFILE%' 2>/dev/null | tr -d '\r' | head -n 1 || true)"
   if [[ -n "$windows_profile" ]]; then
-    miserc_ignore_path="$(wslpath -u "$windows_profile" 2>/dev/null | sed 's|/$||; s|$|/.config/mise|')"
+    miserc_ignore_path="$(wslpath -u "$windows_profile" 2>/dev/null | sed 's|/$||; s|$|/.config/mise|' || true)"
   fi
 fi
 
 if [[ -n "$miserc_ignore_path" ]]; then
+  mkdir -p "$mise_config_dir"
   miserc_state="$(config_state "$miserc_target")"
   if [[ "$miserc_state" == "unmanaged" ]]; then
     printf 'warn    refusing to overwrite unmanaged mise miserc: %s\n' "$miserc_target" >&2

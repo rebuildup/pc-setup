@@ -445,6 +445,9 @@ printf 'Checking the unattended Infisical machine identity contract...\n'
 # (rebuildup/pc-setup#343).
 grep -Fq 'machine-identity.env' scripts/converge.sh
 grep -Fq 'PC_SETUP_SECRETS_ENV_FILE' scripts/converge.sh
+# Plain KEY=value lines stay shell-local after `source`; the converge must
+# export them or bun never sees the credentials (rebuildup/pc-setup#358).
+grep -Fq 'export INFISICAL_UNIVERSAL_AUTH_CLIENT_ID' scripts/converge.sh
 grep -Fq 'INFISICAL_UNIVERSAL_AUTH_CLIENT_ID' platforms/windows-11/converge.ps1
 grep -Fq 'INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET' platforms/windows-11/converge.ps1
 grep -Fq 'machine-identity.env' README.md

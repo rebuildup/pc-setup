@@ -43,6 +43,9 @@ chmod +x "$fake_bin/cmd.exe" "$fake_bin/wslpath"
 
 export PATH="$fake_bin:$PATH"
 export HOME="$root/home"
+# CI runners set XDG_CONFIG_HOME globally (runner image /etc/environment),
+# which would move the miserc target away from the fake HOME asserted below.
+export XDG_CONFIG_HOME="$root/home/.config"
 export WSL_DISTRO_NAME="Ubuntu"
 export MISE_GLOBAL_CONFIG_FILE="$root/home/.config/mise/config.toml"
 export FAKE_MISE_LOG="$root/mise.log"

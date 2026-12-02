@@ -21,7 +21,6 @@
 | [ADR-0013](./ADR-0013.md) | Accepted | macOS のコンテナ実行環境は Colima と Homebrew Docker CLI で管理する |
 | [ADR-0014](./ADR-0014.md) | Accepted | Orca は macOS の任意の worktree frontend とし、設定と Skill stub は Orca 自身が持つ |
 | [ADR-0016](./ADR-0016.md) | Accepted | 採用（train）・配備（converge）・シェル（activate のみ）を分離し、OS スケジューラで main を配備する |
-
 | [ADR-0021](./ADR-0021.md) | Accepted (partially superseded by ADR-0031) | Windows の Rust toolchain も mise が管理する |
 | [ADR-0022](./ADR-0022.md) | Accepted | macOS のWizTreeMacを公式Tap経由でmise管理する |
 | [ADR-0023](./ADR-0023.md) | Accepted | Vercel CLI は machine-global baseline に含めない |
@@ -34,5 +33,6 @@
 | [ADR-0030](./ADR-0030.md) | Accepted | hoxay 成果物を導入・検証する (成果物名の追従・state dir 改名・pre-rename 成果物の共存) |
 | [ADR-0031](./ADR-0031.md) | Accepted | machine-global 管理範囲の再定義と binary-first 配布契約 |
 | [ADR-0032](./ADR-0032.md) | Accepted | UDP 制限ネットワークでのリモートアクセス経路 |
+| [ADR-0033](./ADR-0033.md) | Accepted | 無人 devices sync の Infisical Machine Identity 認証境界 |
 
 新しい ADR は `ADR-NNNN.md` の連番で追加します。既存 decision を置換する場合は旧 ADR の status と `Superseded by` も更新します。
