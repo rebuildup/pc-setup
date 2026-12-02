@@ -335,6 +335,9 @@ sync_devices() {
   if [[ -r "$secrets_env_file" ]]; then
     # shellcheck disable=SC1090
     source "$secrets_env_file"
+    # The file uses plain KEY=value lines; sourced variables stay shell-local
+    # unless exported, and bun only inherits the environment.
+    export INFISICAL_UNIVERSAL_AUTH_CLIENT_ID INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET
   fi
   if devices_output="$(cd "$dotfiles_dir" && PATH="$HOME/.local/share/mise/shims:$PATH" bun "$devices_script" sync </dev/null 2>&1)"; then
     printf '%s\n' "$devices_output" >>"$log_file"
@@ -349,8 +352,9 @@ sync_devices() {
     # step instead of a failure (rebuildup/dotfiles#263,
     # rebuildup/pc-setup#296). The 'unavailable or rejected' string match is a
     # transitional fallback for devices CLI builds that predate the exit-code
-    # contract; it only ever reported the transient case.
-    if [[ "$rc" == 75 ]] || printf '%s' "$devices_output" | grep -Fq 'unavailable or rejected'; then
+    # contract; it only ever reported the transient case. Restrict it to
+    # rc == 1 so other permanent failures are not masked as pending.
+    if [[ "$rc" == 75 ]] || { [[ "$rc" == 1 ]] && printf '%s' "$devices_output" | grep -Fq 'unavailable or rejected'; }; then
       record devices-sync pending "some devices are temporarily unreachable; the next converge run retries them; see $log_file"
     else
       record devices-sync error "devices sync exited $rc; see $log_file"

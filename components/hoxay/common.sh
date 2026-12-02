@@ -262,7 +262,10 @@ prune_hoxay_releases() { # $1 = state dir
     [[ -d "$dir" ]] || continue
     name="$(basename "$dir")"
     [[ "$name" == "$current" || "$name" == "$previous" ]] && continue
-    rm -rf "$dir"
+    # Prune is best-effort: the release switch already succeeded, so a
+    # deletion failure warns and retries on the next update instead of
+    # failing the completed update under `set -e` (rebuildup/pc-setup#358).
+    rm -rf "$dir" || { log "warn: failed to prune stale release $name"; continue; }
     log "pruned stale release $name"
   done
 }

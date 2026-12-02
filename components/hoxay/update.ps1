@@ -25,5 +25,11 @@ if ($prev) {
 }
 
 # Only after `previous` is recorded: older releases have no rollback value
-# (rebuildup/pc-setup#353).
-Invoke-HoxayReleasePrune -StateDir $StateDir
+# (rebuildup/pc-setup#353). Prune is best-effort: the switch and `previous`
+# are already done, so a deletion failure warns instead of failing the
+# completed update (rebuildup/pc-setup#358).
+try {
+    Invoke-HoxayReleasePrune -StateDir $StateDir
+} catch {
+    Write-Warning "hoxay release prune failed (will retry on next update): $($_.Exception.Message)"
+}

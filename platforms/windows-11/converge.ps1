@@ -373,7 +373,9 @@ function Sync-Devices {
             if ($line -match '^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$') {
                 $name = $Matches[1]; $value = $Matches[2].Trim().Trim('"').Trim("'")
                 if ($miVars -contains $name) {
-                    $savedMi[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
+                    if (-not $savedMi.ContainsKey($name)) {
+                        $savedMi[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
+                    }
                     [Environment]::SetEnvironmentVariable($name, $value, 'Process')
                 }
             }
@@ -399,7 +401,7 @@ function Sync-Devices {
     if ($code -eq 0) {
         Add-Step 'devices-sync' 'ok' 'devices sync converged'
     }
-    elseif ($code -eq 75 -or (($devicesOut -join "`n") -match 'unavailable or rejected')) {
+    elseif ($code -eq 75 -or ($code -eq 1 -and (($devicesOut -join "`n") -match 'unavailable or rejected'))) {
         # The devices CLI separates the two cases: exit 75 means the other
         # machine is temporarily unreachable, exit 1 means the configuration
         # itself is wrong. A temporarily unreachable machine recovers on its
@@ -407,7 +409,8 @@ function Sync-Devices {
         # completes with a pending step instead of a failure
         # (rebuildup/dotfiles#263, rebuildup/pc-setup#296). The string match is
         # a transitional fallback for devices CLI builds that predate the
-        # exit-code contract; it only ever reported the transient case.
+        # exit-code contract; it only ever reported the transient case, and it
+        # is restricted to exit code 1 so other permanent failures stay errors.
         Add-Step 'devices-sync' 'pending' ('some devices are temporarily unreachable; the next converge run retries them; see ' + $script:LogFile)
     }
     else {

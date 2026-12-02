@@ -158,6 +158,8 @@ Provisioning (human step, requires Infisical admin):
 
    The converge loads this file only for the `devices-sync` step, never logs its values, and falls back to the ambient user session when the file is absent. Override the path with `PC_SETUP_SECRETS_ENV_FILE`. Do not commit the file or place it under any dotfiles-managed path.
 
+   Persisting the client secret in a machine-local file is a deliberate exception to the no-persisted-credentials rule; the boundary and rationale are recorded in [ADR-0033](docs/adr/ADR-0033.md).
+
 Windows nativeのdotfiles symlinkはcross-platform adapterが完成するまで自動適用しない。Windows machine setup自体はmiseで進め、user-level agent configは当面WSL側をcanonicalとする。
 
 ## Platform state
