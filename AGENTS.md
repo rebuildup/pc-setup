@@ -80,7 +80,7 @@ For `platforms/nixos`:
 - primary system baseline tracks NixOS 26.05 stable
 - Home Manager tracks the matching `release-26.05`
 - fast-moving developer tools use the separately exposed `nixos-unstable` package set
-- Claude Code, OpenCode, Worktrunk, Bun, and Rust tooling are Nix-managed, not installed through self-installers
+- Claude Code, OpenCode, Worktrunk, and Bun are Nix-managed, not installed through self-installers. Rust is project-scoped per ADR-0031: `miseWrappedCommands` entries are launchers only, and projects resolve toolchains through their own mise declarations
 - Home Manager owns user development packages and Worktrunk Bash integration
 - hardware configuration, boot, disk layout, hostname, credentials, passwords, and original stateVersion values remain host-specific
 - provider credentials and other secrets must not be embedded in Flakes, Nix expressions, or Nix store paths
