@@ -12,6 +12,10 @@
 #     distribution filesystem
 #   - fstrim: discard freed blocks so the sparse VHDX returns space to the
 #     Windows host
+#   - sibling distros: other Running WSL distros on the same host get the
+#     same docker prune + fstrim via wsl.exe interop (e.g. tastile-perm,
+#     whose dockerd build cache otherwise grows without bound, #368).
+#     Stopped distros are never started just to clean them.
 set -uo pipefail
 log() { echo "[ci-hygiene $(date -Is)] $*"; }
 
@@ -100,6 +104,30 @@ if command -v fstrim >/dev/null 2>&1; then
   else
     log "WARN: fstrim skipped or failed"
   fi
+fi
+
+# --- sibling WSL distros: same docker prune + fstrim via interop ---
+# Only distros already Running are touched: `wsl.exe -d` on a stopped
+# distro would boot it. The prune is idempotent, so the current distro
+# appearing in the list again is harmless (WSL_DISTRO_NAME is not
+# reliably set in every session type, so self is not excluded).
+wsl_exe=/mnt/c/Windows/System32/wsl.exe
+if [ -x "$wsl_exe" ]; then
+  while IFS= read -r dname; do
+    [ -n "$dname" ] || continue
+    if "$wsl_exe" -d "$dname" -e bash -lc '
+        if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+          docker system prune -af --filter "until=72h" &&
+          docker volume prune -f
+        fi
+        sudo -n fstrim -av >/dev/null 2>&1 || true
+      ' >/dev/null 2>&1 </dev/null; then
+      log "sibling distro $dname pruned"
+    else
+      log "WARN: sibling distro $dname prune skipped or failed"
+    fi
+  done < <("$wsl_exe" -l -v 2>/dev/null | tr -d '\0' \
+    | awk '/Running/ { n=$1; if (n=="*") n=$2; print n }')
 fi
 
 log "done"
