@@ -100,7 +100,9 @@ snapshot.
 plugin boundary consumes, each through the official
 `herdr plugin install rebuildup/hoxay-plugins/plugins/<name> --ref <sha>`
 path at the full commit SHA pinned by hoxay's
-`docs/migration/contracts/plugins-boundary.md` @ release-0-6-0:
+`docs/migration/contracts/plugins-boundary.md` @ release-0-6-0 —
+plus `handoff` and `sessions` at the release-0-13-0 head pinned by
+hoxay's `plugin-handoff.md` / `plugin-session.md` contracts:
 
 | plugin | pinned commit | contract version |
 | --- | --- | --- |
@@ -112,7 +114,7 @@ path at the full commit SHA pinned by hoxay's
 | `rebuildup.conversations` | `d23205af0cd2ff7dba25f72e1f3b872762a108ee` | conversations/v1 @ 0.5.0 |
 | `rebuildup.usage` | `d23205af0cd2ff7dba25f72e1f3b872762a108ee` | usage/v1 @ 0.5.0 |
 | `rebuildup.artifacts` | `d23205af0cd2ff7dba25f72e1f3b872762a108ee` | artifacts/v1 @ 0.5.0 |
-| `rebuildup.handoff` | `d23205af0cd2ff7dba25f72e1f3b872762a108ee` | handoff/v1 @ 0.5.0 |
+| `rebuildup.handoff` | `9427010ce823ffa57047945ba1f9f4205fe184f8` | handoff/v1 @ 0.7.0 (release-0-13-0) |
 | `rebuildup.textgen` | `d23205af0cd2ff7dba25f72e1f3b872762a108ee` | textgen/v1 @ 0.5.0 |
 | `rebuildup.controls` | `d23205af0cd2ff7dba25f72e1f3b872762a108ee` | controls/v1 @ 0.5.0 |
 | `rebuildup.secrets` | `d23205af0cd2ff7dba25f72e1f3b872762a108ee` | secrets/v1 @ 0.5.0 |
