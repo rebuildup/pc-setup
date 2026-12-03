@@ -96,7 +96,7 @@ snapshot.
 
 ## rebuildup/hoxay-plugins set (pc-setup#239)
 
-`plugin-set.sh` / `plugin-set.ps1` install the fourteen plugins hoxay's
+`plugin-set.sh` / `plugin-set.ps1` install the fifteen plugins hoxay's
 plugin boundary consumes, each through the official
 `herdr plugin install rebuildup/hoxay-plugins/plugins/<name> --ref <sha>`
 path at the full commit SHA pinned by hoxay's
@@ -118,6 +118,7 @@ path at the full commit SHA pinned by hoxay's
 | `rebuildup.secrets` | `d23205af0cd2ff7dba25f72e1f3b872762a108ee` | secrets/v1 @ 0.5.0 |
 | `rebuildup.machines` | `08f96a4d151f0edb72b61483376ff977177f92e8` | machines/v1 @ 0.1.0 |
 | `rebuildup.mcp` | `d23205af0cd2ff7dba25f72e1f3b872762a108ee` | mcp/v1 @ 0.5.0 |
+| `rebuildup.sessions` | `9427010ce823ffa57047945ba1f9f4205fe184f8` | session/v1 @ 0.1.0 (release-0-13-0) |
 
 The script is idempotent: plugins already at the pinned commit are
 skipped, and `--check` / `-Check` reports drift without installing.
@@ -125,6 +126,24 @@ Prerequisites are `herdr` (>= 0.9.0) and `bun` on PATH — plugin manifest
 commands run `bun run`, so the runtime must resolve in the invoking
 shell. On Windows, run it from an interactive shell: non-login ssh
 sessions may not carry the user PATH (rebuildup/hoxay#339).
+
+### Plugin lifecycle notes (pc-setup#239 / #367)
+
+- **Update**: bump the SHA in `plugin-set.sh` / `plugin-set.ps1` and
+  re-run. `herdr plugin install --ref` replaces the checkout at the same
+  `plugin_root`; plugin config and state live under herdr's own plugin
+  directories (`~/.config/herdr/plugins/…`, `%APPDATA%\herdr\plugins\…`)
+  and are preserved across reinstalls.
+- **Disable**: `herdr plugin disable <id>` keeps state; `herdr plugin
+  uninstall <id>` removes the installation but leaves config/state
+  directories behind — delete them manually only if the data itself
+  should go.
+- **Logical sessions** (`rebuildup.sessions`): session state is a
+  single JSON store under the plugin state dir plus an unbounded
+  `archive.d/` spill tier — reinstalling or updating the plugin never
+  drops `ses_` ids (hoxay-plugins#503). The Agent Router resolves the
+  CLI via `herdr plugin list --json` `plugin_root` automatically; no
+  PATH entry or env var is needed (dotfiles#293).
 
 ## Integration notes
 
