@@ -160,13 +160,144 @@ try {
     $missing = @($hardeningMarkers | Where-Object { $instSrc -notmatch [regex]::Escape($_) })
     if ($missing.Count -gt 0) { Fail "installer missing deployment-hardening markers: $($missing -join ', ')" }
     else { Pass 'installer enforces owner/DACL/reparse/no-reuse deployment contract' }
-    # Ordering: chain assertion must precede the deploy-dir recreation so an
-    # untrusted pre-existing tree is refused before anything is removed.
+    # Ordering: trust assertions and staging verification must precede the
+    # rename switch so an untrusted tree or unverified artifacts never reach
+    # the deployment name.
     $assertPos = $instSrc.IndexOf('Assert-TrustedPathChain -Path $deployDir')
-    $removePos = if ($assertPos -ge 0) { $instSrc.IndexOf('Remove-Item -LiteralPath $deployDir', $assertPos) } else { -1 }
-    if ($assertPos -lt 0 -or $removePos -lt 0 -or $assertPos -gt $removePos) {
-        Fail 'installer does not verify deploy-dir trust before removing it'
-    } else { Pass 'deploy-dir trust check precedes recreation' }
+    $sourcePos = $instSrc.IndexOf('Assert-SourceOutsideDeployment -DeployDir')
+    $stagePos = $instSrc.IndexOf('Assert-StagedDeployment -StagingDir')
+    $switchPos = $instSrc.IndexOf('Invoke-DeploySwitch -DeployDir')
+    if ($assertPos -lt 0 -or $sourcePos -lt 0 -or $stagePos -lt 0 -or $switchPos -lt 0 -or
+        -not ($assertPos -lt $switchPos -and $sourcePos -lt $switchPos -and $stagePos -lt $switchPos)) {
+        Fail 'installer does not verify trust/source/staging before the deploy switch'
+    } else { Pass 'trust, source, and staging checks precede deploy switch' }
+
+    # --- 2c. Deployment switch contract: first install / redeploy / rollback --
+    # Extract the real deploy functions from the installer and exercise them
+    # against temp dirs. Stop-WithError exits the process, so it is overridden
+    # to throw; Move-Item is overridden only to inject the switch failure.
+    $instAst = [System.Management.Automation.Language.Parser]::ParseFile($installer, [ref]$null, [ref]$null)
+    $wantedFns = @('Stop-WithError', 'Assert-SourceOutsideDeployment', 'Assert-StagedDeployment', 'Invoke-DeploySwitch')
+    $fnAsts = $instAst.FindAll({
+        param($a)
+        $a -is [System.Management.Automation.Language.FunctionDefinitionAst] -and ($wantedFns -contains $a.Name)
+    }, $true)
+    if ($fnAsts.Count -ne $wantedFns.Count) {
+        Fail "installer deploy functions missing: found $($fnAsts.Count)/$($wantedFns.Count)"
+    } else {
+        Invoke-Expression (($fnAsts | ForEach-Object { $_.Extent.Text }) -join "`n`n")
+        function Stop-WithError { param([string]$Message) throw "Stop-WithError: $Message" }
+
+        $depBase = Join-Path $tempRoot 'deploy-switch'
+        $deployDir = Join-Path $depBase 'watchdog'
+        $stagingDir = "$deployDir.staging"
+        $backupDir = "$deployDir.rollback"
+        function New-Staging {
+            param([string]$Dir, [string]$Tag, [switch]$BadConfig, [switch]$BadScript)
+            New-Item -ItemType Directory -Force -Path $Dir | Out-Null
+            Set-Content -LiteralPath (Join-Path $Dir 'watchdog.ps1') -Value $(if ($BadScript) { 'function {' } else { "# $Tag" })
+            Set-Content -LiteralPath (Join-Path $Dir 'watchdog.psd1') -Value $(if ($BadConfig) { 'this is not = valid }{' } else { "@{ Marker = '$Tag' }" })
+        }
+        function New-OldDeploy {
+            param([string]$Dir, [string]$Tag)
+            New-Item -ItemType Directory -Force -Path $Dir | Out-Null
+            Set-Content -LiteralPath (Join-Path $Dir 'watchdog.ps1') -Value "# old-$Tag"
+            Set-Content -LiteralPath (Join-Path $Dir 'watchdog.psd1') -Value "@{ Marker = 'old-$Tag' }"
+            Set-Content -LiteralPath (Join-Path $Dir 'legacy.marker') -Value 'foreign file'
+        }
+
+        # 1. First install: no old deployment -> staging takes the name.
+        if (Test-Path -LiteralPath $deployDir) { Remove-Item -LiteralPath $deployDir -Recurse -Force }
+        New-Staging -Dir $stagingDir -Tag 'v1'
+        Invoke-DeploySwitch -DeployDir $deployDir -StagingDir $stagingDir
+        $ok = (Test-Path -LiteralPath (Join-Path $deployDir 'watchdog.ps1')) -and
+              (-not (Test-Path -LiteralPath $stagingDir)) -and
+              (-not (Test-Path -LiteralPath $backupDir))
+        if ($ok) { Pass 'deploy switch: first install places verified staging' }
+        else { Fail 'deploy switch: first install left unexpected state' }
+
+        # 2. Redeploy: old deployment (with foreign file) is replaced wholesale.
+        New-OldDeploy -Dir $deployDir -Tag 'v1'   # simulate pre-existing deploy
+        New-Staging -Dir $stagingDir -Tag 'v2'
+        Invoke-DeploySwitch -DeployDir $deployDir -StagingDir $stagingDir
+        $script2 = Get-Content -LiteralPath (Join-Path $deployDir 'watchdog.ps1') -Raw
+        $ok = ($script2 -match 'v2') -and
+              (-not (Test-Path -LiteralPath (Join-Path $deployDir 'legacy.marker'))) -and
+              (-not (Test-Path -LiteralPath $stagingDir)) -and
+              (-not (Test-Path -LiteralPath $backupDir))
+        if ($ok) { Pass 'deploy switch: redeploy replaces old deployment, no residue' }
+        else { Fail 'deploy switch: redeploy left stale files or residue' }
+
+        # 3. Rollback: injected switch failure must restore the old deployment.
+        New-OldDeploy -Dir $deployDir -Tag 'v2'
+        New-Staging -Dir $stagingDir -Tag 'v3'
+        $script:failStagingMove = $true
+        function Move-Item {
+            param($LiteralPath, $Path, $Destination, [switch]$Recurse, [switch]$Force, $ErrorAction, $Confirm, $WhatIf)
+            if ($script:failStagingMove -and "$LiteralPath" -like '*.staging') { throw 'injected staging move failure' }
+            $fwd = @{}
+            foreach ($k in 'LiteralPath','Path','Destination','Recurse','Force','ErrorAction','Confirm','WhatIf') {
+                if ($PSBoundParameters.ContainsKey($k)) { $fwd[$k] = $PSBoundParameters[$k] }
+            }
+            Microsoft.PowerShell.Management\Move-Item @fwd
+        }
+        $threw = $false
+        try { Invoke-DeploySwitch -DeployDir $deployDir -StagingDir $stagingDir } catch { $threw = $true }
+        Remove-Item -LiteralPath "Function:\Move-Item" -Force -ErrorAction SilentlyContinue
+        $script:failStagingMove = $false
+        $oldScript = Get-Content -LiteralPath (Join-Path $deployDir 'watchdog.ps1') -Raw -ErrorAction SilentlyContinue
+        $ok = $threw -and ($oldScript -match 'old-v2') -and
+              (Test-Path -LiteralPath (Join-Path $deployDir 'legacy.marker')) -and
+              (-not (Test-Path -LiteralPath $stagingDir)) -and
+              (-not (Test-Path -LiteralPath $backupDir))
+        if ($ok) { Pass 'deploy switch: failure rolls back to old deployment intact' }
+        else { Fail 'deploy switch: rollback did not restore old deployment' }
+
+        # 3b. First-install failure: no old deployment -> deploy dir stays absent.
+        if (Test-Path -LiteralPath $deployDir) { Remove-Item -LiteralPath $deployDir -Recurse -Force }
+        New-Staging -Dir $stagingDir -Tag 'v4'
+        $script:failStagingMove = $true
+        function Move-Item {
+            param($LiteralPath, $Path, $Destination, [switch]$Recurse, [switch]$Force, $ErrorAction, $Confirm, $WhatIf)
+            if ($script:failStagingMove -and "$LiteralPath" -like '*.staging') { throw 'injected staging move failure' }
+            $fwd = @{}
+            foreach ($k in 'LiteralPath','Path','Destination','Recurse','Force','ErrorAction','Confirm','WhatIf') {
+                if ($PSBoundParameters.ContainsKey($k)) { $fwd[$k] = $PSBoundParameters[$k] }
+            }
+            Microsoft.PowerShell.Management\Move-Item @fwd
+        }
+        $threw = $false
+        try { Invoke-DeploySwitch -DeployDir $deployDir -StagingDir $stagingDir } catch { $threw = $true }
+        Remove-Item -LiteralPath "Function:\Move-Item" -Force -ErrorAction SilentlyContinue
+        $script:failStagingMove = $false
+        $ok = $threw -and (-not (Test-Path -LiteralPath $deployDir)) -and (-not (Test-Path -LiteralPath $stagingDir))
+        if ($ok) { Pass 'deploy switch: first-install failure leaves no deployment' }
+        else { Fail 'deploy switch: first-install failure left unexpected state' }
+
+        # 4. Self-delete prohibition: source inside deploy dir is refused.
+        $threw = $false
+        try { Assert-SourceOutsideDeployment -DeployDir $deployDir -SourcePaths @((Join-Path $deployDir 'watchdog.ps1')) } catch { $threw = $true }
+        $ok = $threw
+        if (-not $ok) {
+            try { Assert-SourceOutsideDeployment -DeployDir $deployDir -SourcePaths @((Join-Path $tempRoot 'outside.ps1')) } catch { $ok = $false }
+        }
+        if ($ok) { Pass 'deploy switch: copy source inside deploy dir refused' }
+        else { Fail 'deploy switch: self-delete source not refused (or outside source wrongly refused)' }
+
+        # 5. Staging verification: missing/broken artifacts are refused.
+        $bad1 = Join-Path $tempRoot 'staging-missing'; New-Item -ItemType Directory -Force $bad1 | Out-Null
+        Set-Content -LiteralPath (Join-Path $bad1 'watchdog.ps1') -Value '# only script'
+        $threw = $false
+        try { Assert-StagedDeployment -StagingDir $bad1 } catch { $threw = $true }
+        New-Staging -Dir (Join-Path $tempRoot 'staging-badps1') -Tag 'x' -BadScript
+        $threw2 = $false
+        try { Assert-StagedDeployment -StagingDir (Join-Path $tempRoot 'staging-badps1') } catch { $threw2 = $true }
+        New-Staging -Dir (Join-Path $tempRoot 'staging-badcfg') -Tag 'x' -BadConfig
+        $threw3 = $false
+        try { Assert-StagedDeployment -StagingDir (Join-Path $tempRoot 'staging-badcfg') } catch { $threw3 = $true }
+        if ($threw -and $threw2 -and $threw3) { Pass 'deploy switch: unverified staging is refused' }
+        else { Fail 'deploy switch: staging verification accepted invalid artifacts' }
+    }
 
     # --- 3. -Check exit-code and status.json contract --------------------------
     $checkState = Join-Path $tempRoot 'state-check'
