@@ -36,5 +36,6 @@
 | [ADR-0033](./ADR-0033.md) | Accepted | 無人 devices sync の Infisical Machine Identity 認証境界 |
 | [ADR-0034](./ADR-0034.md) | Accepted | 開発 checkout のビルド成果物 hygiene とデバイス別容量予算 |
 | [ADR-0035](./ADR-0035.md) | Accepted | デバイス別リソース余裕の定義と枯渇対策の責務分界 |
+| [ADR-0036](./ADR-0036.md) | Accepted | Windows の network / Tailscale / SSH / herdr 無人自動復旧契約 |
 
 新しい ADR は `ADR-NNNN.md` の連番で追加します。既存 decision を置換する場合は旧 ADR の status と `Superseded by` も更新します。
