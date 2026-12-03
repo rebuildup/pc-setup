@@ -5,18 +5,32 @@
     # watchdog.ps1 -ConfigPath; this file is the canonical baseline.
 
     Watchdog = @{
-        # Scheduled-task cadence. The task is oneshot per tick, so resident
-        # load between ticks is zero by construction.
-        IntervalSeconds = 300
+        # Scheduled-task cadence. The task is oneshot per tick (~1.6s measured
+        # for -Check), so resident load between ticks is zero by construction.
+        # 180s keeps every single-fault recovery objective in ADR-0036 §7
+        # meaningful; do not raise it without recomputing those objectives.
+        IntervalSeconds = 180
 
         Memory = @{
-            # Available physical memory (MiB) below which remediation is
-            # deferred and only detection runs. lab-win (<8 GiB) normally
-            # idles around 600-700 MiB available, so 768 would defer
-            # remediation permanently; 512 still blocks action in the true
-            # exhaustion band while letting recovery run under normal load
-            # (ADR-0035 device-windows headroom is the review baseline).
+            # Hard floor (MiB available physical memory): below this NO
+            # remediation action runs; detection only. lab-win (<8 GiB)
+            # normally idles around 600-700 MiB available, so a higher floor
+            # would defer remediation permanently (ADR-0035 baseline).
             DeferRemediationBelowMB = 512
+            # Expensive-action floor (MiB): below this, only cheap actions
+            # (service start, flushdns, dhcp renew, adapter enable) may run.
+            # Expensive actions — herdr server spawn, Tailscale up,
+            # Restart-NetAdapter — additionally require this headroom because
+            # they allocate a new resident process or drop connectivity.
+            # Kept just above the hard floor: lab-win normally idles at
+            # 600-700 MiB available, so a higher floor would defer expensive
+            # recovery permanently and the contract would never fire.
+            DeferExpensiveActionBelowMB = 600
+            # Free commit charge (MiB, pagefile included) below which ALL
+            # remediation defers regardless of available pages. Commit
+            # exhaustion is the actual OOM killer on Windows and available
+            # memory alone cannot see it. 0 disables the guard.
+            DeferCommitFreeBelowMB = 1024
         }
     }
 

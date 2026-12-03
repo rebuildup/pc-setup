@@ -86,6 +86,20 @@ function Get-AvailableMemoryMB {
     }
 }
 
+# Free commit charge in MiB (pagefile included) via Win32_OperatingSystem.
+# FreeVirtualMemory is reported in KiB. Returns -1 when unavailable so callers
+# can treat "unknown" as "do not defer" rather than fail closed on a missing
+# counter — the available-memory guard still applies.
+function Get-CommitFreeMB {
+    try {
+        $os = Get-CimInstance -ClassName Win32_OperatingSystem -ErrorAction Stop
+        if ($null -ne $os -and $null -ne $os.FreeVirtualMemory) {
+            return [int]($os.FreeVirtualMemory / 1024)
+        }
+    } catch { }
+    return -1
+}
+
 # ---------------------------------------------------------------------------
 # Persistent per-subsystem recovery state
 # ---------------------------------------------------------------------------
@@ -288,7 +302,7 @@ function Get-DisabledRouteAdapter {
 }
 
 function Invoke-NetworkCheck {
-    param([hashtable]$Cfg, [hashtable]$State, [bool]$IsCheck)
+    param([hashtable]$Cfg, [hashtable]$State, [bool]$IsCheck, [bool]$ExpensiveDeferred)
     $name = 'network'
     $netCfg = $Cfg.Network
     $health = Get-NetworkHealth -NetCfg $netCfg
@@ -358,6 +372,13 @@ function Invoke-NetworkCheck {
     $stageName = [string]$stages[$effectiveStage]
     $cooldown = [int]$netCfg.StageCooldownSeconds
     if ($stageName -eq 'RestartAdapter') { $cooldown = [int]$netCfg.RestartAdapterCooldownSeconds }
+
+    # Restart-NetAdapter drops every connection on the host; under memory
+    # pressure it is deferred like any other expensive action.
+    if ($ExpensiveDeferred -and $stageName -eq 'RestartAdapter') {
+        Save-SubRecord -State $State -Name $name -Record $rec
+        return @{ status = 'failed'; detail = ("deferred: expensive action under memory pressure; " + $health.detail); acted = $false }
+    }
 
     if (-not (Test-ActionAllowed -State $State -Name $name -CooldownSeconds $cooldown -MaxActionsPerDay ([int]$netCfg.MaxActionsPerDay))) {
         Save-SubRecord -State $State -Name $name -Record $rec
@@ -445,7 +466,7 @@ function Invoke-TailscaleUp {
 }
 
 function Invoke-TailscaleCheck {
-    param([hashtable]$Cfg, [hashtable]$State, [bool]$IsCheck)
+    param([hashtable]$Cfg, [hashtable]$State, [bool]$IsCheck, [bool]$ExpensiveDeferred)
     $name = 'tailscale'
     $tsCfg = $Cfg.Tailscale
     $rec = Get-SubRecord -State $State -Name $name
@@ -523,6 +544,9 @@ function Invoke-TailscaleCheck {
     $rec.consecutive_failures = [int]$rec.consecutive_failures + 1
     Save-SubRecord -State $State -Name $name -Record $rec
     if ($IsCheck) { return @{ status = 'failed'; detail = $rec.detail; acted = $false } }
+    if ($ExpensiveDeferred) {
+        return @{ status = 'failed'; detail = 'deferred: tailscale up is an expensive action under memory pressure'; acted = $false }
+    }
     if (-not (Test-ActionAllowed -State $State -Name $name -CooldownSeconds 120 -MaxActionsPerDay ([int]$tsCfg.MaxActionsPerDay))) {
         return @{ status = 'failed'; detail = 'deferred: cooldown/cap'; acted = $false }
     }
@@ -662,7 +686,7 @@ function Get-HerdrServerRunning {
 }
 
 function Invoke-HerdrCheck {
-    param([hashtable]$Cfg, [hashtable]$State, [bool]$IsCheck)
+    param([hashtable]$Cfg, [hashtable]$State, [bool]$IsCheck, [bool]$ExpensiveDeferred)
     $name = 'herdr'
     $hdCfg = $Cfg.Herdr
     $rec = Get-SubRecord -State $State -Name $name
@@ -686,6 +710,12 @@ function Invoke-HerdrCheck {
     $rec.consecutive_failures = [int]$rec.consecutive_failures + 1
     Save-SubRecord -State $State -Name $name -Record $rec
     if ($IsCheck) { return @{ status = 'failed'; detail = $rec.detail; acted = $false } }
+    # Spawning the server allocates a new resident process; under memory
+    # pressure this is the action most likely to cause exhaustion, so it
+    # requires the expensive-action headroom.
+    if ($ExpensiveDeferred) {
+        return @{ status = 'failed'; detail = 'deferred: herdr spawn is an expensive action under memory pressure'; acted = $false }
+    }
     if (-not (Test-ActionAllowed -State $State -Name $name -CooldownSeconds 120 -MaxActionsPerDay ([int]$hdCfg.MaxActionsPerDay))) {
         return @{ status = 'failed'; detail = 'deferred: cooldown/cap'; acted = $false }
     }
@@ -735,10 +765,32 @@ function Invoke-Main {
     Write-Log ("run start scope={0} check={1}" -f $Scope, [bool]$Check)
 
     $availableMB = Get-AvailableMemoryMB
+    $commitMB = Get-CommitFreeMB
     $deferBelow = [int]$cfg.Watchdog.Memory.DeferRemediationBelowMB
-    $memoryDeferred = ($availableMB -ge 0 -and $availableMB -lt $deferBelow)
+    # Optional keys: an older config without them keeps the previous
+    # single-threshold, available-memory-only behavior.
+    $expBelow = $cfg.Watchdog.Memory.DeferExpensiveActionBelowMB
+    if ($null -eq $expBelow) { $expBelow = $deferBelow }
+    $expBelow = [int]$expBelow
+    $commitBelow = $cfg.Watchdog.Memory.DeferCommitFreeBelowMB
+    if ($null -eq $commitBelow) { $commitBelow = 0 }
+    $commitBelow = [int]$commitBelow
+
+    $availDeferred = ($availableMB -ge 0 -and $availableMB -lt $deferBelow)
+    $commitDeferred = ($commitBelow -gt 0 -and $commitMB -ge 0 -and $commitMB -lt $commitBelow)
+    $memoryDeferred = $availDeferred -or $commitDeferred
     if ($memoryDeferred) {
-        Write-Log ("memory guard: available {0} MiB < {1} MiB; detection only" -f $availableMB, $deferBelow)
+        $why = @()
+        if ($availDeferred) { $why += ("available {0} MiB < {1} MiB" -f $availableMB, $deferBelow) }
+        if ($commitDeferred) { $why += ("free commit {0} MiB < {1} MiB" -f $commitMB, $commitBelow) }
+        Write-Log ("memory guard: " + ($why -join '; ') + "; detection only")
+    }
+    # Expensive actions need more headroom than cheap ones; they are deferred
+    # independently so light recovery (service start, flushdns) still runs
+    # while herdr spawn / tailscale up / adapter restart wait for headroom.
+    $expensiveDeferred = (-not $memoryDeferred) -and ($availableMB -ge 0 -and $availableMB -lt $expBelow)
+    if ($expensiveDeferred) {
+        Write-Log ("memory guard: expensive actions deferred (available {0} MiB < {1} MiB)" -f $availableMB, $expBelow)
     }
 
     $state = Read-SubState
@@ -761,12 +813,12 @@ function Invoke-Main {
     $isHerdr = ($Scope -eq 'Herdr' -or $Scope -eq 'All')
 
     if ($isSystem) {
-        & $runSubsystem 'network' ([bool]$cfg.Network.Enabled) { Invoke-NetworkCheck -Cfg $cfg -State $state -IsCheck $effectiveCheck }
-        & $runSubsystem 'tailscale' ([bool]$cfg.Tailscale.Enabled) { Invoke-TailscaleCheck -Cfg $cfg -State $state -IsCheck $effectiveCheck }
+        & $runSubsystem 'network' ([bool]$cfg.Network.Enabled) { Invoke-NetworkCheck -Cfg $cfg -State $state -IsCheck $effectiveCheck -ExpensiveDeferred $expensiveDeferred }
+        & $runSubsystem 'tailscale' ([bool]$cfg.Tailscale.Enabled) { Invoke-TailscaleCheck -Cfg $cfg -State $state -IsCheck $effectiveCheck -ExpensiveDeferred $expensiveDeferred }
         & $runSubsystem 'sshd' ([bool]$cfg.Sshd.Enabled) { Invoke-SshdCheck -Cfg $cfg -State $state -IsCheck $effectiveCheck }
     }
     if ($isHerdr) {
-        & $runSubsystem 'herdr' ([bool]$cfg.Herdr.Enabled) { Invoke-HerdrCheck -Cfg $cfg -State $state -IsCheck $effectiveCheck }
+        & $runSubsystem 'herdr' ([bool]$cfg.Herdr.Enabled) { Invoke-HerdrCheck -Cfg $cfg -State $state -IsCheck $effectiveCheck -ExpensiveDeferred $expensiveDeferred }
     }
 
     # Detection mutations (failure counters, wedge counts, stage hints) are
@@ -785,7 +837,9 @@ function Invoke-Main {
         scope = $Scope
         check_only = [bool]$Check
         memory_deferred = $memoryDeferred
+        expensive_deferred = $expensiveDeferred
         available_memory_mb = $availableMB
+        commit_free_mb = $commitMB
         generated_at = (Get-IsoNow)
         subsystems = @($results)
         actions = @($script:Actions)
