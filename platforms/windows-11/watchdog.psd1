@@ -11,10 +11,12 @@
 
         Memory = @{
             # Available physical memory (MiB) below which remediation is
-            # deferred and only detection runs. Conservative on purpose:
-            # recovery must never be the process that exhausts memory
+            # deferred and only detection runs. lab-win (<8 GiB) normally
+            # idles around 600-700 MiB available, so 768 would defer
+            # remediation permanently; 512 still blocks action in the true
+            # exhaustion band while letting recovery run under normal load
             # (ADR-0035 device-windows headroom is the review baseline).
-            DeferRemediationBelowMB = 768
+            DeferRemediationBelowMB = 512
         }
     }
 
