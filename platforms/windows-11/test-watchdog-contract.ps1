@@ -36,12 +36,25 @@ try {
 
             $interval = [int]$cfg.Watchdog.IntervalSeconds
             if ($interval -lt 60 -or $interval -gt 3600) { Fail "IntervalSeconds=$interval outside 60..3600" }
-            elseif ($interval -gt 300) { Warn "IntervalSeconds=$interval exceeds the 300s baseline assumed by ADR-0036 recovery objectives" }
+            elseif ($interval -gt 180) { Warn "IntervalSeconds=$interval exceeds the 180s baseline assumed by ADR-0036 recovery objectives" }
             else { Pass "IntervalSeconds=$interval within contract" }
 
             $deferMB = [int]$cfg.Watchdog.Memory.DeferRemediationBelowMB
             if ($deferMB -le 0) { Fail "DeferRemediationBelowMB=$deferMB must be positive" }
             else { Pass "DeferRemediationBelowMB=$deferMB" }
+
+            # Optional tiered-guard keys (ADR-0036 §5). When present they must
+            # be ordered: hard floor <= expensive floor, commit floor >= 0.
+            $expMB = $cfg.Watchdog.Memory.DeferExpensiveActionBelowMB
+            if ($null -ne $expMB) {
+                if ([int]$expMB -lt $deferMB) { Fail "DeferExpensiveActionBelowMB=$expMB < DeferRemediationBelowMB=$deferMB" }
+                else { Pass "DeferExpensiveActionBelowMB=$expMB" }
+            }
+            $commitMB = $cfg.Watchdog.Memory.DeferCommitFreeBelowMB
+            if ($null -ne $commitMB) {
+                if ([int]$commitMB -lt 0) { Fail "DeferCommitFreeBelowMB=$commitMB must be >= 0" }
+                else { Pass "DeferCommitFreeBelowMB=$commitMB" }
+            }
 
             $net = $cfg.Network
             if (-not $net.Enabled) { Fail 'Network.Enabled is false' }

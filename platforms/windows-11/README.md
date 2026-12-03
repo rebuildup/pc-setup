@@ -195,8 +195,8 @@ pwsh -NoProfile -File platforms/windows-11/test-watchdog-contract.ps1
 - 2 つの Scheduled Task を登録する: `pc-setup-watchdog` (SYSTEM / ServiceAccount / Highest: network/Tailscale/sshd。**ログイン非依存**で AtStartup + 繰り返し) と `pc-setup-watchdog-user` (Limited / Interactive: herdr server ensure。user session 必須のためログイン依存)。herdr server が unelevated でなければ通常 client が制御できないため、権限 lane を分ける。
 - 実行体は `%ProgramData%\pc-setup\watchdog\` へ配備され (ACL: Administrators/SYSTEM=Full、Users=Read&Execute)、両 task はその copy を指す。作業 checkout の branch 切替・削除に依存しない。watchdog.ps1/psd1 の変更は installer 再実行で deploy copy を refresh する。
 - state は lane 別: System lane は `%ProgramData%\pc-setup\state\watchdog\`、Herdr lane は `%LOCALAPPDATA%\pc-setup\state\watchdog\` (`status.json` / `subsystems.json` / 日次 log)。
-- 復旧は 1 tick 1 action の段階式で、cooldown・日次上限・メモリガード (available < `DeferRemediationBelowMB` で検出のみ) を持つ。network は disabled adapter の wedge を `Enable-NetAdapter` で先に処理してから `FlushDns` → `RenewDhcp` → `RestartAdapter` の stage ladder に入る。Tailscale node 再登録・`~/.ssh` 変更・健全 service の restart は行わない (保全契約は ADR-0036 §4)。
-- 復旧時間目標 (単一 fault で外部接続 ≤ 6〜8 分、検出間隔 300s が正本) は ADR-0036 §7。
+- 復旧は 1 tick 1 action の段階式で、cooldown・日次上限・メモリガードを持つ。ガードは hard floor (available < `DeferRemediationBelowMB` または free commit < `DeferCommitFreeBelowMB` で検出のみ) と expensive-action floor (`DeferExpensiveActionBelowMB` 未満では herdr spawn / tailscale up / adapter restart のみ延期) の 2 段。network は disabled adapter の wedge を `Enable-NetAdapter` で先に処理してから `FlushDns` → `RenewDhcp` → `RestartAdapter` の stage ladder に入る。Tailscale node 再登録・`~/.ssh` 変更・健全 service の restart は行わない (保全契約は ADR-0036 §4)。
+- 復旧時間目標 (単一 fault で外部接続 ≤ 4〜5 分、検出間隔 180s が正本) は ADR-0036 §7。
 
 ## dotfiles
 
