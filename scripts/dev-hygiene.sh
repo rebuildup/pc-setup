@@ -27,6 +27,7 @@
 #   DEV_HYGIENE_STALE_MIN    checkout freshness window (default 1440 = 24h)
 #   DEV_HYGIENE_DIR_MIN      per-dir freshness window (default 10080 = 7d)
 #   DEV_HYGIENE_DRY_RUN      1 = report only, remove nothing
+#   DEV_HYGIENE_MAX_SECONDS  wall-clock bound for the whole run (default 1800)
 set -uo pipefail
 
 log() { echo "[dev-hygiene $(date '+%Y-%m-%dT%H:%M:%S%z')] $*"; }
@@ -53,6 +54,8 @@ budget_gib="${DEV_HYGIENE_BUDGET_GIB:-$default_budget}"
 stale_min="${DEV_HYGIENE_STALE_MIN:-1440}"
 dir_min="${DEV_HYGIENE_DIR_MIN:-10080}"
 dry_run="${DEV_HYGIENE_DRY_RUN:-0}"
+max_seconds="${DEV_HYGIENE_MAX_SECONDS:-1800}"
+deadline=$((SECONDS + max_seconds))
 
 # Regenerable build-output directory names, matched by basename.
 dir_names=(target node_modules .next DerivedData)
@@ -100,6 +103,10 @@ clean_checkout() {
   fi
 
   while IFS= read -r -d '' d; do
+    if [ "$SECONDS" -ge "$deadline" ]; then
+      log "WARN: time budget ${max_seconds}s exhausted; deferred to next run"
+      break
+    fi
     if [ "$state" = fresh ]; then
       local dstate
       dstate=$(freshness "$d" "$dir_min")
@@ -137,6 +144,10 @@ for root in $roots; do
   for child in "$root"/*/; do
     [ -d "$child" ] || continue
     [ -e "$child/.git" ] || continue
+    if [ "$SECONDS" -ge "$deadline" ]; then
+      log "WARN: time budget ${max_seconds}s exhausted; remaining checkouts deferred to next run"
+      break 2
+    fi
     clean_checkout "${child%/}"
   done
 done
