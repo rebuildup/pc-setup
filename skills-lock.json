@@ -1,145 +1,145 @@
 {
-  "version": 2,
   "skills": {
     "agent-delivery-estimation": {
-      "source": "rebuildup/aude-skills",
       "commit": "388d6e3e01757a4aede3efd69d7171cbc0bf9435",
-      "sourceType": "github",
+      "computedHash": "85bc17cb058af457d331d170b11463b42cdcdccd94f157f4ddccb39813ded67f",
       "skillPath": "skills/agent-delivery-estimation/SKILL.md",
-      "computedHash": "85bc17cb058af457d331d170b11463b42cdcdccd94f157f4ddccb39813ded67f"
+      "source": "rebuildup/aude-skills",
+      "sourceType": "github"
     },
     "agent-recovery": {
-      "source": "rebuildup/aude-skills",
       "commit": "388d6e3e01757a4aede3efd69d7171cbc0bf9435",
-      "sourceType": "github",
+      "computedHash": "156fe0ffeb29aa38b4519708a91616bd19470aad3f366241fb20192df9d45671",
       "skillPath": "skills/agent-recovery/SKILL.md",
-      "computedHash": "156fe0ffeb29aa38b4519708a91616bd19470aad3f366241fb20192df9d45671"
+      "source": "rebuildup/aude-skills",
+      "sourceType": "github"
     },
     "correctness-assurance": {
-      "source": "rebuildup/aude-skills",
-      "commit": "388d6e3e01757a4aede3efd69d7171cbc0bf9435",
-      "sourceType": "github",
+      "commit": "bb839f2fcf3c26709b4725d80891de6f8472f4f0",
+      "computedHash": "bb5e5de573873be48ddad23b3a90cad3aaa71df1a851d6ba0797910051342c6d",
       "skillPath": "skills/correctness-assurance/SKILL.md",
-      "computedHash": "a3edec68d18abac496d8e5b100ba6542da15a433a1a936291b52a17449faa7fa"
+      "source": "rebuildup/aude-skills",
+      "sourceType": "github"
     },
     "design-refinement": {
-      "source": "rebuildup/aude-skills",
-      "commit": "388d6e3e01757a4aede3efd69d7171cbc0bf9435",
-      "sourceType": "github",
+      "commit": "bb839f2fcf3c26709b4725d80891de6f8472f4f0",
+      "computedHash": "92bf2e684fbcf76b8e5f0a83439d87fc58007262bdb71aa8762b394f704d71d7",
       "skillPath": "skills/design-refinement/SKILL.md",
-      "computedHash": "e936f8006642ae1fc38e27a0c143d31aac6928007024ac75cc75e9f5d333272b"
+      "source": "rebuildup/aude-skills",
+      "sourceType": "github"
     },
     "engineering-decisions": {
-      "source": "rebuildup/aude-skills",
-      "commit": "388d6e3e01757a4aede3efd69d7171cbc0bf9435",
-      "sourceType": "github",
+      "commit": "bb839f2fcf3c26709b4725d80891de6f8472f4f0",
+      "computedHash": "1dadf2f0b9154b2f1859ad146ff24a5e7f1a89e368da576754dfcd39ea6f1af1",
       "skillPath": "skills/engineering-decisions/SKILL.md",
-      "computedHash": "13fa9420d7674f2df9570a962542e741206735615c113f5470ad81207f4c3e39"
+      "source": "rebuildup/aude-skills",
+      "sourceType": "github"
     },
     "github-delivery": {
-      "source": "rebuildup/aude-skills",
-      "commit": "388d6e3e01757a4aede3efd69d7171cbc0bf9435",
-      "sourceType": "github",
+      "commit": "bb839f2fcf3c26709b4725d80891de6f8472f4f0",
+      "computedHash": "3208764b01f4a046bc2ab8f0dcb67e41f37680c07e0aeece62dc0d197f378863",
       "skillPath": "skills/github-delivery/SKILL.md",
-      "computedHash": "30c51da318178eee7df21429187e7ca7e8f65b629e7327c58367d2a9277fb646"
+      "source": "rebuildup/aude-skills",
+      "sourceType": "github"
     },
     "herdr-runtime": {
-      "source": "rebuildup/aude-skills",
       "commit": "388d6e3e01757a4aede3efd69d7171cbc0bf9435",
-      "sourceType": "github",
+      "computedHash": "a1f23b994f3f07aaf1378b20363c052be92781e9f3ad7b13ab008bf4f14ea138",
       "skillPath": "skills/herdr-runtime/SKILL.md",
-      "computedHash": "a1f23b994f3f07aaf1378b20363c052be92781e9f3ad7b13ab008bf4f14ea138"
+      "source": "rebuildup/aude-skills",
+      "sourceType": "github"
     },
     "interaction-discipline": {
-      "source": "rebuildup/aude-skills",
       "commit": "388d6e3e01757a4aede3efd69d7171cbc0bf9435",
-      "sourceType": "github",
+      "computedHash": "4bcf95b90ffa9b2cc26009d3e44cfad1793106e3d914f8572799ed2c3ce88487",
       "skillPath": "skills/interaction-discipline/SKILL.md",
-      "computedHash": "4bcf95b90ffa9b2cc26009d3e44cfad1793106e3d914f8572799ed2c3ce88487"
+      "source": "rebuildup/aude-skills",
+      "sourceType": "github"
     },
     "linear-release-control": {
-      "source": "rebuildup/aude-skills",
       "commit": "388d6e3e01757a4aede3efd69d7171cbc0bf9435",
-      "sourceType": "github",
+      "computedHash": "f1b1b797c22bf77acc2daba75a3e8d64bf906e66c27a166a6fc49a42dedb57e2",
       "skillPath": "skills/linear-release-control/SKILL.md",
-      "computedHash": "f1b1b797c22bf77acc2daba75a3e8d64bf906e66c27a166a6fc49a42dedb57e2"
+      "source": "rebuildup/aude-skills",
+      "sourceType": "github"
     },
     "natural-japanese": {
-      "source": "rebuildup/writing-skills",
       "commit": "15b4c08344be401ef06472fea839079db13c0586",
-      "sourceType": "github",
+      "computedHash": "65ea36e75631bfbaf35e4295e20aa515b499eaf6746ade6b9056b17ce6a874c6",
       "skillPath": "skills/natural-japanese/SKILL.md",
-      "computedHash": "65ea36e75631bfbaf35e4295e20aa515b499eaf6746ade6b9056b17ce6a874c6"
+      "source": "rebuildup/writing-skills",
+      "sourceType": "github"
     },
     "onboarding": {
-      "source": "rebuildup/aude-skills",
-      "commit": "388d6e3e01757a4aede3efd69d7171cbc0bf9435",
-      "sourceType": "github",
+      "commit": "bb839f2fcf3c26709b4725d80891de6f8472f4f0",
+      "computedHash": "1662d885de08333388daf031d11a820289143943e3e85851d61d316a5d7b2624",
       "skillPath": "skills/onboarding/SKILL.md",
-      "computedHash": "361182e403501d4e905c5455824fac0d2812b850749f2e2088e58945f48b89aa"
+      "source": "rebuildup/aude-skills",
+      "sourceType": "github"
     },
     "parallel-orchestration": {
-      "source": "rebuildup/aude-skills",
       "commit": "388d6e3e01757a4aede3efd69d7171cbc0bf9435",
-      "sourceType": "github",
+      "computedHash": "e2a792df09650f7620ff93d10e1201dc6770ff5934c9e080555a67a61e2f7b9d",
       "skillPath": "skills/parallel-orchestration/SKILL.md",
-      "computedHash": "e2a792df09650f7620ff93d10e1201dc6770ff5934c9e080555a67a61e2f7b9d"
+      "source": "rebuildup/aude-skills",
+      "sourceType": "github"
     },
     "policy-evaluation": {
-      "source": "rebuildup/aude-skills",
       "commit": "388d6e3e01757a4aede3efd69d7171cbc0bf9435",
-      "sourceType": "github",
+      "computedHash": "b502610405fc46bf7586fdd05e0a9fef8a119c445d7d36ef8b4bf26df32094e8",
       "skillPath": "skills/policy-evaluation/SKILL.md",
-      "computedHash": "b502610405fc46bf7586fdd05e0a9fef8a119c445d7d36ef8b4bf26df32094e8"
+      "source": "rebuildup/aude-skills",
+      "sourceType": "github"
     },
     "quality-gate": {
-      "source": "rebuildup/aude-skills",
-      "commit": "388d6e3e01757a4aede3efd69d7171cbc0bf9435",
-      "sourceType": "github",
+      "commit": "bb839f2fcf3c26709b4725d80891de6f8472f4f0",
+      "computedHash": "9cf9f746606e429aaa25ac86e83292d2d5ecb7173de19c880ae2e512920d260f",
       "skillPath": "skills/quality-gate/SKILL.md",
-      "computedHash": "9f474c3dc2d127b052d18f15f8fa48927d105475ec9081ae09c6f7289c8894ed"
+      "source": "rebuildup/aude-skills",
+      "sourceType": "github"
     },
     "sandbox-runtime": {
-      "source": "rebuildup/aude-skills",
       "commit": "388d6e3e01757a4aede3efd69d7171cbc0bf9435",
-      "sourceType": "github",
+      "computedHash": "74b003aaa94751162e6c69788b17ce812f79e03e3cf8e531e083283057ce19d2",
       "skillPath": "skills/sandbox-runtime/SKILL.md",
-      "computedHash": "74b003aaa94751162e6c69788b17ce812f79e03e3cf8e531e083283057ce19d2"
+      "source": "rebuildup/aude-skills",
+      "sourceType": "github"
     },
     "secrets-management": {
-      "source": "rebuildup/aude-skills",
       "commit": "388d6e3e01757a4aede3efd69d7171cbc0bf9435",
-      "sourceType": "github",
+      "computedHash": "ca3fc3fd8ef719513f95d4db2c03a9fdc2c59d1fee867a5f1d0a080b789ed7e4",
       "skillPath": "skills/secrets-management/SKILL.md",
-      "computedHash": "ca3fc3fd8ef719513f95d4db2c03a9fdc2c59d1fee867a5f1d0a080b789ed7e4"
+      "source": "rebuildup/aude-skills",
+      "sourceType": "github"
     },
     "security-audit": {
-      "source": "rebuildup/aude-skills",
       "commit": "388d6e3e01757a4aede3efd69d7171cbc0bf9435",
-      "sourceType": "github",
+      "computedHash": "00c03fcd11c8dbf5695dd51c8b440ea494c918f068e57f3d1f0a448b0968a629",
       "skillPath": "skills/security-audit/SKILL.md",
-      "computedHash": "00c03fcd11c8dbf5695dd51c8b440ea494c918f068e57f3d1f0a448b0968a629"
+      "source": "rebuildup/aude-skills",
+      "sourceType": "github"
     },
     "security-maintenance": {
-      "source": "rebuildup/aude-skills",
       "commit": "388d6e3e01757a4aede3efd69d7171cbc0bf9435",
-      "sourceType": "github",
+      "computedHash": "df5e86d47fae9526a6d4ac412b15ecb577cf53912230794b3e0c401724d32f76",
       "skillPath": "skills/security-maintenance/SKILL.md",
-      "computedHash": "df5e86d47fae9526a6d4ac412b15ecb577cf53912230794b3e0c401724d32f76"
+      "source": "rebuildup/aude-skills",
+      "sourceType": "github"
     },
     "worktree-workflow": {
-      "source": "rebuildup/aude-skills",
-      "commit": "388d6e3e01757a4aede3efd69d7171cbc0bf9435",
-      "sourceType": "github",
+      "commit": "bb839f2fcf3c26709b4725d80891de6f8472f4f0",
+      "computedHash": "8651f9787c4770f84f76c175ee233f2e1d003834dcedf687162c4fdbfa04aee9",
       "skillPath": "skills/worktree-workflow/SKILL.md",
-      "computedHash": "0d0798769e6157cec45f46834aa4b203b79f413388bb8de709e580266e148faf"
+      "source": "rebuildup/aude-skills",
+      "sourceType": "github"
     },
     "writing-discipline": {
-      "source": "rebuildup/writing-skills",
       "commit": "15b4c08344be401ef06472fea839079db13c0586",
-      "sourceType": "github",
+      "computedHash": "416298fe07a2c1e165c873db96f9c9222703703995853aefb8d5924a75221105",
       "skillPath": "skills/writing-discipline/SKILL.md",
-      "computedHash": "416298fe07a2c1e165c873db96f9c9222703703995853aefb8d5924a75221105"
+      "source": "rebuildup/writing-skills",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }
