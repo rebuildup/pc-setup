@@ -197,6 +197,64 @@ function Protect-ManagedDirectory {
     Set-Acl -LiteralPath $Path -AclObject $acl
 }
 
+# The copy source must live outside the deploy dir: the switch renames the
+# deploy dir, which would move the source out from under the copy (and a
+# delete-first flow would destroy it outright).
+function Assert-SourceOutsideDeployment {
+    param([string]$DeployDir, [string[]]$SourcePaths)
+    $deployFull = [IO.Path]::GetFullPath($DeployDir).TrimEnd('\') + '\'
+    foreach ($src in @($SourcePaths)) {
+        if ([string]::IsNullOrEmpty($src)) { continue }
+        $srcFull = [IO.Path]::GetFullPath($src)
+        if ($srcFull.StartsWith($deployFull, [StringComparison]::OrdinalIgnoreCase)) {
+            Stop-WithError "copy source is inside the deployment dir: $src — refusing (self-delete)"
+        }
+    }
+}
+
+# Verify a staged deployment before it is switched in: both artifacts must
+# exist and be valid (ps1 parses, psd1 imports).
+function Assert-StagedDeployment {
+    param([string]$StagingDir)
+    $stagedScript = Join-Path $StagingDir 'watchdog.ps1'
+    $stagedConfig = Join-Path $StagingDir 'watchdog.psd1'
+    foreach ($name in @('watchdog.ps1', 'watchdog.psd1')) {
+        if (-not (Test-Path -LiteralPath (Join-Path $StagingDir $name))) {
+            Stop-WithError "staged deployment missing $name"
+        }
+    }
+    $errs = $null
+    [void][System.Management.Automation.Language.Parser]::ParseFile($stagedScript, [ref]$null, [ref]$errs)
+    if ($errs.Count -gt 0) { Stop-WithError "staged watchdog.ps1 has $($errs.Count) parse errors" }
+    try { [void](Import-PowerShellDataFile -LiteralPath $stagedConfig -ErrorAction Stop) }
+    catch { Stop-WithError "staged watchdog.psd1 failed to import: $($_.Exception.Message)" }
+}
+
+# Switch the verified staging dir into place by rename: the old deployment
+# is moved aside first and restored if the switch fails, so a failed
+# redeploy never leaves the watchdog without a deployment.
+function Invoke-DeploySwitch {
+    param([string]$DeployDir, [string]$StagingDir)
+    $backupDir = "$DeployDir.rollback"
+    if (Test-Path -LiteralPath $backupDir) { Remove-Item -LiteralPath $backupDir -Recurse -Force }
+    $hadOld = Test-Path -LiteralPath $DeployDir
+    if ($hadOld) { Move-Item -LiteralPath $DeployDir -Destination $backupDir }
+    try {
+        Move-Item -LiteralPath $StagingDir -Destination $DeployDir
+    } catch {
+        if ($hadOld -and (Test-Path -LiteralPath $backupDir)) {
+            Move-Item -LiteralPath $backupDir -Destination $DeployDir
+        }
+        if (Test-Path -LiteralPath $StagingDir) {
+            Remove-Item -LiteralPath $StagingDir -Recurse -Force -ErrorAction SilentlyContinue
+        }
+        throw
+    }
+    if ($hadOld -and (Test-Path -LiteralPath $backupDir)) {
+        Remove-Item -LiteralPath $backupDir -Recurse -Force
+    }
+}
+
 if (-not $env:LOCALAPPDATA) { Stop-WithError 'LOCALAPPDATA is not set; cannot place the pc-setup state directory.' }
 $userId = [Security.Principal.WindowsIdentity]::GetCurrent().Name
 if (-not $userId) { Stop-WithError 'could not determine the current Windows identity.' }
@@ -231,6 +289,15 @@ if ($WatchdogScript) {
     if (-not (Test-Path -LiteralPath $WatchdogScript)) { Stop-WithError "watchdog script not found: $WatchdogScript" }
     $sourceScript = (Resolve-Path -LiteralPath $WatchdogScript).Path
     $sourceConfig = Join-Path (Split-Path -Parent $sourceScript) 'watchdog.psd1'
+} elseif (-not $UserOnly) {
+    # Elevated deploy: the source is the working checkout (or -WatchdogScript),
+    # never the deployment being replaced — reading from inside the deploy
+    # dir would let the switch destroy its own source.
+    $candidate = Join-Path $PSScriptRoot 'watchdog.ps1'
+    if (Test-Path -LiteralPath $candidate) {
+        $sourceScript = (Resolve-Path -LiteralPath $candidate).Path
+        $sourceConfig = Join-Path (Split-Path -Parent $sourceScript) 'watchdog.psd1'
+    }
 } elseif ((Test-Path -LiteralPath $deployScript) -and (Test-Path -LiteralPath $deployConfig)) {
     $sourceScript = $deployScript
     $sourceConfig = $deployConfig
@@ -239,13 +306,11 @@ if ($WatchdogScript) {
     if (Test-Path -LiteralPath $candidate) {
         $sourceScript = (Resolve-Path -LiteralPath $candidate).Path
         $sourceConfig = Join-Path (Split-Path -Parent $sourceScript) 'watchdog.psd1'
-        if ($UserOnly) {
-            Write-Host "warning: no deployed copy at $deployDir; herdr task will run the working checkout copy."
-            Write-Host '         Re-run this installer elevated to deploy to ProgramData.'
-        }
+        Write-Host "warning: no deployed copy at $deployDir; herdr task will run the working checkout copy."
+        Write-Host '         Re-run this installer elevated to deploy to ProgramData.'
     }
 }
-if (-not $sourceScript) { Stop-WithError 'watchdog.ps1 not found next to this installer and no deployed copy exists.' }
+if (-not $sourceScript) { Stop-WithError 'watchdog.ps1 not found next to this installer; pass -WatchdogScript or deploy an elevated copy first.' }
 if (-not (Test-Path -LiteralPath $sourceConfig)) { Stop-WithError "watchdog config not found next to script: $sourceConfig" }
 
 # --- Deploy to the privilege-protected location -------------------------------
@@ -266,17 +331,22 @@ To install only the unelevated herdr lane now, pass -UserOnly.
     # deployment — the SYSTEM task executes from here.
     Assert-TrustedPathChain -Path $programDataRoot -What 'pc-setup deployment root'
     Protect-ManagedDirectory -Path $programDataRoot
-    # Never reuse a pre-existing deploy directory: it may carry a user-owned
-    # DACL or foreign files that would survive into the contract. Recreate
-    # it so every artifact inherits the pinned ACL.
     Assert-TrustedPathChain -Path $deployDir -What 'watchdog deployment'
-    if (Test-Path -LiteralPath $deployDir) {
-        Remove-Item -LiteralPath $deployDir -Recurse -Force
-    }
-    New-Item -ItemType Directory -Force -Path $deployDir | Out-Null
-    Copy-Item -LiteralPath $sourceScript -Destination $deployScript -Force
-    Copy-Item -LiteralPath $sourceConfig -Destination $deployConfig -Force
-    Protect-ManagedDirectory -Path $deployDir
+    # The copy source must live outside the deployment — the switch renames
+    # the deploy dir, which would move or destroy the source.
+    Assert-SourceOutsideDeployment -DeployDir $deployDir -SourcePaths @($sourceScript, $sourceConfig)
+    # Stage into a sibling dir, pin its ACL, verify contents, then switch by
+    # rename. The old deployment stays in place until the verified staging
+    # dir takes its name; a failed switch rolls back to the old deployment.
+    $stagingDir = "$deployDir.staging"
+    Assert-TrustedPathChain -Path $stagingDir -What 'watchdog staging'
+    if (Test-Path -LiteralPath $stagingDir) { Remove-Item -LiteralPath $stagingDir -Recurse -Force }
+    New-Item -ItemType Directory -Path $stagingDir | Out-Null
+    Copy-Item -LiteralPath $sourceScript -Destination (Join-Path $stagingDir 'watchdog.ps1')
+    Copy-Item -LiteralPath $sourceConfig -Destination (Join-Path $stagingDir 'watchdog.psd1')
+    Protect-ManagedDirectory -Path $stagingDir
+    Assert-StagedDeployment -StagingDir $stagingDir
+    Invoke-DeploySwitch -DeployDir $deployDir -StagingDir $stagingDir
     # The cached WatchdogMemTrim.dll lives in the System state dir and is
     # LoadFrom'd by the SYSTEM task — a user-writable state dir or a stale
     # user-owned DLL would be a privilege-escalation vector. Pin the state
