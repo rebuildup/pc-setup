@@ -623,12 +623,20 @@ function Invoke-WslDefault {
         Add-Step 'wsl-default' 'skipped' 'wsl.exe not found'
         return
     }
-    $names = (& wsl.exe -l -q 2>$null | Out-String)
+    # wsl.exe -l/-v writes UTF-16LE regardless of the console code page;
+    # decode it as Unicode or the names arrive spaced-out and unmatchable.
+    $savedEncoding = [Console]::OutputEncoding
+    try {
+        [Console]::OutputEncoding = [System.Text.Encoding]::Unicode
+        $names = (& wsl.exe -l -q 2>$null | Out-String)
+        $verbose = (& wsl.exe -l -v 2>$null | Out-String)
+    } finally {
+        [Console]::OutputEncoding = $savedEncoding
+    }
     if (-not $names -or $names -notmatch ('(^|\s)' + [regex]::Escape($Distro) + '(\s|$)')) {
         Add-Step 'wsl-default' 'skipped' ("distro '" + $Distro + "' is not registered")
         return
     }
-    $verbose = (& wsl.exe -l -v 2>$null | Out-String)
     $current = $null
     foreach ($line in ($verbose -split "`r?`n")) {
         if ($line -match '^\s*\*\s+(\S+)') { $current = $Matches[1]; break }
