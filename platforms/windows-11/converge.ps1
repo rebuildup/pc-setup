@@ -611,6 +611,44 @@ function Invoke-Step {
     }
 }
 
+# dev-hygiene: daily reclamation of stale regenerable build dirs in everyday
+# dev checkouts (ADR-0034). Mirrors run_dev_hygiene in scripts/converge.sh:
+# converge runs hourly, so a stamp file gates the run to roughly once per day.
+# The work itself is the shared bash script in the deploy checkout, run through
+# Git Bash; without bash the step is skipped, never failed.
+function Invoke-DevHygiene {
+    $script = Join-Path $DeployDir 'scripts\dev-hygiene.sh'
+    if (-not (Test-Path -LiteralPath $script)) {
+        Add-Step 'dev-hygiene' 'skipped' 'dev-hygiene.sh not in deploy checkout'
+        return
+    }
+    $stamp = Join-Path $StateDir 'dev-hygiene.last'
+    if (Test-Path -LiteralPath $stamp) {
+        $lastText = Get-Content -LiteralPath $stamp -Raw -ErrorAction SilentlyContinue
+        $last = 0L
+        if ($lastText -and [int64]::TryParse($lastText.Trim(), [ref]$last)) {
+            $elapsed = [int64]([DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) - $last
+            if ($elapsed -lt 72000) {
+                Add-Step 'dev-hygiene' 'ok' ('daily gate: last run ' + [int]($elapsed / 3600) + 'h ago')
+                return
+            }
+        }
+    }
+    $bash = 'C:\Program Files\Git\bin\bash.exe'
+    if (-not (Test-Path -LiteralPath $bash)) {
+        Add-Step 'dev-hygiene' 'skipped' 'Git Bash not found; dev-hygiene not run'
+        return
+    }
+    $bashPath = ($script -replace '\\', '/')
+    & $bash $bashPath >> $script:LogFile 2>&1
+    if ($LASTEXITCODE -eq 0) {
+        [System.IO.File]::WriteAllText($stamp, [string][DateTimeOffset]::UtcNow.ToUnixTimeSeconds())
+        Add-Step 'dev-hygiene' 'ok' ('dev-hygiene ran; detail in ' + $script:LogFile)
+    } else {
+        Add-Step 'dev-hygiene' 'error' ('dev-hygiene exited ' + $LASTEXITCODE + '; see ' + $script:LogFile)
+    }
+}
+
 function Invoke-Main {
     New-Item -ItemType Directory -Force -Path $script:LogDir | Out-Null
     New-Item -ItemType Directory -Force -Path $script:ConvergeDir | Out-Null
@@ -623,6 +661,7 @@ function Invoke-Main {
     Invoke-Step 'dotfiles-sync' { Invoke-DotfilesSync }
     Invoke-Step 'devices-sync' { Sync-Devices }
     Invoke-Step 'verify' { Invoke-Verify }
+    Invoke-Step 'dev-hygiene' { Invoke-DevHygiene }
 
     $hasError = @($script:Steps | Where-Object { $_.status -in @('error', 'fail') }).Count -gt 0
     $hasSkip = @($script:Steps | Where-Object { $_.status -in @('skipped', 'pending') }).Count -gt 0
