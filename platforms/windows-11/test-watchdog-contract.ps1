@@ -39,6 +39,14 @@ try {
             elseif ($interval -gt 180) { Warn "IntervalSeconds=$interval exceeds the 180s baseline assumed by ADR-0036 recovery objectives" }
             else { Pass "IntervalSeconds=$interval within contract" }
 
+            $retention = $cfg.Watchdog.LogRetentionDays
+            if ($null -ne $retention -and [int]$retention -lt 0) { Fail "LogRetentionDays=$retention must be >= 0" }
+            else { Pass "LogRetentionDays=$(if ($null -ne $retention) { $retention } else { 'default(30)' })" }
+
+            $verifySec = $cfg.Watchdog.PostActionVerifySeconds
+            if ($null -ne $verifySec -and ([int]$verifySec -lt 0 -or [int]$verifySec -gt 120)) { Fail "PostActionVerifySeconds=$verifySec outside 0..120" }
+            else { Pass "PostActionVerifySeconds=$(if ($null -ne $verifySec) { $verifySec } else { 'default(0)' })" }
+
             $deferMB = [int]$cfg.Watchdog.Memory.DeferRemediationBelowMB
             if ($deferMB -le 0) { Fail "DeferRemediationBelowMB=$deferMB must be positive" }
             else { Pass "DeferRemediationBelowMB=$deferMB" }
@@ -85,6 +93,8 @@ try {
             if (-not $ssh.Enabled) { Fail 'Sshd.Enabled is false' }
             if ([string]::IsNullOrWhiteSpace([string]$ssh.ServiceName)) { Fail 'Sshd.ServiceName is empty' }
             if ([int]$ssh.Port -lt 1 -or [int]$ssh.Port -gt 65535) { Fail 'Sshd.Port out of range' }
+            $bannerMs = $ssh.BannerTimeoutMs
+            if ($null -ne $bannerMs -and ([int]$bannerMs -lt 500 -or [int]$bannerMs -gt 30000)) { Fail "Sshd.BannerTimeoutMs=$bannerMs outside 500..30000" }
             if ([int]$ssh.MaxActionsPerDay -le 0) { Fail 'Sshd.MaxActionsPerDay must be positive' }
 
             $hd = $cfg.Herdr
@@ -130,6 +140,12 @@ try {
             if ($null -eq $status.generated_at) { Fail 'status.json missing generated_at' }
             else { [void][DateTime]::Parse($status.generated_at) }
             if ($null -eq $status.memory_deferred) { Fail 'status.json missing memory_deferred' }
+            if ($null -eq $status.memory) { Fail 'status.json missing memory object (cause measurement)' }
+            else {
+                foreach ($k in @('available_mb', 'commit_free_mb', 'commit_limit_mb', 'top_processes')) {
+                    if (-not ($status.memory.PSObject.Properties.Name -contains $k)) { Fail "status.json memory missing '$k'" }
+                }
+            }
             foreach ($s in @($status.subsystems)) {
                 foreach ($k in @('name', 'status', 'detail')) {
                     if (-not ($s.PSObject.Properties.Name -contains $k)) { Fail "subsystem entry missing '$k'" }

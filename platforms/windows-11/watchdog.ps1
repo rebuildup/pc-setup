@@ -68,6 +68,22 @@ function Add-Action {
     Write-Log ("{0} {1} {2} {3}" -f $Subsystem, $Action, $Result, $clean)
 }
 
+# Safe resource reclamation: bound the on-disk footprint of the state dir.
+# Daily logs older than LogRetentionDays and stale atomic-write .tmp files
+# are deleted at run start. status.json/subsystems.json are already bounded
+# (overwritten atomically); nothing else accumulates. Days <= 0 disables.
+function Invoke-StateRetention {
+    param([int]$Days)
+    if ($Days -le 0) { return }
+    $cutoff = (Get-Date).AddDays(-$Days)
+    Get-ChildItem -LiteralPath $script:LogDir -Filter 'watchdog-*.log' -ErrorAction SilentlyContinue |
+        Where-Object { $_.LastWriteTime -lt $cutoff } |
+        ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue }
+    Get-ChildItem -LiteralPath $script:LogDir -Filter '*.tmp' -ErrorAction SilentlyContinue |
+        Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-1) } |
+        ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue }
+}
+
 # Available physical memory in MiB via the locale-independent perf class.
 # Falls back to Win32_OperatingSystem.FreePhysicalMemory (a lower bound, so
 # the guard stays conservative) when the counter is unavailable.
@@ -98,6 +114,74 @@ function Get-CommitFreeMB {
         }
     } catch { }
     return -1
+}
+
+# Commit limit in MiB (RAM + pagefile). TotalVirtualMemorySize is KiB.
+# Returns -1 when unavailable.
+function Get-CommitLimitMB {
+    try {
+        $os = Get-CimInstance -ClassName Win32_OperatingSystem -ErrorAction Stop
+        if ($null -ne $os -and $null -ne $os.TotalVirtualMemorySize) {
+            return [int]($os.TotalVirtualMemorySize / 1024)
+        }
+    } catch { }
+    return -1
+}
+
+# Top resident processes by working set. This is the cause-measurement half of
+# the memory guard: when remediation is deferred, the status report and the
+# daily log name who is holding the memory instead of only reporting that
+# memory is low.
+function Get-TopMemoryProcesses {
+    param([int]$Count = 5)
+    try {
+        return @(Get-Process -ErrorAction SilentlyContinue |
+            Sort-Object WorkingSet64 -Descending |
+            Select-Object -First $Count |
+            ForEach-Object {
+                [pscustomobject]@{
+                    name = $_.ProcessName
+                    pid = $_.Id
+                    mb = [int]($_.WorkingSet64 / 1MB)
+                }
+            })
+    } catch {
+        return @()
+    }
+}
+
+# First-line cause measurement for service-down failures: look back at recent
+# Service Control Manager events and report the ones that mention this
+# service. Runs only on the first failure of an incident (callers gate on
+# consecutive_failures == 1) so the event-log query cost is paid once per
+# outage, not every tick.
+function Get-ServiceEventCause {
+    param([string]$ServiceName)
+    try {
+        $displayName = ''
+        $svc = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
+        if ($null -ne $svc) { $displayName = [string]$svc.DisplayName }
+        $events = @(Get-WinEvent -FilterHashtable @{
+            LogName = 'System'
+            ProviderName = 'Service Control Manager'
+            StartTime = (Get-Date).AddMinutes(-45)
+        } -MaxEvents 300 -ErrorAction Stop |
+            Where-Object {
+                $m = [string]$_.Message
+                ($ServiceName -and $m -match [regex]::Escape($ServiceName)) -or
+                ($displayName -and $m -match [regex]::Escape($displayName))
+            } |
+            Select-Object -First 3)
+        if ($events.Count -eq 0) { return '' }
+        $parts = foreach ($e in $events) {
+            $line = ([string]$e.Message -split "`r?`n")[0]
+            if ($line.Length -gt 90) { $line = $line.Substring(0, 90) }
+            ('{0}@{1} {2}' -f $e.Id, $e.TimeCreated.ToUniversalTime().ToString('HH:mm'), $line)
+        }
+        return ($parts -join ' | ')
+    } catch {
+        return ''
+    }
 }
 
 # ---------------------------------------------------------------------------
@@ -466,7 +550,7 @@ function Invoke-TailscaleUp {
 }
 
 function Invoke-TailscaleCheck {
-    param([hashtable]$Cfg, [hashtable]$State, [bool]$IsCheck, [bool]$ExpensiveDeferred)
+    param([hashtable]$Cfg, [hashtable]$State, [bool]$IsCheck, [bool]$ExpensiveDeferred, [bool]$LightProbe)
     $name = 'tailscale'
     $tsCfg = $Cfg.Tailscale
     $rec = Get-SubRecord -State $State -Name $name
@@ -493,6 +577,10 @@ function Invoke-TailscaleCheck {
     if ($service.Status -ne 'Running') {
         $rec.status = 'failed'; $rec.detail = ("service {0} is {1}" -f $tsCfg.ServiceName, $service.Status)
         $rec.consecutive_failures = [int]$rec.consecutive_failures + 1
+        if ([int]$rec.consecutive_failures -eq 1) {
+            $cause = Get-ServiceEventCause -ServiceName $tsCfg.ServiceName
+            if ($cause) { $rec.detail += ('; cause: ' + $cause) }
+        }
         Save-SubRecord -State $State -Name $name -Record $rec
         if ($IsCheck) { return @{ status = 'failed'; detail = $rec.detail; acted = $false } }
         if (-not (Test-ActionAllowed -State $State -Name $name -CooldownSeconds 60 -MaxActionsPerDay ([int]$tsCfg.MaxActionsPerDay))) {
@@ -511,6 +599,18 @@ function Invoke-TailscaleCheck {
             Add-Action -Subsystem $name -Action 'StartService' -Result 'error' -Detail $_.Exception.Message
             return @{ status = 'failed'; detail = ('Start-Service threw: ' + $_.Exception.Message); acted = $true }
         }
+    }
+
+    # Light probe (memory-deferred runs): `tailscale status --json` spawns a
+    # child process, which is exactly the allocation the guard exists to
+    # avoid. Service state is still checked above; BackendState is reported
+    # as unknown rather than guessed. No action can run while deferred, so
+    # the degraded detail costs nothing.
+    if ($LightProbe) {
+        $rec.status = 'unknown'; $rec.detail = 'BackendState probe skipped under memory pressure (light mode)'
+        $rec.consecutive_failures = 0
+        Save-SubRecord -State $State -Name $name -Record $rec
+        return @{ status = 'unknown'; detail = $rec.detail; acted = $false }
     }
 
     $backend = Get-TailscaleBackendState -CliPath $cli
@@ -573,6 +673,33 @@ function Test-SshPort {
     return ($null -ne $listeners -and @($listeners).Count -gt 0)
 }
 
+# A listening socket is not proof of health: sshd can accept TCP and never
+# send its protocol banner (wedged worker, exhausted accept queue). The SSH
+# server sends "SSH-..." immediately on connect, so a bare connect+read with
+# no auth attempt distinguishes "listening but unresponsive" from healthy.
+# This probe opens and closes one pre-auth TCP connection per tick; it never
+# authenticates and never touches ~/.ssh.
+function Test-SshBanner {
+    param([int]$Port, [int]$TimeoutMs)
+    $client = New-Object System.Net.Sockets.TcpClient
+    try {
+        $iar = $client.BeginConnect('127.0.0.1', $Port, $null, $null)
+        if (-not $iar.AsyncWaitHandle.WaitOne($TimeoutMs, $false)) { return $false }
+        $client.EndConnect($iar)
+        $stream = $client.GetStream()
+        $stream.ReadTimeout = $TimeoutMs
+        $buf = New-Object byte[] 255
+        $n = $stream.Read($buf, 0, 255)
+        if ($n -le 0) { return $false }
+        $text = [System.Text.Encoding]::ASCII.GetString($buf, 0, $n)
+        return $text.StartsWith('SSH-')
+    } catch {
+        return $false
+    } finally {
+        $client.Close()
+    }
+}
+
 function Invoke-SshdCheck {
     param([hashtable]$Cfg, [hashtable]$State, [bool]$IsCheck)
     $name = 'sshd'
@@ -589,6 +716,10 @@ function Invoke-SshdCheck {
     if ($service.Status -ne 'Running') {
         $rec.status = 'failed'; $rec.detail = ("service {0} is {1}" -f $sshCfg.ServiceName, $service.Status)
         $rec.consecutive_failures = [int]$rec.consecutive_failures + 1
+        if ([int]$rec.consecutive_failures -eq 1) {
+            $cause = Get-ServiceEventCause -ServiceName $sshCfg.ServiceName
+            if ($cause) { $rec.detail += ('; cause: ' + $cause) }
+        }
         Save-SubRecord -State $State -Name $name -Record $rec
         if ($IsCheck) { return @{ status = 'failed'; detail = $rec.detail; acted = $false } }
         if (-not (Test-ActionAllowed -State $State -Name $name -CooldownSeconds 60 -MaxActionsPerDay ([int]$sshCfg.MaxActionsPerDay))) {
@@ -609,9 +740,12 @@ function Invoke-SshdCheck {
     }
 
     $listening = Test-SshPort -Port ([int]$sshCfg.Port)
-    if ($listening) {
+    $bannerTimeout = 3000
+    if ($sshCfg.ContainsKey('BannerTimeoutMs')) { $bannerTimeout = [int]$sshCfg['BannerTimeoutMs'] }
+    if ($bannerTimeout -le 0) { $bannerTimeout = 3000 }
+    if ($listening -and (Test-SshBanner -Port ([int]$sshCfg.Port) -TimeoutMs $bannerTimeout)) {
         if ($rec.status -ne 'healthy') {
-            $rec.status = 'healthy'; $rec.detail = ("service running, port {0} listening" -f $sshCfg.Port)
+            $rec.status = 'healthy'; $rec.detail = ("service running, port {0} listening, banner ok" -f $sshCfg.Port)
             $rec.consecutive_failures = 0
             if (-not $rec.extra) { $rec.extra = @{} }
             $rec.extra['wedge_count'] = 0
@@ -620,12 +754,19 @@ function Invoke-SshdCheck {
         return @{ status = 'healthy'; detail = $rec.detail; acted = $false }
     }
 
-    # Service Running but nothing listens: a wedge. Restarting drops every live
-    # SSH session, so it stays opt-in (Sshd.RestartOnWedge) and thresholded.
+    # Wedge, two signatures: nothing listens at all, or the port accepts TCP
+    # but never returns the SSH banner. Restarting drops every live SSH
+    # session, so it stays opt-in (Sshd.RestartOnWedge) and thresholded.
     if (-not $rec.extra) { $rec.extra = @{} }
     $wedgeCount = [int]$rec.extra['wedge_count'] + 1
     $rec.extra['wedge_count'] = $wedgeCount
-    $rec.status = 'wedge'; $rec.detail = ("service running but port {0} not listening (wedge #{1})" -f $sshCfg.Port, $wedgeCount)
+    if ($listening) {
+        $rec.status = 'wedge'
+        $rec.detail = ("port {0} listening but SSH banner silent (wedge-unresponsive #{1})" -f $sshCfg.Port, $wedgeCount)
+    } else {
+        $rec.status = 'wedge'
+        $rec.detail = ("service running but port {0} not listening (wedge #{1})" -f $sshCfg.Port, $wedgeCount)
+    }
     Save-SubRecord -State $State -Name $name -Record $rec
 
     $canRestart = [bool]$sshCfg.RestartOnWedge -and $wedgeCount -ge [int]$sshCfg.WedgeThreshold
@@ -686,7 +827,7 @@ function Get-HerdrServerRunning {
 }
 
 function Invoke-HerdrCheck {
-    param([hashtable]$Cfg, [hashtable]$State, [bool]$IsCheck, [bool]$ExpensiveDeferred)
+    param([hashtable]$Cfg, [hashtable]$State, [bool]$IsCheck, [bool]$ExpensiveDeferred, [bool]$LightProbe)
     $name = 'herdr'
     $hdCfg = $Cfg.Herdr
     $rec = Get-SubRecord -State $State -Name $name
@@ -696,6 +837,17 @@ function Invoke-HerdrCheck {
         $rec.status = 'absent'; $rec.detail = 'herdr executable not found'; $rec.stage = 0; $rec.consecutive_failures = 0
         Save-SubRecord -State $State -Name $name -Record $rec
         return @{ status = 'absent'; detail = $rec.detail; acted = $false }
+    }
+
+    # Light probe (memory-deferred runs): `herdr status` spawns a child
+    # process. Get-Process cannot distinguish the server from client
+    # processes, so the honest answer under pressure is "unknown" — the
+    # probe is deferred to the next non-deferred tick.
+    if ($LightProbe) {
+        $rec.status = 'unknown'; $rec.detail = 'server probe skipped under memory pressure (light mode)'
+        $rec.consecutive_failures = 0
+        Save-SubRecord -State $State -Name $name -Record $rec
+        return @{ status = 'unknown'; detail = $rec.detail; acted = $false }
     }
 
     if (Get-HerdrServerRunning -Exe $exe) {
@@ -762,19 +914,30 @@ function Invoke-Main {
     }
     $cfg = Import-PowerShellDataFile -LiteralPath $ConfigPath
     New-Item -ItemType Directory -Force -Path $StateDir | Out-Null
+
+    # Safe resource reclamation: bound log/tmp growth before this run writes.
+    # $cfg is a nested hashtable (Import-PowerShellDataFile); StrictMode makes
+    # missing-key dot access throw, so optional keys are probed with
+    # ContainsKey (same pattern as the Memory keys below).
+    $retentionDays = 30
+    if ($cfg.Watchdog.ContainsKey('LogRetentionDays')) { $retentionDays = [int]$cfg.Watchdog['LogRetentionDays'] }
+    Invoke-StateRetention -Days $retentionDays
+
     Write-Log ("run start scope={0} check={1}" -f $Scope, [bool]$Check)
 
     $availableMB = Get-AvailableMemoryMB
     $commitMB = Get-CommitFreeMB
+    $commitLimitMB = Get-CommitLimitMB
+    $topProcs = @(Get-TopMemoryProcesses -Count 5)
     $deferBelow = [int]$cfg.Watchdog.Memory.DeferRemediationBelowMB
     # Optional keys: an older config without them keeps the previous
-    # single-threshold, available-memory-only behavior.
-    $expBelow = $cfg.Watchdog.Memory.DeferExpensiveActionBelowMB
-    if ($null -eq $expBelow) { $expBelow = $deferBelow }
-    $expBelow = [int]$expBelow
-    $commitBelow = $cfg.Watchdog.Memory.DeferCommitFreeBelowMB
-    if ($null -eq $commitBelow) { $commitBelow = 0 }
-    $commitBelow = [int]$commitBelow
+    # single-threshold, available-memory-only behavior. StrictMode makes
+    # missing-key dot access throw, so probe with ContainsKey first.
+    $memCfg = $cfg.Watchdog.Memory
+    $expBelow = $deferBelow
+    if ($memCfg.ContainsKey('DeferExpensiveActionBelowMB')) { $expBelow = [int]$memCfg['DeferExpensiveActionBelowMB'] }
+    $commitBelow = 0
+    if ($memCfg.ContainsKey('DeferCommitFreeBelowMB')) { $commitBelow = [int]$memCfg['DeferCommitFreeBelowMB'] }
 
     $availDeferred = ($availableMB -ge 0 -and $availableMB -lt $deferBelow)
     $commitDeferred = ($commitBelow -gt 0 -and $commitMB -ge 0 -and $commitMB -lt $commitBelow)
@@ -783,7 +946,8 @@ function Invoke-Main {
         $why = @()
         if ($availDeferred) { $why += ("available {0} MiB < {1} MiB" -f $availableMB, $deferBelow) }
         if ($commitDeferred) { $why += ("free commit {0} MiB < {1} MiB" -f $commitMB, $commitBelow) }
-        Write-Log ("memory guard: " + ($why -join '; ') + "; detection only")
+        $topDesc = (@($topProcs | Select-Object -First 3 | ForEach-Object { '{0}={1}MiB' -f $_.name, $_.mb }) -join ', ')
+        Write-Log ("memory guard: " + ($why -join '; ') + "; detection only; top: " + $topDesc)
     }
     # Expensive actions need more headroom than cheap ones; they are deferred
     # independently so light recovery (service start, flushdns) still runs
@@ -796,12 +960,27 @@ function Invoke-Main {
     $state = Read-SubState
     $results = New-Object System.Collections.ArrayList
     $effectiveCheck = [bool]$Check -or $memoryDeferred
+    # Under memory deferral the probes that spawn child processes are
+    # downgraded to light mode (load suppression): detection continues via
+    # in-process checks only and reports 'unknown' where a CLI probe would
+    # be needed. No action can run while deferred anyway.
+    $lightProbe = $memoryDeferred
+
+    # Probe map: each entry re-runs one subsystem check. Used both for the
+    # main pass and for post-action verification (always with -IsCheck so a
+    # verify can never trigger a second action).
+    $probeMap = @{
+        network   = { param($ic, $ed, $lp) Invoke-NetworkCheck -Cfg $cfg -State $state -IsCheck $ic -ExpensiveDeferred $ed }
+        tailscale = { param($ic, $ed, $lp) Invoke-TailscaleCheck -Cfg $cfg -State $state -IsCheck $ic -ExpensiveDeferred $ed -LightProbe $lp }
+        sshd      = { param($ic, $ed, $lp) Invoke-SshdCheck -Cfg $cfg -State $state -IsCheck $ic }
+        herdr     = { param($ic, $ed, $lp) Invoke-HerdrCheck -Cfg $cfg -State $state -IsCheck $ic -ExpensiveDeferred $ed -LightProbe $lp }
+    }
 
     $runSubsystem = {
-        param($name, $enabled, [scriptblock]$body)
+        param($name, $enabled)
         if (-not $enabled) { return }
         try {
-            $r = & $body
+            $r = & $probeMap[$name] $effectiveCheck $expensiveDeferred $lightProbe
             [void]$results.Add([pscustomobject]@{ name = $name; status = $r.status; detail = $r.detail; acted = $r.acted })
         } catch {
             [void]$results.Add([pscustomobject]@{ name = $name; status = 'error'; detail = $_.Exception.Message; acted = $false })
@@ -813,12 +992,12 @@ function Invoke-Main {
     $isHerdr = ($Scope -eq 'Herdr' -or $Scope -eq 'All')
 
     if ($isSystem) {
-        & $runSubsystem 'network' ([bool]$cfg.Network.Enabled) { Invoke-NetworkCheck -Cfg $cfg -State $state -IsCheck $effectiveCheck -ExpensiveDeferred $expensiveDeferred }
-        & $runSubsystem 'tailscale' ([bool]$cfg.Tailscale.Enabled) { Invoke-TailscaleCheck -Cfg $cfg -State $state -IsCheck $effectiveCheck -ExpensiveDeferred $expensiveDeferred }
-        & $runSubsystem 'sshd' ([bool]$cfg.Sshd.Enabled) { Invoke-SshdCheck -Cfg $cfg -State $state -IsCheck $effectiveCheck }
+        & $runSubsystem 'network' ([bool]$cfg.Network.Enabled)
+        & $runSubsystem 'tailscale' ([bool]$cfg.Tailscale.Enabled)
+        & $runSubsystem 'sshd' ([bool]$cfg.Sshd.Enabled)
     }
     if ($isHerdr) {
-        & $runSubsystem 'herdr' ([bool]$cfg.Herdr.Enabled) { Invoke-HerdrCheck -Cfg $cfg -State $state -IsCheck $effectiveCheck -ExpensiveDeferred $expensiveDeferred }
+        & $runSubsystem 'herdr' ([bool]$cfg.Herdr.Enabled)
     }
 
     # Detection mutations (failure counters, wedge counts, stage hints) are
@@ -826,6 +1005,32 @@ function Invoke-Main {
     # against live state but must not corrupt the recovery bookkeeping.
     if (-not $effectiveCheck) {
         Write-SubState -State $state
+    }
+
+    # Event-driven confirmation: instead of waiting a full interval to learn
+    # whether an action worked, wait a bounded delay and re-probe each acted
+    # subsystem once in -IsCheck mode (cannot act again). Runs after
+    # Write-SubState so the verify's in-memory bookkeeping mutations are
+    # never persisted. The delay is capped so a run stays far below the
+    # task's ExecutionTimeLimit.
+    $verifySeconds = 0
+    if ($cfg.Watchdog.ContainsKey('PostActionVerifySeconds')) { $verifySeconds = [int]$cfg.Watchdog['PostActionVerifySeconds'] }
+    if ($verifySeconds -lt 0) { $verifySeconds = 0 }
+    if ($verifySeconds -gt 120) { $verifySeconds = 120 }
+    $actedNames = @($results | Where-Object { $_.acted -eq $true } | ForEach-Object { $_.name })
+    if (-not $effectiveCheck -and $verifySeconds -gt 0 -and $actedNames.Count -gt 0) {
+        Start-Sleep -Seconds $verifySeconds
+        foreach ($n in $actedNames) {
+            if (-not $probeMap.Contains($n)) { continue }
+            try {
+                $vr = & $probeMap[$n] $true $expensiveDeferred $false
+                $entry = @($results | Where-Object { $_.name -eq $n })[0]
+                $entry | Add-Member -NotePropertyName verify -NotePropertyValue $vr.status -Force
+                Write-Log ("verify {0}: {1} ({2})" -f $n, $vr.status, $vr.detail)
+            } catch {
+                Write-Log ("verify {0} threw: {1}" -f $n, $_.Exception.Message)
+            }
+        }
     }
 
     $unhealthy = @($results | Where-Object { $_.status -in @('failed', 'wedge', 'unknown', 'auth-required', 'error') })
@@ -841,6 +1046,15 @@ function Invoke-Main {
         available_memory_mb = $availableMB
         commit_free_mb = $commitMB
         generated_at = (Get-IsoNow)
+        memory = [pscustomobject]@{
+            available_mb = $availableMB
+            commit_free_mb = $commitMB
+            commit_limit_mb = $commitLimitMB
+            deferred = $memoryDeferred
+            expensive_deferred = $expensiveDeferred
+            light_probe = $lightProbe
+            top_processes = @($topProcs)
+        }
         subsystems = @($results)
         actions = @($script:Actions)
     }

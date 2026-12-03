@@ -7,9 +7,20 @@
     Watchdog = @{
         # Scheduled-task cadence. The task is oneshot per tick (~1.6s measured
         # for -Check), so resident load between ticks is zero by construction.
-        # 180s keeps every single-fault recovery objective in ADR-0036 §7
+        # 180s keeps every single-fault recovery objective in ADR-0036 §8
         # meaningful; do not raise it without recomputing those objectives.
         IntervalSeconds = 180
+
+        # Days to keep watchdog-*.log files and stale .tmp files in the state
+        # dir. Safe resource reclamation: bounds the on-disk footprint. 0
+        # disables the sweep.
+        LogRetentionDays = 30
+
+        # After a run that performed an action, wait this many seconds and
+        # re-probe each acted subsystem once (check-only, cannot act again)
+        # so recovery is confirmed in the same run instead of a full
+        # interval later. Clamped to 0..120; 0 disables.
+        PostActionVerifySeconds = 15
 
         Memory = @{
             # Hard floor (MiB available physical memory): below this NO
@@ -73,6 +84,9 @@
         # drops live sessions, so auto-restart stays opt-in per device.
         RestartOnWedge = $false
         WedgeThreshold = 3
+        # Banner probe timeout for the "listening but unresponsive" wedge
+        # signature: sshd sends its "SSH-" banner immediately on connect.
+        BannerTimeoutMs = 3000
         MaxActionsPerDay = 6
     }
 
