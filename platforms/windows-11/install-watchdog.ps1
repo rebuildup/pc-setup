@@ -159,6 +159,13 @@ To install only the unelevated herdr lane now, pass -UserOnly.
     New-Item -ItemType Directory -Force -Path $deployDir | Out-Null
     Copy-Item -LiteralPath $sourceScript -Destination $deployScript -Force
     Copy-Item -LiteralPath $sourceConfig -Destination $deployConfig -Force
+    # Pin the ACL on the deployment and System state dirs themselves: the
+    # root pin only covers dirs created afterwards, and a pre-existing
+    # user-owned dir would keep its loose ACL. The cached WatchdogMemTrim.dll
+    # lives in the state dir and is LoadFrom'd by the SYSTEM task — a
+    # user-writable state dir would be a privilege-escalation vector.
+    Protect-ProgramDataRoot -Path $deployDir
+    Protect-ProgramDataRoot -Path $stateSystemDir
     $taskScript = $deployScript
     Write-Host "deployed watchdog to $deployDir"
 } elseif ((Test-Path -LiteralPath $deployScript) -and (Test-Path -LiteralPath $deployConfig)) {

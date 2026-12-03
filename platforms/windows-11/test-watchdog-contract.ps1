@@ -158,7 +158,7 @@ try {
     $statusFile = Join-Path $checkState 'status.json'
     if (Test-Path -LiteralPath $statusFile) {
         try {
-            $status = Get-Content -LiteralPath $statusFile -Raw | ConvertFrom-Json -ErrorAction Stop
+            $status = Get-Content -LiteralPath $statusFile -Raw -Encoding UTF8 | ConvertFrom-Json -ErrorAction Stop
             if ($status.schema -ne 1) { Fail "status.json schema=$($status.schema), expected 1" }
             if (-not $status.subsystems -or @($status.subsystems).Count -eq 0) { Fail 'status.json has no subsystems' }
             if ($null -eq $status.generated_at) { Fail 'status.json missing generated_at' }
@@ -199,7 +199,7 @@ try {
         $guardExit = $LASTEXITCODE
     }
     if ($guardExit -eq 3) {
-        $gStatus = Get-Content -LiteralPath (Join-Path $guardState 'status.json') -Raw | ConvertFrom-Json
+        $gStatus = Get-Content -LiteralPath (Join-Path $guardState 'status.json') -Raw -Encoding UTF8 | ConvertFrom-Json
         if ($gStatus.memory_deferred -eq $true) {
             if (Test-Path -LiteralPath (Join-Path $guardState 'subsystems.json')) {
                 Fail 'memory-deferred run wrote subsystems.json (detection must not persist recovery state)'
@@ -242,7 +242,7 @@ try {
     $offState = Join-Path $tempRoot 'state-relief-off'
     $offExit = Invoke-GuardRun -CfgPath $offConfig -StatePath $offState
     if ($offExit -eq 3) {
-        $oStatus = Get-Content -LiteralPath (Join-Path $offState 'status.json') -Raw | ConvertFrom-Json
+        $oStatus = Get-Content -LiteralPath (Join-Path $offState 'status.json') -Raw -Encoding UTF8 | ConvertFrom-Json
         $oRelief = $oStatus.memory.relief
         if ($oRelief.attempted -eq $false -and $oRelief.reason -eq 'disabled' -and
             -not (Test-Path -LiteralPath (Join-Path $offState 'memory-relief.json'))) {
@@ -265,9 +265,40 @@ try {
         -replace '(?s)(AllowedProcesses = @\()[^)]*\)', '${1}''powershell'', ''pwsh'', ''conhost'', ''cmd'')') |
         Set-Content -LiteralPath $onConfig -Encoding UTF8
     $onState = Join-Path $tempRoot 'state-relief-on'
+    # Pre-warm the memtrim cache exactly as a healthy tick would: deferral
+    # forbids compiling, so the enabled-transition run needs the DLL already
+    # present. Compiling here in the test harness is equivalent — the contract
+    # under test is "warm cache -> bounded trim", not "who compiled it".
+    New-Item -ItemType Directory -Force -Path $onState | Out-Null
+    # The warm compile MUST run under powershell.exe (Windows PowerShell
+    # 5.1): the watchdog itself is powershell.exe, and an assembly compiled
+    # by pwsh 7 targets .NET Core which net48 cannot LoadFrom. CI runs this
+    # test under pwsh, so compiling in-process here would produce an
+    # unloadable DLL.
+    $warmPs1 = Join-Path $tempRoot 'warm-memtrim.ps1'
+    $warmBody = @'
+param([string]$Out)
+Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class WatchdogMemTrim {
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern IntPtr OpenProcess(int dwDesiredAccess, bool bInheritHandle, int dwProcessId);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool CloseHandle(IntPtr hObject);
+    [DllImport("psapi.dll", SetLastError = true)]
+    public static extern bool EmptyWorkingSet(IntPtr hProcess);
+}
+"@ -OutputAssembly $Out -OutputType Library
+'@
+    Set-Content -LiteralPath $warmPs1 -Value $warmBody -Encoding UTF8
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $warmPs1 -Out (Join-Path $onState 'WatchdogMemTrim.dll') | Out-Null
+    if (-not (Test-Path -LiteralPath (Join-Path $onState 'WatchdogMemTrim.dll'))) {
+        Warn 'could not pre-warm WatchdogMemTrim.dll'
+    }
     $onExit = Invoke-GuardRun -CfgPath $onConfig -StatePath $onState
     if ($onExit -eq 3) {
-        $nStatus = Get-Content -LiteralPath (Join-Path $onState 'status.json') -Raw | ConvertFrom-Json
+        $nStatus = Get-Content -LiteralPath (Join-Path $onState 'status.json') -Raw -Encoding UTF8 | ConvertFrom-Json
         $nRelief = $nStatus.memory.relief
         $reliefFile = Join-Path $onState 'memory-relief.json'
         if ($nRelief.attempted -eq $true) {
@@ -281,12 +312,12 @@ try {
             $unitOk = ($nRelief.reclaimed_mb_est -ge 0 -and $nRelief.reclaimed_mb_est -le ($perEntryMB + @($nRelief.trimmed).Count + 1))
             if (-not $unitOk) { Fail "reclaimed_mb_est=$($nRelief.reclaimed_mb_est) inconsistent with per-entry deltas (unit bug?)" }
             if (Test-Path -LiteralPath $reliefFile) {
-                $rs1 = Get-Content -LiteralPath $reliefFile -Raw | ConvertFrom-Json
+                $rs1 = Get-Content -LiteralPath $reliefFile -Raw -Encoding UTF8 | ConvertFrom-Json
                 if ([int]$rs1.reliefs_today -eq 1) {
                     # Immediate second run: cooldown must hold, counter stays 1.
                     $onExit2 = Invoke-GuardRun -CfgPath $onConfig -StatePath $onState
-                    $rs2 = Get-Content -LiteralPath $reliefFile -Raw | ConvertFrom-Json
-                    $s2 = Get-Content -LiteralPath (Join-Path $onState 'status.json') -Raw | ConvertFrom-Json
+                    $rs2 = Get-Content -LiteralPath $reliefFile -Raw -Encoding UTF8 | ConvertFrom-Json
+                    $s2 = Get-Content -LiteralPath (Join-Path $onState 'status.json') -Raw -Encoding UTF8 | ConvertFrom-Json
                     if ($onExit2 -eq 3 -and [int]$rs2.reliefs_today -eq 1 -and $s2.memory.relief.reason -eq 'cooldown') {
                         Pass 'relief enabled: trim + bookkeeping, then cooldown holds (reliefs_today=1)'
                     } else {
@@ -305,6 +336,59 @@ try {
         }
     } elseif ($onExit -eq 75) { Warn 'relief-enabled transition skipped: lane mutex busy' }
     else { Fail "relief-enabled run exit=$onExit, expected 3" }
+
+    # Transition 4: cold cache under deferral -> compile is forbidden, so no
+    # WatchdogMemTrim.dll may be produced and relief reports cache-cold.
+    $coldState = Join-Path $tempRoot 'state-relief-cold'
+    $coldExit = Invoke-GuardRun -CfgPath $onConfig -StatePath $coldState
+    if ($coldExit -eq 3) {
+        $cStatus = Get-Content -LiteralPath (Join-Path $coldState 'status.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+        $cRelief = $cStatus.memory.relief
+        $dllPath = Join-Path $coldState 'WatchdogMemTrim.dll'
+        if ($cRelief.attempted -eq $false -and [string]$cRelief.reason -match 'cache cold' -and
+            -not (Test-Path -LiteralPath $dllPath)) {
+            Pass 'deferral never compiles: cold cache -> relief unavailable, no DLL written'
+        } else {
+            Fail "cold-cache deferral wrong: attempted=$($cRelief.attempted) reason='$($cRelief.reason)' dll=$(Test-Path -LiteralPath $dllPath)"
+        }
+    } elseif ($coldExit -eq 75) { Warn 'cold-cache transition skipped: lane mutex busy' }
+    else { Fail "cold-cache run exit=$coldExit, expected 3" }
+
+    # Transition 5: empty allowlist -> fail closed, no reclamation at all.
+    $emptyAllowConfig = Join-Path $tempRoot 'watchdog-relief-emptyallow.psd1'
+    ($hotRaw -replace '(?s)(AllowedProcesses = @\()[^)]*\)', '${1})') |
+        Set-Content -LiteralPath $emptyAllowConfig -Encoding UTF8
+    $eaState = Join-Path $tempRoot 'state-relief-emptyallow'
+    $eaExit = Invoke-GuardRun -CfgPath $emptyAllowConfig -StatePath $eaState
+    if ($eaExit -eq 3) {
+        $eStatus = Get-Content -LiteralPath (Join-Path $eaState 'status.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+        $eRelief = $eStatus.memory.relief
+        if ($eRelief.attempted -eq $false -and [string]$eRelief.reason -match 'allowlist' -and
+            -not (Test-Path -LiteralPath (Join-Path $eaState 'memory-relief.json'))) {
+            Pass 'empty allowlist fails closed: no trim, no bookkeeping'
+        } else {
+            Fail "empty-allowlist deferral wrong: attempted=$($eRelief.attempted) reason='$($eRelief.reason)'"
+        }
+    } elseif ($eaExit -eq 75) { Warn 'empty-allowlist transition skipped: lane mutex busy' }
+    else { Fail "empty-allowlist run exit=$eaExit, expected 3" }
+
+    # Retry ordering contract: the memory guard must be re-evaluated AFTER
+    # the retry wait and BEFORE any retry probe fires. Source-order check —
+    # a live retry needs a real failed action, which non-destructive tests
+    # cannot produce.
+    $wdSrc = Get-Content -LiteralPath $watchdog -Raw
+    $retryBlock = ''
+    $bStart = $wdSrc.IndexOf('if ($retryNames.Count -gt 0)')
+    $bEnd = $wdSrc.IndexOf('# Memory relief:', $bStart)
+    if ($bStart -ge 0 -and $bEnd -gt $bStart) { $retryBlock = $wdSrc.Substring($bStart, $bEnd - $bStart) }
+    $sleepIdx = $retryBlock.IndexOf('Start-Sleep -Seconds $retryDelay')
+    $measureIdx = $retryBlock.IndexOf('Get-AvailableMemoryMB')
+    $fireIdx = $retryBlock.IndexOf('& $probeMap[$n] $false $retryExpensive')
+    if ($sleepIdx -ge 0 -and $measureIdx -gt $sleepIdx -and $fireIdx -gt $measureIdx) {
+        Pass 'retry re-measures memory after the wait and before firing'
+    } else {
+        Fail "retry ordering wrong: sleep=$sleepIdx measure=$measureIdx fire=$fireIdx"
+    }
 
     # --- 5. Deployment contract (live state; skipped on CI) ---------------------
     $deployRoot = Join-Path $env:ProgramData 'pc-setup\watchdog'

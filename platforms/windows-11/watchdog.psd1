@@ -54,9 +54,13 @@
             # rate-limited, and targets an explicit reviewed allowlist rather
             # than "everything not excluded" — trim candidates are user-level
             # apps measured on lab-win (Discord, msedgewebview2) plus shell
-            # components that fault pages back in cheaply. ExcludeProcesses
-            # still wins over the allowlist and covers every process on the
-            # recovery path.
+            # components that fault pages back in cheaply. An empty or absent
+            # allowlist disables reclamation entirely (fail closed).
+            # ExcludeProcesses still wins over the allowlist and covers every
+            # process on the recovery path. The P/Invoke shim is cached as
+            # WatchdogMemTrim.dll in the state dir; compile is forbidden while
+            # the hard floor is tripped, so the cache is warmed by healthy
+            # ticks only.
             Relief = @{
                 Enabled = $true
                 MinProcessMB = 150

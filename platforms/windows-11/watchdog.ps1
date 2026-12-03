@@ -218,7 +218,10 @@ function Initialize-MemTrim {
     # The type is invoked via Reflection ($script:MemTrimType), not a
     # [WatchdogMemTrim] literal: assemblies brought in by LoadFrom are not
     # reliably visible to PowerShell's type-name resolution.
-    param([string]$CacheDir = '')
+    # -NoCompile: under hard-floor pressure the compile path (csc.exe) is
+    # forbidden outright — only an already-cached DLL may be loaded. Healthy
+    # ticks warm the cache via the default (compile allowed) path.
+    param([string]$CacheDir = '', [switch]$NoCompile)
     if ($script:MemTrimReady) { return $true }
     $typeDef = @'
 using System;
@@ -249,6 +252,7 @@ public static class WatchdogMemTrim {
                 return $true
             }
         }
+        if ($NoCompile) { return $false }
         if ($dll) {
             try {
                 Add-Type -TypeDefinition $typeDef -OutputAssembly $dll -OutputType Library -ErrorAction Stop
@@ -357,6 +361,15 @@ function Invoke-MemoryRelief {
     }
     if (-not $enabled) { return [pscustomobject]@{ attempted = $false; reason = 'disabled' } }
     if ($maxPerRun -le 0) { return [pscustomobject]@{ attempted = $false; reason = 'MaxTrimPerRun=0' } }
+    # Fail closed on an empty or absent allowlist: trimming "everything not
+    # excluded" is never acceptable — the reviewed set is mandatory.
+    if ($allow.Count -eq 0) { return [pscustomobject]@{ attempted = $false; reason = 'allowlist empty or unset' } }
+    # Compile is forbidden under hard-floor pressure: only an already-warm
+    # DLL cache may be used. A cold cache means relief is unavailable this
+    # run — the next healthy tick will warm it.
+    if (-not (Test-Path -LiteralPath (Join-Path $StateDirPath 'WatchdogMemTrim.dll'))) {
+        return [pscustomobject]@{ attempted = $false; reason = 'memtrim cache cold (compile forbidden under pressure)' }
+    }
 
     $stateFile = Join-Path $StateDirPath 'memory-relief.json'
     $rs = Read-MemoryReliefState -Path $stateFile
@@ -373,18 +386,18 @@ function Invoke-MemoryRelief {
         }
     }
 
-    if (-not (Initialize-MemTrim -CacheDir $StateDirPath)) {
+    if (-not (Initialize-MemTrim -CacheDir $StateDirPath -NoCompile)) {
         return [pscustomobject]@{ attempted = $false; reason = 'EmptyWorkingSet unavailable' }
     }
 
     $excludeSet = @{}
     foreach ($n in @($exclude) + @([string]$env:COMPUTERNAME)) { $excludeSet[[string]$n.ToLowerInvariant()] = $true }
-    # Allowlist: when configured, ONLY these process names are eligible.
-    # Trim targets are an explicit reviewed set rather than "everything not
-    # excluded" — see ADR-0036 §5. Exclusions still win over the allowlist.
+    # Allowlist is mandatory (empty/unset already returned above): ONLY these
+    # process names are eligible. Trim targets are an explicit reviewed set
+    # rather than "everything not excluded" — see ADR-0036 §5. Exclusions
+    # still win over the allowlist.
     $allowSet = @{}
     foreach ($n in $allow) { $allowSet[[string]$n.ToLowerInvariant()] = $true }
-    $useAllowlist = ($allow.Count -gt 0)
     $selfPid = $PID
 
     $candidates = @(Get-Process -ErrorAction SilentlyContinue |
@@ -392,7 +405,7 @@ function Invoke-MemoryRelief {
             $_.Id -ne $selfPid -and
             $_.WorkingSet64 -ge ($minMB * 1MB) -and
             -not $excludeSet.ContainsKey($_.ProcessName.ToLowerInvariant()) -and
-            (-not $useAllowlist -or $allowSet.ContainsKey($_.ProcessName.ToLowerInvariant()))
+            $allowSet.ContainsKey($_.ProcessName.ToLowerInvariant())
         } |
         Sort-Object WorkingSet64 -Descending |
         Select-Object -First $maxPerRun)
@@ -1325,8 +1338,11 @@ function Invoke-Main {
     }
 
     if ($retryNames.Count -gt 0) {
-        # Re-evaluate the memory guard at retry time: verify+delay sleeps can
-        # span tens of seconds and pressure may have changed. A hard-floor
+        if ($retryDelay -gt 0) { Start-Sleep -Seconds $retryDelay }
+        # Re-evaluate the memory guard AFTER the retry wait, immediately
+        # before firing: verify+delay sleeps can span tens of seconds and
+        # pressure may have changed. Measuring before the sleep would leave
+        # the same staleness hole this guard exists to close. A hard-floor
         # trip skips the retry entirely; otherwise the expensive floor is
         # recomputed so a retry can never fire expensive actions into memory
         # that was fine at run start but is not anymore.
@@ -1342,7 +1358,6 @@ function Invoke-Main {
                 $entry | Add-Member -NotePropertyName retry -NotePropertyValue 'skipped-memory' -Force
             }
         } else {
-            if ($retryDelay -gt 0) { Start-Sleep -Seconds $retryDelay }
             foreach ($n in $retryNames) {
                 if (-not $probeMap.Contains($n)) { continue }
                 try {
