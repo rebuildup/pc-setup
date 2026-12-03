@@ -204,10 +204,23 @@ function Get-ServiceEventCause {
 # recorded in ADR-0036.
 
 $script:MemTrimReady = $false
+$script:MemTrimType = $null
 function Initialize-MemTrim {
+    # Compiling the P/Invoke shim with Add-Type spawns csc.exe — a heavyweight
+    # allocation at exactly the moment (hard-floor pressure) this relief exists
+    # to survive. The compiled assembly is therefore cached as
+    # WatchdogMemTrim.dll in the state dir: healthy ticks warm the cache
+    # (Invoke-Main calls this on every non-deferred real run), and deferred
+    # runs only pay a Reflection load. If the cache is absent AND memory is
+    # already gone, the one-time compile may still fail — it degrades to
+    # 'EmptyWorkingSet unavailable', never to a crash.
+    #
+    # The type is invoked via Reflection ($script:MemTrimType), not a
+    # [WatchdogMemTrim] literal: assemblies brought in by LoadFrom are not
+    # reliably visible to PowerShell's type-name resolution.
+    param([string]$CacheDir = '')
     if ($script:MemTrimReady) { return $true }
-    try {
-        Add-Type -TypeDefinition @'
+    $typeDef = @'
 using System;
 using System.Runtime.InteropServices;
 public static class WatchdogMemTrim {
@@ -219,12 +232,71 @@ public static class WatchdogMemTrim {
     [DllImport("psapi.dll", SetLastError = true)]
     public static extern bool EmptyWorkingSet(IntPtr hProcess);
 }
-'@ -ErrorAction Stop
+'@
+    $dll = ''
+    if ($CacheDir) { $dll = Join-Path $CacheDir 'WatchdogMemTrim.dll' }
+    try {
+        if ($dll -and (Test-Path -LiteralPath $dll)) {
+            try {
+                $asm = [Reflection.Assembly]::LoadFrom($dll)
+                $script:MemTrimType = $asm.GetType('WatchdogMemTrim')
+            } catch {
+                # Stale/corrupt cache: fall through and recompile below.
+                $script:MemTrimType = $null
+            }
+            if ($null -ne $script:MemTrimType) {
+                $script:MemTrimReady = $true
+                return $true
+            }
+        }
+        if ($dll) {
+            try {
+                Add-Type -TypeDefinition $typeDef -OutputAssembly $dll -OutputType Library -ErrorAction Stop
+            } catch {
+                # Cache location not writable: compile in-memory for this run.
+                Add-Type -TypeDefinition $typeDef -ErrorAction Stop
+            }
+            # -OutputAssembly writes the file; make sure it is also loaded so
+            # the reflection scan below can find the type.
+            if (Test-Path -LiteralPath $dll) {
+                try { [void][Reflection.Assembly]::LoadFrom($dll) } catch { }
+            }
+        } else {
+            Add-Type -TypeDefinition $typeDef -ErrorAction Stop
+        }
+        # Resolve the type from whatever assembly Add-Type produced (in-memory
+        # or the cached DLL just written).
+        foreach ($a in [AppDomain]::CurrentDomain.GetAssemblies()) {
+            $t = $a.GetType('WatchdogMemTrim')
+            if ($null -ne $t) { $script:MemTrimType = $t; break }
+        }
+        if ($null -eq $script:MemTrimType) { return $false }
         $script:MemTrimReady = $true
         return $true
     } catch {
         return $false
     }
+}
+
+function Invoke-MemTrimOpenProcess {
+    param([int]$TargetPid)
+    # Returns a process handle (IntPtr) or IntPtr.Zero. Reflection invoke keeps
+    # us independent of how the assembly was loaded. ($Pid is a read-only
+    # automatic variable, so the parameter cannot be named Pid.)
+    $m = $script:MemTrimType.GetMethod('OpenProcess')
+    return [IntPtr]$m.Invoke($null, @([int]0x0500, $false, [int]$TargetPid))
+}
+
+function Invoke-MemTrimEmptyWorkingSet {
+    param([IntPtr]$Handle)
+    $m = $script:MemTrimType.GetMethod('EmptyWorkingSet')
+    return [bool]$m.Invoke($null, @($Handle))
+}
+
+function Invoke-MemTrimCloseHandle {
+    param([IntPtr]$Handle)
+    $m = $script:MemTrimType.GetMethod('CloseHandle')
+    [void]$m.Invoke($null, @($Handle))
 }
 
 # Processes that must never be trimmed: kernel/session infrastructure and
@@ -273,6 +345,7 @@ function Invoke-MemoryRelief {
     $cooldownSec = 1800
     $maxPerDay = 8
     $exclude = $script:ReliefExcludeNames
+    $allow = @()
     if ($null -ne $reliefCfg) {
         if ($reliefCfg.ContainsKey('Enabled')) { $enabled = [bool]$reliefCfg['Enabled'] }
         if ($reliefCfg.ContainsKey('MinProcessMB')) { $minMB = [int]$reliefCfg['MinProcessMB'] }
@@ -280,6 +353,7 @@ function Invoke-MemoryRelief {
         if ($reliefCfg.ContainsKey('CooldownSeconds')) { $cooldownSec = [int]$reliefCfg['CooldownSeconds'] }
         if ($reliefCfg.ContainsKey('MaxReliefsPerDay')) { $maxPerDay = [int]$reliefCfg['MaxReliefsPerDay'] }
         if ($reliefCfg.ContainsKey('ExcludeProcesses')) { $exclude = @($reliefCfg['ExcludeProcesses']) }
+        if ($reliefCfg.ContainsKey('AllowedProcesses')) { $allow = @($reliefCfg['AllowedProcesses']) }
     }
     if (-not $enabled) { return [pscustomobject]@{ attempted = $false; reason = 'disabled' } }
     if ($maxPerRun -le 0) { return [pscustomobject]@{ attempted = $false; reason = 'MaxTrimPerRun=0' } }
@@ -299,19 +373,26 @@ function Invoke-MemoryRelief {
         }
     }
 
-    if (-not (Initialize-MemTrim)) {
+    if (-not (Initialize-MemTrim -CacheDir $StateDirPath)) {
         return [pscustomobject]@{ attempted = $false; reason = 'EmptyWorkingSet unavailable' }
     }
 
     $excludeSet = @{}
     foreach ($n in @($exclude) + @([string]$env:COMPUTERNAME)) { $excludeSet[[string]$n.ToLowerInvariant()] = $true }
+    # Allowlist: when configured, ONLY these process names are eligible.
+    # Trim targets are an explicit reviewed set rather than "everything not
+    # excluded" — see ADR-0036 §5. Exclusions still win over the allowlist.
+    $allowSet = @{}
+    foreach ($n in $allow) { $allowSet[[string]$n.ToLowerInvariant()] = $true }
+    $useAllowlist = ($allow.Count -gt 0)
     $selfPid = $PID
 
     $candidates = @(Get-Process -ErrorAction SilentlyContinue |
         Where-Object {
             $_.Id -ne $selfPid -and
             $_.WorkingSet64 -ge ($minMB * 1MB) -and
-            -not $excludeSet.ContainsKey($_.ProcessName.ToLowerInvariant())
+            -not $excludeSet.ContainsKey($_.ProcessName.ToLowerInvariant()) -and
+            (-not $useAllowlist -or $allowSet.ContainsKey($_.ProcessName.ToLowerInvariant()))
         } |
         Sort-Object WorkingSet64 -Descending |
         Select-Object -First $maxPerRun)
@@ -321,30 +402,31 @@ function Invoke-MemoryRelief {
     }
 
     $trimmed = New-Object System.Collections.ArrayList
-    $reclaimedKB = 0
+    # WorkingSet64 is BYTES; keep the accumulator in bytes and convert once.
+    $reclaimedBytes = [long]0
     foreach ($p in $candidates) {
         $entry = [ordered]@{ name = $p.ProcessName; pid = $p.Id; ws_before_mb = [int]($p.WorkingSet64 / 1MB); trimmed = $false; ws_after_mb = -1 }
-        $h = [WatchdogMemTrim]::OpenProcess(0x0500, $false, $p.Id)
+        $h = Invoke-MemTrimOpenProcess -TargetPid $p.Id
         if ($h -ne [IntPtr]::Zero) {
             try {
-                if ([WatchdogMemTrim]::EmptyWorkingSet($h)) {
+                if (Invoke-MemTrimEmptyWorkingSet -Handle $h) {
                     Start-Sleep -Milliseconds 150
                     $after = Get-Process -Id $p.Id -ErrorAction SilentlyContinue
                     if ($null -ne $after) {
                         $entry.ws_after_mb = [int]($after.WorkingSet64 / 1MB)
                         $entry.trimmed = $true
-                        $reclaimedKB += [Math]::Max(0, $p.WorkingSet64 - $after.WorkingSet64)
+                        $reclaimedBytes += [Math]::Max([long]0, $p.WorkingSet64 - $after.WorkingSet64)
                     }
                 }
             } finally {
-                [void][WatchdogMemTrim]::CloseHandle($h)
+                Invoke-MemTrimCloseHandle -Handle $h
             }
         }
         [void]$trimmed.Add([pscustomobject]$entry)
     }
 
     $availableAfterMB = Get-AvailableMemoryMB
-    $reclaimedMB = [int]($reclaimedKB / 1024)
+    $reclaimedMB = [int]($reclaimedBytes / 1MB)
 
     # Persist relief bookkeeping in its own file: subsystem state stays
     # untouched on deferred runs by design.
@@ -1243,16 +1325,51 @@ function Invoke-Main {
     }
 
     if ($retryNames.Count -gt 0) {
-        if ($retryDelay -gt 0) { Start-Sleep -Seconds $retryDelay }
-        foreach ($n in $retryNames) {
-            if (-not $probeMap.Contains($n)) { continue }
-            try {
-                $rr = & $probeMap[$n] $false $expensiveDeferred $false $true
+        # Re-evaluate the memory guard at retry time: verify+delay sleeps can
+        # span tens of seconds and pressure may have changed. A hard-floor
+        # trip skips the retry entirely; otherwise the expensive floor is
+        # recomputed so a retry can never fire expensive actions into memory
+        # that was fine at run start but is not anymore.
+        $retryAvailMB = Get-AvailableMemoryMB
+        $retryCommitMB = Get-CommitFreeMB
+        $retryHard = (($retryAvailMB -ge 0 -and $retryAvailMB -lt $deferBelow) -or
+            ($commitBelow -gt 0 -and $retryCommitMB -ge 0 -and $retryCommitMB -lt $commitBelow))
+        $retryExpensive = (-not $retryHard) -and ($retryAvailMB -ge 0 -and $retryAvailMB -lt $expBelow)
+        if ($retryHard) {
+            Write-Log ("retry skipped: hard memory floor tripped during verify (available {0} MiB, free commit {1} MiB)" -f $retryAvailMB, $retryCommitMB)
+            foreach ($n in $retryNames) {
                 $entry = @($results | Where-Object { $_.name -eq $n })[0]
-                $entry | Add-Member -NotePropertyName retry -NotePropertyValue $rr.status -Force
-                Write-Log ("retry {0}: {1} ({2})" -f $n, $rr.status, $rr.detail)
-            } catch {
-                Write-Log ("retry {0} threw: {1}" -f $n, $_.Exception.Message)
+                $entry | Add-Member -NotePropertyName retry -NotePropertyValue 'skipped-memory' -Force
+            }
+        } else {
+            if ($retryDelay -gt 0) { Start-Sleep -Seconds $retryDelay }
+            foreach ($n in $retryNames) {
+                if (-not $probeMap.Contains($n)) { continue }
+                try {
+                    $rr = & $probeMap[$n] $false $retryExpensive $false $true
+                    $entry = @($results | Where-Object { $_.name -eq $n })[0]
+                    $entry | Add-Member -NotePropertyName retry -NotePropertyValue $rr.status -Force
+                    Write-Log ("retry {0}: {1} ({2})" -f $n, $rr.status, $rr.detail)
+                } catch {
+                    Write-Log ("retry {0} threw: {1}" -f $n, $_.Exception.Message)
+                }
+            }
+            # Post-retry verification: the retry outcome gets the same bounded
+            # confirm as the original action so a second failure is recorded
+            # rather than left ambiguous until the next tick.
+            if ($verifySeconds -gt 0) {
+                Start-Sleep -Seconds $verifySeconds
+                foreach ($n in $retryNames) {
+                    if (-not $probeMap.Contains($n)) { continue }
+                    try {
+                        $rv = & $probeMap[$n] $true $retryExpensive $false $false
+                        $entry = @($results | Where-Object { $_.name -eq $n })[0]
+                        $entry | Add-Member -NotePropertyName retry_verify -NotePropertyValue $rv.status -Force
+                        Write-Log ("retry-verify {0}: {1} ({2})" -f $n, $rv.status, $rv.detail)
+                    } catch {
+                        Write-Log ("retry-verify {0} threw: {1}" -f $n, $_.Exception.Message)
+                    }
+                }
             }
         }
     }
@@ -1277,6 +1394,13 @@ function Invoke-Main {
     # the recovery bookkeeping.
     if (-not $effectiveCheck) {
         Write-SubState -State $state
+    }
+
+    # Warm the memtrim assembly cache on healthy ticks: the one-time C#
+    # compile (csc.exe) then never has to run while the hard floor is
+    # already tripped. Cheap Test-Path once the DLL exists.
+    if (-not $memoryDeferred -and -not $effectiveCheck) {
+        try { [void](Initialize-MemTrim -CacheDir $StateDir) } catch { }
     }
 
     $unhealthy = @($results | Where-Object { $_.status -in @('failed', 'wedge', 'unknown', 'auth-required', 'error') })
@@ -1352,3 +1476,4 @@ try {
     }
 }
 exit $exitCode
+
