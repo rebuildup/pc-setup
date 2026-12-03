@@ -270,8 +270,15 @@ try {
     # present. Compiling here in the test harness is equivalent — the contract
     # under test is "warm cache -> bounded trim", not "who compiled it".
     New-Item -ItemType Directory -Force -Path $onState | Out-Null
-    try {
-        Add-Type -TypeDefinition @'
+    # The warm compile MUST run under powershell.exe (Windows PowerShell
+    # 5.1): the watchdog itself is powershell.exe, and an assembly compiled
+    # by pwsh 7 targets .NET Core which net48 cannot LoadFrom. CI runs this
+    # test under pwsh, so compiling in-process here would produce an
+    # unloadable DLL.
+    $warmPs1 = Join-Path $tempRoot 'warm-memtrim.ps1'
+    $warmBody = @'
+param([string]$Out)
+Add-Type -TypeDefinition @"
 using System;
 using System.Runtime.InteropServices;
 public static class WatchdogMemTrim {
@@ -282,9 +289,12 @@ public static class WatchdogMemTrim {
     [DllImport("psapi.dll", SetLastError = true)]
     public static extern bool EmptyWorkingSet(IntPtr hProcess);
 }
-'@ -OutputAssembly (Join-Path $onState 'WatchdogMemTrim.dll') -OutputType Library -ErrorAction Stop
-    } catch {
-        Warn "could not pre-warm WatchdogMemTrim.dll: $($_.Exception.Message)"
+"@ -OutputAssembly $Out -OutputType Library
+'@
+    Set-Content -LiteralPath $warmPs1 -Value $warmBody -Encoding UTF8
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $warmPs1 -Out (Join-Path $onState 'WatchdogMemTrim.dll') | Out-Null
+    if (-not (Test-Path -LiteralPath (Join-Path $onState 'WatchdogMemTrim.dll'))) {
+        Warn 'could not pre-warm WatchdogMemTrim.dll'
     }
     $onExit = Invoke-GuardRun -CfgPath $onConfig -StatePath $onState
     if ($onExit -eq 3) {
