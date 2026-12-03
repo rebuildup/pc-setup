@@ -591,6 +591,13 @@ jobs:
             }
           }
 
+      # ADR-0036 watchdog contract test. Non-destructive: it never stops
+      # services or injects faults, and live-state checks skip cleanly on a
+      # runner that has no watchdog deployment.
+      - name: Validate watchdog recovery contract
+        shell: pwsh
+        run: ./platforms/windows-11/test-watchdog-contract.ps1
+
       - name: Validate Notion MSIX boundary
         shell: pwsh
         run: |
