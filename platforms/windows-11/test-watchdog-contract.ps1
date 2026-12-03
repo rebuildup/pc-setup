@@ -47,6 +47,20 @@ try {
             if ($null -ne $verifySec -and ([int]$verifySec -lt 0 -or [int]$verifySec -gt 120)) { Fail "PostActionVerifySeconds=$verifySec outside 0..120" }
             else { Pass "PostActionVerifySeconds=$(if ($null -ne $verifySec) { $verifySec } else { 'default(0)' })" }
 
+            $retryDelay = $cfg.Watchdog.RetryDelaySeconds
+            if ($null -ne $retryDelay -and ([int]$retryDelay -lt 0 -or [int]$retryDelay -gt 120)) { Fail "RetryDelaySeconds=$retryDelay outside 0..120" }
+            else { Pass "RetryDelaySeconds=$(if ($null -ne $retryDelay) { $retryDelay } else { 'default(20)' })" }
+
+            # Memory.Relief: bounded RAM reclamation. When present the knobs
+            # must stay inside safe ranges; the exclusion list must exist.
+            $relief = $cfg.Watchdog.Memory.Relief
+            if ($null -ne $relief) {
+                if ($relief.ContainsKey('MaxTrimPerRun') -and [int]$relief['MaxTrimPerRun'] -gt 20) { Fail "Relief.MaxTrimPerRun=$($relief['MaxTrimPerRun']) too large" }
+                if ($relief.ContainsKey('MinProcessMB') -and [int]$relief['MinProcessMB'] -lt 32) { Fail "Relief.MinProcessMB too small" }
+                if (-not $relief.ContainsKey('ExcludeProcesses') -or @($relief['ExcludeProcesses']).Count -lt 5) { Fail 'Relief.ExcludeProcesses missing or too small' }
+                Pass 'Memory.Relief bounded'
+            }
+
             $deferMB = [int]$cfg.Watchdog.Memory.DeferRemediationBelowMB
             if ($deferMB -le 0) { Fail "DeferRemediationBelowMB=$deferMB must be positive" }
             else { Pass "DeferRemediationBelowMB=$deferMB" }

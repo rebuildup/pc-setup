@@ -5,7 +5,7 @@
 #   install-watchdog.ps1                        install or refresh
 #   install-watchdog.ps1 -Uninstall             remove the tasks and deployment
 #   install-watchdog.ps1 -WatchdogScript P      deploy/run P instead of the resolved copy
-#   install-watchdog.ps1 -IntervalSeconds N     repeat interval (default 300)
+#   install-watchdog.ps1 -IntervalSeconds N     repeat interval (default 180)
 #
 # Two tasks are registered, split by privilege lane:
 #   pc-setup-watchdog        SYSTEM / ServiceAccount — network, Tailscale, sshd.
@@ -34,7 +34,7 @@ param(
     [switch]$Uninstall,
     [string]$WatchdogScript,
     [ValidateRange(60, 3600)]
-    [int]$IntervalSeconds = 300,
+    [int]$IntervalSeconds = 180,
     # Register only the Limited herdr lane; no elevation needed. The System
     # lane still requires an elevated install.
     [switch]$UserOnly
@@ -201,6 +201,30 @@ $herdrRepeatTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(2
     -RepetitionInterval (New-TimeSpan -Seconds $IntervalSeconds) `
     -RepetitionDuration (New-TimeSpan -Days 3650)
 
+# Event-driven wake for the System lane (ADR-0036 §7): besides the periodic
+# tick, run a check soon after events that precede or signal an outage —
+# network connect/disconnect (NetworkProfile 10000/10001) and unexpected
+# service termination (SCM 7034). Event triggers need the Task Scheduler
+# CIM class; if unavailable the install continues with polling triggers only.
+$eventTriggers = @()
+try {
+    $eventTriggerClass = Get-CimClass -Namespace 'Root/Microsoft/Windows/TaskScheduler' -ClassName 'MSFT_TaskEventTrigger'
+    foreach ($spec in @(
+        @{ Log = 'Microsoft-Windows-NetworkProfile/Operational'; Query = '*[System[(EventID=10000 or EventID=10001)]]' },
+        @{ Log = 'System'; Query = '*[System[Provider[@Name="Service Control Manager"] and EventID=7034]]' }
+    )) {
+        $subscription = '<QueryList><Query Id="0" Path="' + $spec.Log + '"><Select Path="' + $spec.Log + '">' + $spec.Query + '</Select></Query></QueryList>'
+        $eventTriggers += New-CimInstance -CimClass $eventTriggerClass -ClientOnly -Property @{
+            Enabled = $true
+            Subscription = $subscription
+        }
+    }
+    Write-Host ("event triggers prepared: {0}" -f ($eventTriggers.Count))
+} catch {
+    Write-Host ("warning: event triggers unavailable ({0}); polling triggers only" -f $_.Exception.Message)
+    $eventTriggers = @()
+}
+
 function Register-WatchdogTask {
     param(
         [string]$Name,
@@ -219,7 +243,7 @@ function Register-WatchdogTask {
 if (-not $UserOnly) {
     $systemPrincipal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
     Register-WatchdogTask -Name $taskSystem -Scope 'System' -StateDir $stateSystemDir `
-        -Triggers @($startupTrigger, $repeatTrigger) -Principal $systemPrincipal
+        -Triggers (@($startupTrigger, $repeatTrigger) + $eventTriggers) -Principal $systemPrincipal
     Write-Host "installed scheduled task $taskSystem (SYSTEM, scope System, interval ${IntervalSeconds}s, state $stateSystemDir)"
 } else {
     Write-Host "-UserOnly: skipping $taskSystem (needs an elevated install)"

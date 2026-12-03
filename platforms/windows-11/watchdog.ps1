@@ -1,4 +1,4 @@
-# Unattended runtime recovery watchdog for network / Tailscale / SSH / herdr
+﻿# Unattended runtime recovery watchdog for network / Tailscale / SSH / herdr
 # (ADR-0036). Runs oneshot from Scheduled Tasks installed by
 # install-watchdog.ps1; there is no resident process between ticks.
 #
@@ -105,7 +105,7 @@ function Get-AvailableMemoryMB {
 # Free commit charge in MiB (pagefile included) via Win32_OperatingSystem.
 # FreeVirtualMemory is reported in KiB. Returns -1 when unavailable so callers
 # can treat "unknown" as "do not defer" rather than fail closed on a missing
-# counter — the available-memory guard still applies.
+# counter 窶・the available-memory guard still applies.
 function Get-CommitFreeMB {
     try {
         $os = Get-CimInstance -ClassName Win32_OperatingSystem -ErrorAction Stop
@@ -185,6 +185,193 @@ function Get-ServiceEventCause {
 }
 
 # ---------------------------------------------------------------------------
+# Memory relief: real RAM reclamation under hard-floor pressure
+# ---------------------------------------------------------------------------
+# When the hard floor trips, subsystem actions stay deferred but the watchdog
+# performs one bounded, rate-limited relief action: EmptyWorkingSet on the
+# largest eligible processes. This pushes their resident pages to the standby
+# list 窶・physical RAM is genuinely reclaimed while every process stays alive,
+# so connections and sessions are preserved by construction (a working-set
+# trim never terminates a process). Processes that are inaccessible
+# (protected, other users, the WSL VM) fail OpenProcess and are skipped.
+#
+# Measured cause on lab-win (2026-12-03): vmmemWSL holds ~4.3 GiB of commit
+# (already capped at 5 GiB by .wslconfig 窶・shrinking it needs wsl --shutdown,
+# a disruptive human action), MsMpEng ~540 MiB, msedgewebview2 ~500 MiB,
+# Discord ~236 MiB private. Working-set trim addresses the physical-RAM
+# (available-pages) side; commit charge can only be reduced by terminating a
+# process, which the preservation contract forbids 窶・that boundary is
+# recorded in ADR-0036.
+
+$script:MemTrimReady = $false
+function Initialize-MemTrim {
+    if ($script:MemTrimReady) { return $true }
+    try {
+        Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class WatchdogMemTrim {
+    // PROCESS_SET_QUOTA (0x0100) | PROCESS_QUERY_INFORMATION (0x0400)
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern IntPtr OpenProcess(int dwDesiredAccess, bool bInheritHandle, int dwProcessId);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool CloseHandle(IntPtr hObject);
+    [DllImport("psapi.dll", SetLastError = true)]
+    public static extern bool EmptyWorkingSet(IntPtr hProcess);
+}
+'@ -ErrorAction Stop
+        $script:MemTrimReady = $true
+        return $true
+    } catch {
+        return $false
+    }
+}
+
+# Processes that must never be trimmed: kernel/session infrastructure and
+# every process holding the recovery path itself (SSH sessions, Tailscale,
+# herdr server and its agent sessions). Trim is non-destructive, but there is
+# no reason to fault pages back into the exact processes this watchdog
+# exists to protect.
+$script:ReliefExcludeNames = @(
+    'system', 'idle', 'registry', 'secure system', 'memory compression',
+    'smss', 'csrss', 'wininit', 'winlogon', 'winlogon', 'services', 'lsass',
+    'lsaiso', 'svchost', 'dwm', 'fontdrvhost', 'WUDFHost', 'sihost', 'ctfmon',
+    'SearchIndexer', 'SearchProtocolHost', 'SearchFilterHost',
+    'ssh', 'sshd', 'tailscaled', 'tailscale-ipn', 'herdr',
+    'vmmemWSL', 'vmmem', 'Memory Compression', 'System'
+)
+
+function Read-MemoryReliefState {
+    param([string]$Path)
+    if (-not (Test-Path -LiteralPath $Path)) { return $null }
+    try {
+        return (Get-Content -LiteralPath $Path -Raw -ErrorAction Stop | ConvertFrom-Json)
+    } catch { return $null }
+}
+
+function Write-MemoryReliefState {
+    param([string]$Path, $State)
+    $tmp = $Path + '.tmp'
+    [System.IO.File]::WriteAllText($tmp, ($State | ConvertTo-Json -Depth 4) + "`n", (New-Object System.Text.UTF8Encoding($false)))
+    Move-Item -LiteralPath $tmp -Destination $Path -Force
+}
+
+# Returns a result object for status.json, or $null when relief is disabled,
+# cooling down, or capped. Runs only on real (non -Check) memory-deferred
+# ticks; its bookkeeping lives in memory-relief.json so it never touches the
+# subsystem recovery state that deferred runs must not corrupt.
+function Invoke-MemoryRelief {
+    param([hashtable]$Cfg, [string]$StateDirPath, [int]$AvailableBeforeMB)
+
+    $memCfg = $Cfg.Watchdog.Memory
+    $reliefCfg = $null
+    if ($memCfg.ContainsKey('Relief')) { $reliefCfg = $memCfg['Relief'] }
+
+    $enabled = $true
+    $minMB = 150
+    $maxPerRun = 5
+    $cooldownSec = 1800
+    $maxPerDay = 8
+    $exclude = $script:ReliefExcludeNames
+    if ($null -ne $reliefCfg) {
+        if ($reliefCfg.ContainsKey('Enabled')) { $enabled = [bool]$reliefCfg['Enabled'] }
+        if ($reliefCfg.ContainsKey('MinProcessMB')) { $minMB = [int]$reliefCfg['MinProcessMB'] }
+        if ($reliefCfg.ContainsKey('MaxTrimPerRun')) { $maxPerRun = [int]$reliefCfg['MaxTrimPerRun'] }
+        if ($reliefCfg.ContainsKey('CooldownSeconds')) { $cooldownSec = [int]$reliefCfg['CooldownSeconds'] }
+        if ($reliefCfg.ContainsKey('MaxReliefsPerDay')) { $maxPerDay = [int]$reliefCfg['MaxReliefsPerDay'] }
+        if ($reliefCfg.ContainsKey('ExcludeProcesses')) { $exclude = @($reliefCfg['ExcludeProcesses']) }
+    }
+    if (-not $enabled) { return [pscustomobject]@{ attempted = $false; reason = 'disabled' } }
+    if ($maxPerRun -le 0) { return [pscustomobject]@{ attempted = $false; reason = 'MaxTrimPerRun=0' } }
+
+    $stateFile = Join-Path $StateDirPath 'memory-relief.json'
+    $rs = Read-MemoryReliefState -Path $stateFile
+    $today = (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd')
+    if ($null -ne $rs) {
+        if ($rs.reliefs_date -eq $today -and [int]$rs.reliefs_today -ge $maxPerDay) {
+            return [pscustomobject]@{ attempted = $false; reason = 'daily cap reached' }
+        }
+        if (-not [string]::IsNullOrEmpty([string]$rs.last_relief_at)) {
+            $last = [DateTime]::Parse([string]$rs.last_relief_at).ToUniversalTime()
+            if (((Get-Date).ToUniversalTime() - $last).TotalSeconds -lt $cooldownSec) {
+                return [pscustomobject]@{ attempted = $false; reason = 'cooldown' }
+            }
+        }
+    }
+
+    if (-not (Initialize-MemTrim)) {
+        return [pscustomobject]@{ attempted = $false; reason = 'EmptyWorkingSet unavailable' }
+    }
+
+    $excludeSet = @{}
+    foreach ($n in @($exclude) + @([string]$env:COMPUTERNAME)) { $excludeSet[[string]$n.ToLowerInvariant()] = $true }
+    $selfPid = $PID
+
+    $candidates = @(Get-Process -ErrorAction SilentlyContinue |
+        Where-Object {
+            $_.Id -ne $selfPid -and
+            $_.WorkingSet64 -ge ($minMB * 1MB) -and
+            -not $excludeSet.ContainsKey($_.ProcessName.ToLowerInvariant())
+        } |
+        Sort-Object WorkingSet64 -Descending |
+        Select-Object -First $maxPerRun)
+
+    if ($candidates.Count -eq 0) {
+        return [pscustomobject]@{ attempted = $true; trimmed = @(); reclaimed_mb_est = 0; reason = 'no eligible process above threshold' }
+    }
+
+    $trimmed = New-Object System.Collections.ArrayList
+    $reclaimedKB = 0
+    foreach ($p in $candidates) {
+        $entry = [ordered]@{ name = $p.ProcessName; pid = $p.Id; ws_before_mb = [int]($p.WorkingSet64 / 1MB); trimmed = $false; ws_after_mb = -1 }
+        $h = [WatchdogMemTrim]::OpenProcess(0x0500, $false, $p.Id)
+        if ($h -ne [IntPtr]::Zero) {
+            try {
+                if ([WatchdogMemTrim]::EmptyWorkingSet($h)) {
+                    Start-Sleep -Milliseconds 150
+                    $after = Get-Process -Id $p.Id -ErrorAction SilentlyContinue
+                    if ($null -ne $after) {
+                        $entry.ws_after_mb = [int]($after.WorkingSet64 / 1MB)
+                        $entry.trimmed = $true
+                        $reclaimedKB += [Math]::Max(0, $p.WorkingSet64 - $after.WorkingSet64)
+                    }
+                }
+            } finally {
+                [void][WatchdogMemTrim]::CloseHandle($h)
+            }
+        }
+        [void]$trimmed.Add([pscustomobject]$entry)
+    }
+
+    $availableAfterMB = Get-AvailableMemoryMB
+    $reclaimedMB = [int]($reclaimedKB / 1024)
+
+    # Persist relief bookkeeping in its own file: subsystem state stays
+    # untouched on deferred runs by design.
+    $newState = [ordered]@{
+        last_relief_at = (Get-IsoNow)
+        reliefs_date = $today
+        reliefs_today = $(if ($null -ne $rs -and $rs.reliefs_date -eq $today) { [int]$rs.reliefs_today + 1 } else { 1 })
+        last_summary = ("trimmed {0}/{1} procs, ~{2} MiB WS, avail {3}->{4} MiB" -f
+            @($trimmed | Where-Object { $_.trimmed }).Count, $trimmed.Count, $reclaimedMB, $AvailableBeforeMB, $availableAfterMB)
+    }
+    Write-MemoryReliefState -Path $stateFile -State ([pscustomobject]$newState)
+
+    $detail = ("memory relief: {0}" -f $newState.last_summary)
+    Add-Action -Subsystem 'memory' -Action 'TrimWorkingSets' -Result 'attempted' -Detail $detail
+    Write-Log $detail
+
+    return [pscustomobject]@{
+        attempted = $true
+        reason = ''
+        trimmed = @($trimmed)
+        reclaimed_mb_est = $reclaimedMB
+        available_before_mb = $AvailableBeforeMB
+        available_after_mb = $availableAfterMB
+    }
+}
+
+# ---------------------------------------------------------------------------
 # Persistent per-subsystem recovery state
 # ---------------------------------------------------------------------------
 
@@ -247,7 +434,11 @@ function Test-ActionAllowed {
         [hashtable]$State,
         [string]$Name,
         [int]$CooldownSeconds,
-        [int]$MaxActionsPerDay
+        [int]$MaxActionsPerDay,
+        # Set only by the bounded post-verify retry: skips the per-action
+        # cooldown so a proven-failed recovery can advance immediately. The
+        # daily cap is NEVER bypassed.
+        [switch]$IgnoreCooldown
     )
     $rec = Get-SubRecord -State $State -Name $Name
     $today = (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd')
@@ -256,7 +447,7 @@ function Test-ActionAllowed {
         $rec.actions_today = 0
     }
     if ([int]$rec.actions_today -ge $MaxActionsPerDay) { return $false }
-    if (-not [string]::IsNullOrEmpty($rec.last_action_at)) {
+    if (-not $IgnoreCooldown -and -not [string]::IsNullOrEmpty($rec.last_action_at)) {
         $last = [DateTime]::Parse($rec.last_action_at).ToUniversalTime()
         if (((Get-Date).ToUniversalTime() - $last).TotalSeconds -lt $CooldownSeconds) {
             return $false
@@ -386,7 +577,7 @@ function Get-DisabledRouteAdapter {
 }
 
 function Invoke-NetworkCheck {
-    param([hashtable]$Cfg, [hashtable]$State, [bool]$IsCheck, [bool]$ExpensiveDeferred)
+    param([hashtable]$Cfg, [hashtable]$State, [bool]$IsCheck, [bool]$ExpensiveDeferred, [bool]$Retry)
     $name = 'network'
     $netCfg = $Cfg.Network
     $health = Get-NetworkHealth -NetCfg $netCfg
@@ -419,7 +610,7 @@ function Invoke-NetworkCheck {
 
     $disabledAdapter = Get-DisabledRouteAdapter -State $State
     if ($disabledAdapter) {
-        if (-not (Test-ActionAllowed -State $State -Name $name -CooldownSeconds ([int]$netCfg.StageCooldownSeconds) -MaxActionsPerDay ([int]$netCfg.MaxActionsPerDay))) {
+        if (-not (Test-ActionAllowed -State $State -Name $name -CooldownSeconds ([int]$netCfg.StageCooldownSeconds) -MaxActionsPerDay ([int]$netCfg.MaxActionsPerDay) -IgnoreCooldown:$Retry)) {
             Save-SubRecord -State $State -Name $name -Record $rec
             return @{ status = 'failed'; detail = ("deferred: cooldown/cap; adapter {0} disabled" -f $disabledAdapter); acted = $false }
         }
@@ -464,7 +655,7 @@ function Invoke-NetworkCheck {
         return @{ status = 'failed'; detail = ("deferred: expensive action under memory pressure; " + $health.detail); acted = $false }
     }
 
-    if (-not (Test-ActionAllowed -State $State -Name $name -CooldownSeconds $cooldown -MaxActionsPerDay ([int]$netCfg.MaxActionsPerDay))) {
+    if (-not (Test-ActionAllowed -State $State -Name $name -CooldownSeconds $cooldown -MaxActionsPerDay ([int]$netCfg.MaxActionsPerDay) -IgnoreCooldown:$Retry)) {
         Save-SubRecord -State $State -Name $name -Record $rec
         return @{ status = 'failed'; detail = ("deferred: cooldown/cap; " + $health.detail); acted = $false }
     }
@@ -550,7 +741,7 @@ function Invoke-TailscaleUp {
 }
 
 function Invoke-TailscaleCheck {
-    param([hashtable]$Cfg, [hashtable]$State, [bool]$IsCheck, [bool]$ExpensiveDeferred, [bool]$LightProbe)
+    param([hashtable]$Cfg, [hashtable]$State, [bool]$IsCheck, [bool]$ExpensiveDeferred, [bool]$LightProbe, [bool]$Retry)
     $name = 'tailscale'
     $tsCfg = $Cfg.Tailscale
     $rec = Get-SubRecord -State $State -Name $name
@@ -583,7 +774,7 @@ function Invoke-TailscaleCheck {
         }
         Save-SubRecord -State $State -Name $name -Record $rec
         if ($IsCheck) { return @{ status = 'failed'; detail = $rec.detail; acted = $false } }
-        if (-not (Test-ActionAllowed -State $State -Name $name -CooldownSeconds 60 -MaxActionsPerDay ([int]$tsCfg.MaxActionsPerDay))) {
+        if (-not (Test-ActionAllowed -State $State -Name $name -CooldownSeconds 60 -MaxActionsPerDay ([int]$tsCfg.MaxActionsPerDay) -IgnoreCooldown:$Retry)) {
             return @{ status = 'failed'; detail = 'deferred: cooldown/cap'; acted = $false }
         }
         try {
@@ -647,7 +838,7 @@ function Invoke-TailscaleCheck {
     if ($ExpensiveDeferred) {
         return @{ status = 'failed'; detail = 'deferred: tailscale up is an expensive action under memory pressure'; acted = $false }
     }
-    if (-not (Test-ActionAllowed -State $State -Name $name -CooldownSeconds 120 -MaxActionsPerDay ([int]$tsCfg.MaxActionsPerDay))) {
+    if (-not (Test-ActionAllowed -State $State -Name $name -CooldownSeconds 120 -MaxActionsPerDay ([int]$tsCfg.MaxActionsPerDay) -IgnoreCooldown:$Retry)) {
         return @{ status = 'failed'; detail = 'deferred: cooldown/cap'; acted = $false }
     }
     $up = Invoke-TailscaleUp -CliPath $cli -TimeoutSeconds ([int]$tsCfg.UpTimeoutSeconds)
@@ -701,7 +892,7 @@ function Test-SshBanner {
 }
 
 function Invoke-SshdCheck {
-    param([hashtable]$Cfg, [hashtable]$State, [bool]$IsCheck)
+    param([hashtable]$Cfg, [hashtable]$State, [bool]$IsCheck, [bool]$Retry)
     $name = 'sshd'
     $sshCfg = $Cfg.Sshd
     $rec = Get-SubRecord -State $State -Name $name
@@ -722,7 +913,7 @@ function Invoke-SshdCheck {
         }
         Save-SubRecord -State $State -Name $name -Record $rec
         if ($IsCheck) { return @{ status = 'failed'; detail = $rec.detail; acted = $false } }
-        if (-not (Test-ActionAllowed -State $State -Name $name -CooldownSeconds 60 -MaxActionsPerDay ([int]$sshCfg.MaxActionsPerDay))) {
+        if (-not (Test-ActionAllowed -State $State -Name $name -CooldownSeconds 60 -MaxActionsPerDay ([int]$sshCfg.MaxActionsPerDay) -IgnoreCooldown:$Retry)) {
             return @{ status = 'failed'; detail = 'deferred: cooldown/cap'; acted = $false }
         }
         try {
@@ -769,11 +960,23 @@ function Invoke-SshdCheck {
     }
     Save-SubRecord -State $State -Name $name -Record $rec
 
-    $canRestart = [bool]$sshCfg.RestartOnWedge -and $wedgeCount -ge [int]$sshCfg.WedgeThreshold
+    # Wedge auto-recovery (ADR-0036): restart is enabled by default but only
+    # fires when ZERO established SSH sessions exist — Restart-Service kills
+    # every sshd worker including live sessions, so a wedge with active
+    # sessions is detected and recorded but left for a human. This keeps
+    # unattended recovery and session preservation simultaneously true.
+    $established = @(Get-NetTCPConnection -LocalPort ([int]$sshCfg.Port) -State Established -ErrorAction SilentlyContinue).Count
+    $blockReason = ''
+    if (-not [bool]$sshCfg.RestartOnWedge) { $blockReason = 'restart disabled' }
+    elseif ($wedgeCount -lt [int]$sshCfg.WedgeThreshold) { $blockReason = 'below threshold' }
+    if ($established -gt 0 -and -not $blockReason) { $blockReason = ("{0} established session(s)" -f $established) }
+    $canRestart = [bool]$sshCfg.RestartOnWedge -and $wedgeCount -ge [int]$sshCfg.WedgeThreshold -and $established -eq 0
     if ($IsCheck -or -not $canRestart) {
-        return @{ status = 'wedge'; detail = $rec.detail + $(if ($canRestart) { '' } else { '; restart disabled or below threshold' }); acted = $false }
+        $suffix = ''
+        if (-not $canRestart) { $suffix = '; ' + $(if ($blockReason) { $blockReason } else { 'cooldown/cap pending' }) }
+        return @{ status = 'wedge'; detail = $rec.detail + $suffix; acted = $false }
     }
-    if (-not (Test-ActionAllowed -State $State -Name $name -CooldownSeconds 300 -MaxActionsPerDay ([int]$sshCfg.MaxActionsPerDay))) {
+    if (-not (Test-ActionAllowed -State $State -Name $name -CooldownSeconds 300 -MaxActionsPerDay ([int]$sshCfg.MaxActionsPerDay) -IgnoreCooldown:$Retry)) {
         return @{ status = 'wedge'; detail = 'deferred: cooldown/cap'; acted = $false }
     }
     try {
@@ -827,7 +1030,7 @@ function Get-HerdrServerRunning {
 }
 
 function Invoke-HerdrCheck {
-    param([hashtable]$Cfg, [hashtable]$State, [bool]$IsCheck, [bool]$ExpensiveDeferred, [bool]$LightProbe)
+    param([hashtable]$Cfg, [hashtable]$State, [bool]$IsCheck, [bool]$ExpensiveDeferred, [bool]$LightProbe, [bool]$Retry)
     $name = 'herdr'
     $hdCfg = $Cfg.Herdr
     $rec = Get-SubRecord -State $State -Name $name
@@ -841,7 +1044,7 @@ function Invoke-HerdrCheck {
 
     # Light probe (memory-deferred runs): `herdr status` spawns a child
     # process. Get-Process cannot distinguish the server from client
-    # processes, so the honest answer under pressure is "unknown" — the
+    # processes, so the honest answer under pressure is "unknown" 窶・the
     # probe is deferred to the next non-deferred tick.
     if ($LightProbe) {
         $rec.status = 'unknown'; $rec.detail = 'server probe skipped under memory pressure (light mode)'
@@ -868,7 +1071,7 @@ function Invoke-HerdrCheck {
     if ($ExpensiveDeferred) {
         return @{ status = 'failed'; detail = 'deferred: herdr spawn is an expensive action under memory pressure'; acted = $false }
     }
-    if (-not (Test-ActionAllowed -State $State -Name $name -CooldownSeconds 120 -MaxActionsPerDay ([int]$hdCfg.MaxActionsPerDay))) {
+    if (-not (Test-ActionAllowed -State $State -Name $name -CooldownSeconds 120 -MaxActionsPerDay ([int]$hdCfg.MaxActionsPerDay) -IgnoreCooldown:$Retry)) {
         return @{ status = 'failed'; detail = 'deferred: cooldown/cap'; acted = $false }
     }
 
@@ -970,17 +1173,17 @@ function Invoke-Main {
     # main pass and for post-action verification (always with -IsCheck so a
     # verify can never trigger a second action).
     $probeMap = @{
-        network   = { param($ic, $ed, $lp) Invoke-NetworkCheck -Cfg $cfg -State $state -IsCheck $ic -ExpensiveDeferred $ed }
-        tailscale = { param($ic, $ed, $lp) Invoke-TailscaleCheck -Cfg $cfg -State $state -IsCheck $ic -ExpensiveDeferred $ed -LightProbe $lp }
-        sshd      = { param($ic, $ed, $lp) Invoke-SshdCheck -Cfg $cfg -State $state -IsCheck $ic }
-        herdr     = { param($ic, $ed, $lp) Invoke-HerdrCheck -Cfg $cfg -State $state -IsCheck $ic -ExpensiveDeferred $ed -LightProbe $lp }
+        network   = { param($ic, $ed, $lp, $rt) Invoke-NetworkCheck -Cfg $cfg -State $state -IsCheck $ic -ExpensiveDeferred $ed -Retry $rt }
+        tailscale = { param($ic, $ed, $lp, $rt) Invoke-TailscaleCheck -Cfg $cfg -State $state -IsCheck $ic -ExpensiveDeferred $ed -LightProbe $lp -Retry $rt }
+        sshd      = { param($ic, $ed, $lp, $rt) Invoke-SshdCheck -Cfg $cfg -State $state -IsCheck $ic -Retry $rt }
+        herdr     = { param($ic, $ed, $lp, $rt) Invoke-HerdrCheck -Cfg $cfg -State $state -IsCheck $ic -ExpensiveDeferred $ed -LightProbe $lp -Retry $rt }
     }
 
     $runSubsystem = {
         param($name, $enabled)
         if (-not $enabled) { return }
         try {
-            $r = & $probeMap[$name] $effectiveCheck $expensiveDeferred $lightProbe
+            $r = & $probeMap[$name] $effectiveCheck $expensiveDeferred $lightProbe $false
             [void]$results.Add([pscustomobject]@{ name = $name; status = $r.status; detail = $r.detail; acted = $r.acted })
         } catch {
             [void]$results.Add([pscustomobject]@{ name = $name; status = 'error'; detail = $_.Exception.Message; acted = $false })
@@ -1000,37 +1203,80 @@ function Invoke-Main {
         & $runSubsystem 'herdr' ([bool]$cfg.Herdr.Enabled)
     }
 
-    # Detection mutations (failure counters, wedge counts, stage hints) are
-    # persisted only on real runs. -Check and memory-deferred runs evaluate
-    # against live state but must not corrupt the recovery bookkeeping.
-    if (-not $effectiveCheck) {
-        Write-SubState -State $state
-    }
-
-    # Event-driven confirmation: instead of waiting a full interval to learn
-    # whether an action worked, wait a bounded delay and re-probe each acted
-    # subsystem once in -IsCheck mode (cannot act again). Runs after
-    # Write-SubState so the verify's in-memory bookkeeping mutations are
-    # never persisted. The delay is capped so a run stays far below the
-    # task's ExecutionTimeLimit.
+    # Event-driven confirmation and bounded retry. Instead of waiting a full
+    # interval to learn whether an action worked, wait PostActionVerifySeconds
+    # and re-probe each acted subsystem once in -IsCheck mode. If the verify
+    # still reports failed/wedge, ONE retry runs after RetryDelaySeconds with
+    # -Retry (cooldown bypassed, daily cap and memory/expensive gates intact)
+    # so a proven-failed recovery advances the stage ladder immediately
+    # instead of idling a full cooldown+interval. All of this happens BEFORE
+    # Write-SubState so verify/retry bookkeeping persists coherently; verify
+    # probes are -IsCheck so they can never trigger a second unrequested
+    # action, and retry is capped at one attempt per subsystem per run.
     $verifySeconds = 0
     if ($cfg.Watchdog.ContainsKey('PostActionVerifySeconds')) { $verifySeconds = [int]$cfg.Watchdog['PostActionVerifySeconds'] }
     if ($verifySeconds -lt 0) { $verifySeconds = 0 }
     if ($verifySeconds -gt 120) { $verifySeconds = 120 }
+    $retryEnabled = $true
+    if ($cfg.Watchdog.ContainsKey('RetryFailedVerify')) { $retryEnabled = [bool]$cfg.Watchdog['RetryFailedVerify'] }
+    $retryDelay = 20
+    if ($cfg.Watchdog.ContainsKey('RetryDelaySeconds')) { $retryDelay = [int]$cfg.Watchdog['RetryDelaySeconds'] }
+    if ($retryDelay -lt 0) { $retryDelay = 0 }
+    if ($retryDelay -gt 120) { $retryDelay = 120 }
+
     $actedNames = @($results | Where-Object { $_.acted -eq $true } | ForEach-Object { $_.name })
+    $retryNames = @()
     if (-not $effectiveCheck -and $verifySeconds -gt 0 -and $actedNames.Count -gt 0) {
         Start-Sleep -Seconds $verifySeconds
         foreach ($n in $actedNames) {
             if (-not $probeMap.Contains($n)) { continue }
             try {
-                $vr = & $probeMap[$n] $true $expensiveDeferred $false
+                $vr = & $probeMap[$n] $true $expensiveDeferred $false $false
                 $entry = @($results | Where-Object { $_.name -eq $n })[0]
                 $entry | Add-Member -NotePropertyName verify -NotePropertyValue $vr.status -Force
                 Write-Log ("verify {0}: {1} ({2})" -f $n, $vr.status, $vr.detail)
+                if ($retryEnabled -and $vr.status -in @('failed', 'wedge')) { $retryNames += $n }
             } catch {
                 Write-Log ("verify {0} threw: {1}" -f $n, $_.Exception.Message)
             }
         }
+    }
+
+    if ($retryNames.Count -gt 0) {
+        if ($retryDelay -gt 0) { Start-Sleep -Seconds $retryDelay }
+        foreach ($n in $retryNames) {
+            if (-not $probeMap.Contains($n)) { continue }
+            try {
+                $rr = & $probeMap[$n] $false $expensiveDeferred $false $true
+                $entry = @($results | Where-Object { $_.name -eq $n })[0]
+                $entry | Add-Member -NotePropertyName retry -NotePropertyValue $rr.status -Force
+                Write-Log ("retry {0}: {1} ({2})" -f $n, $rr.status, $rr.detail)
+            } catch {
+                Write-Log ("retry {0} threw: {1}" -f $n, $_.Exception.Message)
+            }
+        }
+    }
+
+    # Memory relief: the one action allowed under hard-floor deferral. It is
+    # the treatment for the deferred condition itself — bounded, rate-limited,
+    # non-destructive — and keeps its own bookkeeping file so deferred runs
+    # still never touch subsystem recovery state.
+    $reliefResult = $null
+    if ($memoryDeferred -and -not [bool]$Check) {
+        try {
+            $reliefResult = Invoke-MemoryRelief -Cfg $cfg -StateDirPath $StateDir -AvailableBeforeMB $availableMB
+        } catch {
+            Write-Log ("memory relief threw: " + $_.Exception.Message)
+            $reliefResult = [pscustomobject]@{ attempted = $false; reason = ('error: ' + $_.Exception.Message) }
+        }
+    }
+
+    # Detection mutations (failure counters, wedge counts, stage hints,
+    # verify/retry outcomes) are persisted only on real runs. -Check and
+    # memory-deferred runs evaluate against live state but must not corrupt
+    # the recovery bookkeeping.
+    if (-not $effectiveCheck) {
+        Write-SubState -State $state
     }
 
     $unhealthy = @($results | Where-Object { $_.status -in @('failed', 'wedge', 'unknown', 'auth-required', 'error') })
@@ -1054,6 +1300,7 @@ function Invoke-Main {
             expensive_deferred = $expensiveDeferred
             light_probe = $lightProbe
             top_processes = @($topProcs)
+            relief = $reliefResult
         }
         subsystems = @($results)
         actions = @($script:Actions)
