@@ -72,6 +72,19 @@ curl -fsSL https://pkgs.superlogical.com/rex/install.sh | sh -s -- --user --chan
 
 Only the `preview` channel is published today; the channel choice and the revisit condition are recorded in `docs/adr/ADR-0026.md`. Re-running the installer upgrades Rex, so each bootstrap also refreshes the preview build.
 
+## WSL default user
+
+A bare `wsl` launch uses the distro's default user recorded in `/etc/wsl.conf`. The bootstrap runs `platforms/ubuntu-wsl/configure-wsl.sh` after the APT preparation step; it idempotently writes:
+
+```ini
+[user]
+default=<invoking user>
+```
+
+Other sections and keys in `wsl.conf` are preserved, the script refuses to select `root`, and it is a no-op outside WSL. The change takes effect on the next distro start (`wsl --terminate Ubuntu` or `wsl --shutdown`).
+
+The default *distro* that bare `wsl` selects is a Windows-side concern; `platforms/windows-11/converge.ps1` converges it through the `wsl-default` step (default `Ubuntu`, override with `PC_SETUP_WSL_DEFAULT_DISTRO`).
+
 ## Authentication and dotfiles
 
 mise clones `rebuildup/dotfiles` to:

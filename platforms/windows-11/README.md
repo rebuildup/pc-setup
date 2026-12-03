@@ -177,6 +177,12 @@ status が取得・parse できない場合は **fail closed** とし、node 登
 
 詳細な authority / recovery boundary は [ADR-0011](../../docs/adr/ADR-0011.md) を参照。
 
+### WSL の default distro
+
+引数なしの `wsl` は Windows 側の default distro を起動する。`converge.ps1` の `wsl-default` step がこれを `Ubuntu` に収束させる（`wsl.exe -l -v` の `*` マーカーを確認し、異なれば `wsl.exe --set-default` を実行）。distro 名は `-WslDefaultDistro` 引数または `PC_SETUP_WSL_DEFAULT_DISTRO` で変更できる。対象 distro が未登録なら skip、`wsl.exe` 非搭載でも skip する。
+
+default *user* は distro 内側の `/etc/wsl.conf` が持ち、`platforms/ubuntu-wsl/configure-wsl.sh` が bootstrap 時に `[user] default=<起動ユーザー>` を冪等に書き込む。変更は次回 distro 起動（`wsl --terminate` / `wsl --shutdown`）から有効。
+
 ## Unattended runtime recovery (watchdog)
 
 network / Tailscale / SSH (sshd) / herdr の runtime 死活を無人で検出・段階復旧する watchdog を `watchdog.ps1` + `watchdog.psd1` + `install-watchdog.ps1` で管理する。契約の正本は [ADR-0036](../../docs/adr/ADR-0036.md)。
