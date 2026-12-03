@@ -51,13 +51,25 @@
 
             # RAM reclamation under hard-floor pressure: EmptyWorkingSet on
             # the largest eligible processes. Non-destructive (never kills),
-            # rate-limited, and excludes every process on the recovery path.
+            # rate-limited, and targets an explicit reviewed allowlist rather
+            # than "everything not excluded" — trim candidates are user-level
+            # apps measured on lab-win (Discord, msedgewebview2) plus shell
+            # components that fault pages back in cheaply. ExcludeProcesses
+            # still wins over the allowlist and covers every process on the
+            # recovery path.
             Relief = @{
                 Enabled = $true
                 MinProcessMB = 150
                 MaxTrimPerRun = 5
                 CooldownSeconds = 1800
                 MaxReliefsPerDay = 8
+                AllowedProcesses = @(
+                    'Discord', 'msedgewebview2',
+                    'explorer', 'RuntimeBroker', 'SearchApp',
+                    'StartMenuExperienceHost', 'TextInputHost',
+                    'ShellExperienceHost', 'Widgets', 'WidgetService',
+                    'PhoneExperienceHost', 'YourPhone', 'GameBar'
+                )
                 ExcludeProcesses = @(
                     'System', 'Idle', 'Registry', 'Secure System', 'Memory Compression',
                     'smss', 'csrss', 'wininit', 'winlogon', 'services', 'lsass',

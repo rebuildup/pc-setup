@@ -58,6 +58,16 @@ try {
                 if ($relief.ContainsKey('MaxTrimPerRun') -and [int]$relief['MaxTrimPerRun'] -gt 20) { Fail "Relief.MaxTrimPerRun=$($relief['MaxTrimPerRun']) too large" }
                 if ($relief.ContainsKey('MinProcessMB') -and [int]$relief['MinProcessMB'] -lt 32) { Fail "Relief.MinProcessMB too small" }
                 if (-not $relief.ContainsKey('ExcludeProcesses') -or @($relief['ExcludeProcesses']).Count -lt 5) { Fail 'Relief.ExcludeProcesses missing or too small' }
+                # Trim targets are an explicit allowlist; it must exist, be
+                # non-trivial, and never overlap the exclusion list.
+                if (-not $relief.ContainsKey('AllowedProcesses') -or @($relief['AllowedProcesses']).Count -lt 3) {
+                    Fail 'Relief.AllowedProcesses missing or too small'
+                } else {
+                    $exSet = @{}; foreach ($n in @($relief['ExcludeProcesses'])) { $exSet[[string]$n.ToLowerInvariant()] = $true }
+                    $overlap = @(@($relief['AllowedProcesses']) | Where-Object { $exSet.ContainsKey([string]$_.ToLowerInvariant()) })
+                    if ($overlap.Count -gt 0) { Fail "Relief allowlist overlaps exclusions: $($overlap -join ', ')" }
+                    else { Pass "Relief.AllowedProcesses=$(@($relief['AllowedProcesses']).Count) entries, no exclusion overlap" }
+                }
                 Pass 'Memory.Relief bounded'
             }
 
@@ -204,6 +214,97 @@ try {
     } else {
         Fail "memory-guard run exit=$guardExit, expected 3"
     }
+
+    # --- 4b. Memory-relief state transitions ------------------------------------
+    # Exercises the relief state machine under forced deferral. All runs are
+    # detection-only for subsystems (deferred => effectiveCheck), so no
+    # remediation can fire; the only mutation is the bounded, non-destructive
+    # EmptyWorkingSet trim and its own bookkeeping file.
+    function Invoke-GuardRun {
+        param([string]$CfgPath, [string]$StatePath)
+        $code = 75
+        for ($i = 0; $i -lt 3 -and $code -eq 75; $i++) {
+            if ($i -gt 0) { Start-Sleep -Seconds 5 }
+            & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $watchdog -Scope System -ConfigPath $CfgPath -StateDir $StatePath | Out-Null
+            $code = $LASTEXITCODE
+        }
+        return $code
+    }
+
+    $baseRaw = Get-Content -LiteralPath $config -Raw
+    $hotRaw = $baseRaw -replace 'DeferRemediationBelowMB = \d+', 'DeferRemediationBelowMB = 999999'
+
+    # Transition 1: relief disabled -> attempted=false, reason=disabled,
+    # and no memory-relief.json is ever created.
+    $offConfig = Join-Path $tempRoot 'watchdog-relief-off.psd1'
+    ($hotRaw -replace '(?s)(Relief = @\{\s*Enabled = )\$true', '${1}$$false') |
+        Set-Content -LiteralPath $offConfig -Encoding UTF8
+    $offState = Join-Path $tempRoot 'state-relief-off'
+    $offExit = Invoke-GuardRun -CfgPath $offConfig -StatePath $offState
+    if ($offExit -eq 3) {
+        $oStatus = Get-Content -LiteralPath (Join-Path $offState 'status.json') -Raw | ConvertFrom-Json
+        $oRelief = $oStatus.memory.relief
+        if ($oRelief.attempted -eq $false -and $oRelief.reason -eq 'disabled' -and
+            -not (Test-Path -LiteralPath (Join-Path $offState 'memory-relief.json'))) {
+            Pass 'relief disabled: no attempt, no bookkeeping file'
+        } else {
+            Fail "relief disabled but status=$($oRelief | ConvertTo-Json -Compress)"
+        }
+    } elseif ($offExit -eq 75) { Warn 'relief-disabled transition skipped: lane mutex busy' }
+    else { Fail "relief-disabled run exit=$offExit, expected 3" }
+
+    # Transition 2+3: relief enabled -> one bounded trim writes
+    # memory-relief.json (reliefs_today=1); an immediate second run hits the
+    # cooldown and leaves the counter unchanged. The allowlist is widened to
+    # processes guaranteed to exist (the test's own shell lineage) so the
+    # transition is deterministic on CI; trims stay non-destructive.
+    $onConfig = Join-Path $tempRoot 'watchdog-relief-on.psd1'
+    ($hotRaw `
+        -replace 'MinProcessMB = \d+', 'MinProcessMB = 1' `
+        -replace 'MaxTrimPerRun = \d+', 'MaxTrimPerRun = 2' `
+        -replace '(?s)(AllowedProcesses = @\()[^)]*\)', '${1}''powershell'', ''pwsh'', ''conhost'', ''cmd'')') |
+        Set-Content -LiteralPath $onConfig -Encoding UTF8
+    $onState = Join-Path $tempRoot 'state-relief-on'
+    $onExit = Invoke-GuardRun -CfgPath $onConfig -StatePath $onState
+    if ($onExit -eq 3) {
+        $nStatus = Get-Content -LiteralPath (Join-Path $onState 'status.json') -Raw | ConvertFrom-Json
+        $nRelief = $nStatus.memory.relief
+        $reliefFile = Join-Path $onState 'memory-relief.json'
+        if ($nRelief.attempted -eq $true) {
+            # Reclaimed-bytes unit regression guard: WorkingSet64 deltas are
+            # bytes; reclaimed_mb_est must be MiB, i.e. <= sum of per-entry
+            # MB deltas + rounding, never ~1024x larger.
+            $perEntryMB = 0
+            foreach ($t in @($nRelief.trimmed)) {
+                if ($t.trimmed -and $t.ws_after_mb -ge 0) { $perEntryMB += ($t.ws_before_mb - $t.ws_after_mb) }
+            }
+            $unitOk = ($nRelief.reclaimed_mb_est -ge 0 -and $nRelief.reclaimed_mb_est -le ($perEntryMB + @($nRelief.trimmed).Count + 1))
+            if (-not $unitOk) { Fail "reclaimed_mb_est=$($nRelief.reclaimed_mb_est) inconsistent with per-entry deltas (unit bug?)" }
+            if (Test-Path -LiteralPath $reliefFile) {
+                $rs1 = Get-Content -LiteralPath $reliefFile -Raw | ConvertFrom-Json
+                if ([int]$rs1.reliefs_today -eq 1) {
+                    # Immediate second run: cooldown must hold, counter stays 1.
+                    $onExit2 = Invoke-GuardRun -CfgPath $onConfig -StatePath $onState
+                    $rs2 = Get-Content -LiteralPath $reliefFile -Raw | ConvertFrom-Json
+                    $s2 = Get-Content -LiteralPath (Join-Path $onState 'status.json') -Raw | ConvertFrom-Json
+                    if ($onExit2 -eq 3 -and [int]$rs2.reliefs_today -eq 1 -and $s2.memory.relief.reason -eq 'cooldown') {
+                        Pass 'relief enabled: trim + bookkeeping, then cooldown holds (reliefs_today=1)'
+                    } else {
+                        Fail "relief cooldown transition failed: exit2=$onExit2 today=$($rs2.reliefs_today) reason=$($s2.memory.relief.reason)"
+                    }
+                } else { Fail "memory-relief.json reliefs_today=$($rs1.reliefs_today), expected 1" }
+            } else {
+                # No eligible process on this host: attempted=true but no
+                # candidates -> no state file. Acceptable; unit guard still ran.
+                if ($nRelief.reason -eq 'no eligible process above threshold') {
+                    Pass 'relief enabled: attempted, no eligible allowlisted process on this host (unit guard ok)'
+                } else { Fail "relief enabled but no bookkeeping and reason='$($nRelief.reason)'" }
+            }
+        } else {
+            Fail "relief enabled but attempted=$($nRelief.attempted) reason='$($nRelief.reason)'"
+        }
+    } elseif ($onExit -eq 75) { Warn 'relief-enabled transition skipped: lane mutex busy' }
+    else { Fail "relief-enabled run exit=$onExit, expected 3" }
 
     # --- 5. Deployment contract (live state; skipped on CI) ---------------------
     $deployRoot = Join-Path $env:ProgramData 'pc-setup\watchdog'
