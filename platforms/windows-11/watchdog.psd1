@@ -22,6 +22,12 @@
         # interval later. Clamped to 0..120; 0 disables.
         PostActionVerifySeconds = 15
 
+        # Bounded retry after a failed verify: one extra attempt per subsystem
+        # per run, cooldown bypassed but daily cap and memory/expensive gates
+        # intact. False disables.
+        RetryFailedVerify = $true
+        RetryDelaySeconds = 20
+
         Memory = @{
             # Hard floor (MiB available physical memory): below this NO
             # remediation action runs; detection only. lab-win (<8 GiB)
@@ -42,6 +48,24 @@
             # exhaustion is the actual OOM killer on Windows and available
             # memory alone cannot see it. 0 disables the guard.
             DeferCommitFreeBelowMB = 1024
+
+            # RAM reclamation under hard-floor pressure: EmptyWorkingSet on
+            # the largest eligible processes. Non-destructive (never kills),
+            # rate-limited, and excludes every process on the recovery path.
+            Relief = @{
+                Enabled = $true
+                MinProcessMB = 150
+                MaxTrimPerRun = 5
+                CooldownSeconds = 1800
+                MaxReliefsPerDay = 8
+                ExcludeProcesses = @(
+                    'System', 'Idle', 'Registry', 'Secure System', 'Memory Compression',
+                    'smss', 'csrss', 'wininit', 'winlogon', 'services', 'lsass',
+                    'lsaiso', 'svchost', 'dwm', 'fontdrvhost', 'WUDFHost',
+                    'SearchIndexer', 'ssh', 'sshd', 'tailscaled', 'tailscale-ipn',
+                    'herdr', 'vmmemWSL', 'vmmem'
+                )
+            }
         }
     }
 
@@ -80,9 +104,10 @@
         Enabled = $true
         ServiceName = 'sshd'
         Port = 22
-        # A Running service with a dead listener is a wedge: restarting it
-        # drops live sessions, so auto-restart stays opt-in per device.
-        RestartOnWedge = $false
+        # Wedge auto-recovery (ADR-0036): restart fires only when the wedge
+        # persists past WedgeThreshold AND zero established SSH sessions
+        # exist, so live sessions are never dropped by the watchdog.
+        RestartOnWedge = $true
         WedgeThreshold = 3
         # Banner probe timeout for the "listening but unresponsive" wedge
         # signature: sshd sends its "SSH-" banner immediately on connect.
