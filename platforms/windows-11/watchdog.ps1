@@ -422,18 +422,26 @@ function Get-TailscaleBackendState {
 
 function Invoke-TailscaleUp {
     param([string]$CliPath, [int]$TimeoutSeconds)
-    $proc = Start-Process -FilePath $CliPath -ArgumentList @('up', '--timeout=' + $TimeoutSeconds + 's') `
-        -NoNewWindow -PassThru -Wait:$false -RedirectStandardOutput "$env:TEMP\ts-up-$PID.out" -RedirectStandardError "$env:TEMP\ts-up-$PID.err"
-    $finished = $proc.WaitForExit($TimeoutSeconds * 1000)
-    if (-not $finished) {
-        try { $proc.Kill() } catch { }
-        return @{ ok = $false; detail = "tailscale up timed out after ${TimeoutSeconds}s" }
+    # Call the CLI directly: `--timeout` makes tailscale up self-bound, and a
+    # direct call passes '--timeout=60s' verbatim. Start-Process -ArgumentList
+    # on Windows PowerShell 5.1 mangles it into an empty flag value.
+    $prevEncoding = $null
+    try {
+        $prevEncoding = [Console]::OutputEncoding
+        [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+    } catch { }
+    try {
+        $out = @(& $CliPath up "--timeout=${TimeoutSeconds}s" 2>&1)
+        $exitCode = $LASTEXITCODE
+    } finally {
+        if ($null -ne $prevEncoding) {
+            try { [Console]::OutputEncoding = $prevEncoding } catch { }
+        }
     }
-    if ($proc.ExitCode -eq 0) { return @{ ok = $true; detail = 'tailscale up exit=0' } }
-    $err = ''
-    try { $err = (Get-Content "$env:TEMP\ts-up-$PID.err" -Raw -ErrorAction Stop) } catch { }
+    if ($exitCode -eq 0) { return @{ ok = $true; detail = 'tailscale up exit=0' } }
+    $err = ($out -join ' ').Trim()
     if ($err.Length -gt 200) { $err = $err.Substring(0, 200) }
-    return @{ ok = $false; detail = ("tailscale up exit={0} {1}" -f $proc.ExitCode, $err.Trim()) }
+    return @{ ok = $false; detail = ("tailscale up exit={0} {1}" -f $exitCode, $err) }
 }
 
 function Invoke-TailscaleCheck {
