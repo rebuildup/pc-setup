@@ -448,6 +448,35 @@ install_ci_hygiene() {
   fi
 }
 
+# dev-hygiene: daily reclamation of stale regenerable build dirs in everyday
+# dev checkouts (ADR-0034). converge runs hourly, so the step is gated to at
+# most roughly once per day via a stamp file; the script itself lives in the
+# deploy checkout so every platform consumes the converged copy.
+run_dev_hygiene() {
+  local script="$deploy_dir/scripts/dev-hygiene.sh"
+  local stamp="$state_dir/dev-hygiene.last"
+  if [[ ! -f "$script" ]]; then
+    record dev-hygiene skipped "dev-hygiene.sh not in deploy checkout"
+    return 0
+  fi
+  if [[ -f "$stamp" ]]; then
+    local last now
+    last="$(cat "$stamp" 2>/dev/null || echo 0)"
+    [[ "$last" =~ ^[0-9]+$ ]] || last=0
+    now="$(date +%s)"
+    if (( now - last < 72000 )); then
+      record dev-hygiene ok "daily gate: last run $(( (now - last) / 3600 ))h ago"
+      return 0
+    fi
+  fi
+  if bash "$script" >>"$log_file" 2>&1; then
+    date +%s >"$stamp"
+    record dev-hygiene ok "dev-hygiene ran; detail in $log_file"
+  else
+    record dev-hygiene error "dev-hygiene failed; see $log_file"
+  fi
+}
+
 exit_code_from_steps() {
   if grep -Eq $'\t(error|fail)\t' "$steps_file"; then
     return 1
@@ -480,6 +509,7 @@ main() {
   sync_devices
   run_verify
   install_ci_hygiene
+  run_dev_hygiene
 
   local rc=0
   exit_code_from_steps || rc=$?

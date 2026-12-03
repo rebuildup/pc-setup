@@ -34,5 +34,6 @@
 | [ADR-0031](./ADR-0031.md) | Accepted | machine-global 管理範囲の再定義と binary-first 配布契約 |
 | [ADR-0032](./ADR-0032.md) | Accepted | UDP 制限ネットワークでのリモートアクセス経路 |
 | [ADR-0033](./ADR-0033.md) | Accepted | 無人 devices sync の Infisical Machine Identity 認証境界 |
+| [ADR-0034](./ADR-0034.md) | Accepted | 開発 checkout のビルド成果物 hygiene とデバイス別容量予算 |
 
 新しい ADR は `ADR-NNNN.md` の連番で追加します。既存 decision を置換する場合は旧 ADR の status と `Superseded by` も更新します。
