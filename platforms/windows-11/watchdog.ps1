@@ -256,6 +256,37 @@ function Invoke-NetworkStage {
     }
 }
 
+# A disabled adapter produces route/TCP failures that no staged action can
+# fix: Restart-NetAdapter refuses disabled adapters, so the stage list would
+# exhaust itself while the link stays down. Detect the wedge directly and
+# enable the adapter before falling through to the staged ladder.
+# Returns the adapter name to enable, or $null when no disabled adapter is
+# implicated.
+function Get-DisabledRouteAdapter {
+    param([hashtable]$State)
+    $rec = Get-SubRecord -State $State -Name 'network'
+    $alias = ''
+    if ($rec.extra -and $rec.extra['last_route_alias']) { $alias = [string]$rec.extra['last_route_alias'] }
+    if ($alias) {
+        $adapter = Get-NetAdapter -Name $alias -ErrorAction SilentlyContinue
+        if ($null -ne $adapter -and $adapter.Status -eq 'Disabled') { return $alias }
+        # The remembered route owner is present and not disabled, or was
+        # removed/renamed: the failure has another cause, use the stages.
+        return $null
+    }
+    # No remembered route owner (e.g. first run after boot with the adapter
+    # already disabled). Only act when every physical adapter is disabled, so
+    # a single disabled secondary NIC never triggers a spurious enable.
+    $physical = @(Get-NetAdapter -Physical -ErrorAction SilentlyContinue |
+        Where-Object { $_.InterfaceDescription -notmatch 'Tailscale|Bluetooth|Virtual|Hyper-V|WSL|Loopback' })
+    $disabled = @($physical | Where-Object { $_.Status -eq 'Disabled' })
+    $enabled = @($physical | Where-Object { $_.Status -ne 'Disabled' })
+    if ($physical.Count -gt 0 -and $enabled.Count -eq 0 -and $disabled.Count -gt 0) {
+        return [string]$disabled[0].Name
+    }
+    return $null
+}
+
 function Invoke-NetworkCheck {
     param([hashtable]$Cfg, [hashtable]$State, [bool]$IsCheck)
     $name = 'network'
@@ -286,6 +317,27 @@ function Invoke-NetworkCheck {
 
     if ($IsCheck) {
         return @{ status = 'failed'; detail = $health.detail; acted = $false }
+    }
+
+    $disabledAdapter = Get-DisabledRouteAdapter -State $State
+    if ($disabledAdapter) {
+        if (-not (Test-ActionAllowed -State $State -Name $name -CooldownSeconds ([int]$netCfg.StageCooldownSeconds) -MaxActionsPerDay ([int]$netCfg.MaxActionsPerDay))) {
+            Save-SubRecord -State $State -Name $name -Record $rec
+            return @{ status = 'failed'; detail = ("deferred: cooldown/cap; adapter {0} disabled" -f $disabledAdapter); acted = $false }
+        }
+        try {
+            Enable-NetAdapter -Name $disabledAdapter -Confirm:$false -ErrorAction Stop
+            Register-Action -State $State -Name $name -Action 'EnableAdapter' | Out-Null
+            $rec = Get-SubRecord -State $State -Name $name
+            $rec.stage = 0
+            Save-SubRecord -State $State -Name $name -Record $rec
+            Add-Action -Subsystem $name -Action 'EnableAdapter' -Result 'attempted' -Detail "enabled adapter $disabledAdapter"
+            return @{ status = 'remediating'; detail = ("enabled disabled adapter {0} ({1})" -f $disabledAdapter, $health.detail); acted = $true }
+        } catch {
+            Register-Action -State $State -Name $name -Action 'EnableAdapter' | Out-Null
+            Add-Action -Subsystem $name -Action 'EnableAdapter' -Result 'error' -Detail $_.Exception.Message
+            return @{ status = 'failed'; detail = ('Enable-NetAdapter threw: ' + $_.Exception.Message); acted = $true }
+        }
     }
 
     $stages = @($netCfg.Stages)

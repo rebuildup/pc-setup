@@ -191,7 +191,7 @@ pwsh -NoProfile -File platforms/windows-11/watchdog.ps1 -Scope All -Check
 
 - 2 つの Scheduled Task を登録する: `pc-setup-watchdog` (Highest: network/Tailscale/sshd) と `pc-setup-watchdog-user` (Limited: herdr server ensure)。herdr server が unelevated でなければ通常 client が制御できないため、権限 lane を分ける。
 - task は deploy checkout (`%LOCALAPPDATA%\pc-setup\deploy`) の `watchdog.ps1` を指すのが既定。merge 前の初回配備は installer が作業 checkout を指し、その場合は merge + converge 後に installer を再実行して repoint する。
-- 復旧は 1 tick 1 action の段階式で、cooldown・日次上限・メモリガード (available < `DeferRemediationBelowMB` で検出のみ) を持つ。Tailscale node 再登録・`~/.ssh` 変更・健全 service の restart は行わない (保全契約は ADR-0036 §4)。
+- 復旧は 1 tick 1 action の段階式で、cooldown・日次上限・メモリガード (available < `DeferRemediationBelowMB` で検出のみ) を持つ。network は disabled adapter の wedge を `Enable-NetAdapter` で先に処理してから `FlushDns` → `RenewDhcp` → `RestartAdapter` の stage ladder に入る。Tailscale node 再登録・`~/.ssh` 変更・健全 service の restart は行わない (保全契約は ADR-0036 §4)。
 - 状態は `%LOCALAPPDATA%\pc-setup\state\watchdog\` (`status.json` / `subsystems.json` / 日次 log)。
 
 ## dotfiles
