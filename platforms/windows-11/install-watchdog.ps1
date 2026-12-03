@@ -1,19 +1,32 @@
 # Install, refresh, or remove the unattended recovery watchdog scheduled tasks
-# (ADR-0036). Same interface as install-converge.ps1.
+# and its privilege-protected deployment (ADR-0036). Same interface as
+# install-converge.ps1.
 #
 #   install-watchdog.ps1                        install or refresh
-#   install-watchdog.ps1 -Uninstall             remove the tasks
-#   install-watchdog.ps1 -WatchdogScript P      run P instead of the resolved copy
+#   install-watchdog.ps1 -Uninstall             remove the tasks and deployment
+#   install-watchdog.ps1 -WatchdogScript P      deploy/run P instead of the resolved copy
 #   install-watchdog.ps1 -IntervalSeconds N     repeat interval (default 300)
 #
 # Two tasks are registered, split by privilege lane:
-#   pc-setup-watchdog        Highest / Interactive — network, Tailscale, sshd
-#   pc-setup-watchdog-user   Limited  / Interactive — herdr server ensure only
+#   pc-setup-watchdog        SYSTEM / ServiceAccount — network, Tailscale, sshd.
+#                            Runs at startup and on interval whether or not any
+#                            user is logged on (login-independent recovery).
+#   pc-setup-watchdog-user   Limited / Interactive  — herdr server ensure. Bound
+#                            to the user logon by design: the herdr server is a
+#                            user-session process and unelevated clients must
+#                            be able to control it.
 #
-# The Highest task cannot be registered from a non-elevated shell, so the
+# The executed watchdog.ps1 + watchdog.psd1 are deployed to
+# %ProgramData%\pc-setup\watchdog\ so the tasks do not depend on any working
+# checkout. ProgramData grants read/execute to users but write only to
+# administrators, so the deployed contract is protected from unelevated
+# tampering. State lives in %ProgramData%\pc-setup\state\watchdog (System
+# lane) and %LOCALAPPDATA%\pc-setup\state\watchdog (Herdr lane).
+#
+# The SYSTEM task cannot be registered from a non-elevated shell, so the
 # install itself requires one elevated run; afterwards everything is
-# unattended. The herdr server must stay unelevated (unelevated clients could
-# not control an elevated server), which is why it has its own Limited task.
+# unattended. Re-run this installer after watchdog.ps1/watchdog.psd1 changes
+# to refresh the deployed copy.
 #
 # Windows PowerShell 5.1 compatible.
 [CmdletBinding()]
@@ -33,6 +46,13 @@ $taskSystem = 'pc-setup-watchdog'
 $taskUser = 'pc-setup-watchdog-user'
 $marker = 'managed-by: rebuildup/pc-setup platforms/windows-11/install-watchdog.ps1'
 
+$deployDir = Join-Path $env:ProgramData 'pc-setup\watchdog'
+$deployScript = Join-Path $deployDir 'watchdog.ps1'
+$deployConfig = Join-Path $deployDir 'watchdog.psd1'
+$programDataRoot = Join-Path $env:ProgramData 'pc-setup'
+$stateSystemDir = Join-Path $programDataRoot 'state\watchdog'
+$stateUserDir = Join-Path (Join-Path $env:LOCALAPPDATA 'pc-setup') 'state\watchdog'
+
 function Stop-WithError {
     param([string]$Message)
     [Console]::Error.WriteLine($Message)
@@ -49,6 +69,28 @@ function Get-ManagedTask {
     Get-ScheduledTask -TaskName $Name -ErrorAction SilentlyContinue
 }
 
+# ProgramData lets any interactive user create folders at its root, so a
+# user-created pc-setup directory would be user-owned and the "protected"
+# deployment could be renamed or replaced by that user. Pin the root to
+# Administrators/SYSTEM full control and Users read+execute so the deployed
+# contract cannot be tampered with from an unelevated session.
+function Protect-ProgramDataRoot {
+    param([string]$Path)
+    New-Item -ItemType Directory -Force -Path $Path | Out-Null
+    $acl = Get-Acl -LiteralPath $Path
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($rule in @($acl.Access)) { [void]$acl.RemoveAccessRuleSpecific($rule) }
+    foreach ($identity in @('NT AUTHORITY\SYSTEM', 'BUILTIN\Administrators')) {
+        $rule = New-Object System.Security.AccessControl.FileSystemAccessRule(
+            $identity, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow')
+        $acl.AddAccessRule($rule)
+    }
+    $readRule = New-Object System.Security.AccessControl.FileSystemAccessRule(
+        'BUILTIN\Users', 'ReadAndExecute', 'ContainerInherit,ObjectInherit', 'None', 'Allow')
+    $acl.AddAccessRule($readRule)
+    Set-Acl -LiteralPath $Path -AclObject $acl
+}
+
 if (-not $env:LOCALAPPDATA) { Stop-WithError 'LOCALAPPDATA is not set; cannot place the pc-setup state directory.' }
 $userId = [Security.Principal.WindowsIdentity]::GetCurrent().Name
 if (-not $userId) { Stop-WithError 'could not determine the current Windows identity.' }
@@ -63,43 +105,67 @@ if ($Uninstall) {
         Unregister-ScheduledTask -TaskName $name -Confirm:$false
         Write-Host "removed scheduled task $name"
     }
+    if ($isElevated -and (Test-Path -LiteralPath $deployDir)) {
+        Remove-Item -LiteralPath $deployDir -Recurse -Force
+        Write-Host "removed deployment directory $deployDir"
+    } elseif (Test-Path -LiteralPath $deployDir) {
+        Write-Host "note: $deployDir kept (removal needs an elevated uninstall)"
+    }
     exit 0
 }
 
-# --- Resolve the watchdog script -------------------------------------------
-# Preferred source is the converge deployment checkout, so later main updates
-# reach the task automatically. The working checkout is a fallback for first
-# deployment before the change has merged.
-$deployDir = Join-Path (Join-Path $env:LOCALAPPDATA 'pc-setup') 'deploy'
-$deployWinDir = Join-Path (Join-Path $deployDir 'platforms') 'windows-11'
-$deployScript = Join-Path $deployWinDir 'watchdog.ps1'
+# --- Resolve the source watchdog script --------------------------------------
+# The elevated install deploys the resolved copy into %ProgramData% and points
+# both tasks at the deployed copy. -UserOnly cannot write ProgramData, so it
+# reuses an existing deployment or falls back to the working checkout.
+$sourceScript = $null
+$sourceConfig = $null
 
-if (-not $WatchdogScript) {
-    if ((Test-Path -LiteralPath (Join-Path $deployDir '.git')) -and (Test-Path -LiteralPath $deployScript)) {
-        $WatchdogScript = $deployScript
-    } else {
-        $WatchdogScript = Join-Path $PSScriptRoot 'watchdog.ps1'
-        Write-Host "warning: deployment checkout has no watchdog.ps1 yet; task will run $WatchdogScript"
-        Write-Host '         After merge, re-run this installer to repoint at the deploy checkout.'
+if ($WatchdogScript) {
+    if (-not (Test-Path -LiteralPath $WatchdogScript)) { Stop-WithError "watchdog script not found: $WatchdogScript" }
+    $sourceScript = (Resolve-Path -LiteralPath $WatchdogScript).Path
+    $sourceConfig = Join-Path (Split-Path -Parent $sourceScript) 'watchdog.psd1'
+} elseif ((Test-Path -LiteralPath $deployScript) -and (Test-Path -LiteralPath $deployConfig)) {
+    $sourceScript = $deployScript
+    $sourceConfig = $deployConfig
+} else {
+    $candidate = Join-Path $PSScriptRoot 'watchdog.ps1'
+    if (Test-Path -LiteralPath $candidate) {
+        $sourceScript = (Resolve-Path -LiteralPath $candidate).Path
+        $sourceConfig = Join-Path (Split-Path -Parent $sourceScript) 'watchdog.psd1'
+        if ($UserOnly) {
+            Write-Host "warning: no deployed copy at $deployDir; herdr task will run the working checkout copy."
+            Write-Host '         Re-run this installer elevated to deploy to ProgramData.'
+        }
     }
 }
-if (-not (Test-Path -LiteralPath $WatchdogScript)) { Stop-WithError "watchdog script not found: $WatchdogScript" }
-$WatchdogScript = (Resolve-Path -LiteralPath $WatchdogScript).Path
-$watchdogDir = Split-Path -Parent $WatchdogScript
-$configPath = Join-Path $watchdogDir 'watchdog.psd1'
-if (-not (Test-Path -LiteralPath $configPath)) { Stop-WithError "watchdog config not found next to script: $configPath" }
+if (-not $sourceScript) { Stop-WithError 'watchdog.ps1 not found next to this installer and no deployed copy exists.' }
+if (-not (Test-Path -LiteralPath $sourceConfig)) { Stop-WithError "watchdog config not found next to script: $sourceConfig" }
 
-# --- Privilege check --------------------------------------------------------
-if (-not $UserOnly -and -not $isElevated) {
-    Stop-WithError @"
-install-watchdog.ps1 must run from an elevated shell (RunLevel Highest task).
+# --- Deploy to the privilege-protected location -------------------------------
+$taskScript = $sourceScript
+if (-not $UserOnly) {
+    if (-not $isElevated) {
+        Stop-WithError @"
+install-watchdog.ps1 must run from an elevated shell (SYSTEM task + ProgramData deploy).
 Re-run from an Administrator PowerShell:
 
     pwsh -NoProfile -ExecutionPolicy Bypass -File "$PSCommandPath"
 
 To install only the unelevated herdr lane now, pass -UserOnly.
 "@
+    }
+    Protect-ProgramDataRoot -Path $programDataRoot
+    New-Item -ItemType Directory -Force -Path $deployDir | Out-Null
+    Copy-Item -LiteralPath $sourceScript -Destination $deployScript -Force
+    Copy-Item -LiteralPath $sourceConfig -Destination $deployConfig -Force
+    $taskScript = $deployScript
+    Write-Host "deployed watchdog to $deployDir"
+} elseif ((Test-Path -LiteralPath $deployScript) -and (Test-Path -LiteralPath $deployConfig)) {
+    $taskScript = $deployScript
 }
+if (-not (Test-Path -LiteralPath $taskScript)) { Stop-WithError "watchdog script not found: $taskScript" }
+$taskScript = (Resolve-Path -LiteralPath $taskScript).Path
 
 foreach ($name in @($taskSystem, $taskUser)) {
     $existing = Get-ManagedTask $name
@@ -108,6 +174,10 @@ foreach ($name in @($taskSystem, $taskUser)) {
     }
 }
 
+if (-not $UserOnly) {
+    New-Item -ItemType Directory -Force -Path $stateSystemDir | Out-Null
+}
+New-Item -ItemType Directory -Force -Path $stateUserDir | Out-Null
 $logDir = Join-Path (Join-Path $env:LOCALAPPDATA 'pc-setup') 'state\logs'
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
 
@@ -118,8 +188,16 @@ $settings = New-ScheduledTaskSettingsSet `
     -MultipleInstances IgnoreNew `
     -ExecutionTimeLimit (New-TimeSpan -Minutes 15)
 
-$logonTrigger = New-ScheduledTaskTrigger -AtLogOn -User $userId
+# System lane: runs as SYSTEM from boot onward, independent of any logon.
+$startupTrigger = New-ScheduledTaskTrigger -AtStartup
 $repeatTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(2) `
+    -RepetitionInterval (New-TimeSpan -Seconds $IntervalSeconds) `
+    -RepetitionDuration (New-TimeSpan -Days 3650)
+
+# Herdr lane: bound to the user logon; the herdr server is a user-session
+# process and must stay unelevated for unelevated clients to control it.
+$logonTrigger = New-ScheduledTaskTrigger -AtLogOn -User $userId
+$herdrRepeatTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(2) `
     -RepetitionInterval (New-TimeSpan -Seconds $IntervalSeconds) `
     -RepetitionDuration (New-TimeSpan -Days 3650)
 
@@ -127,26 +205,30 @@ function Register-WatchdogTask {
     param(
         [string]$Name,
         [string]$Scope,
-        [switch]$Highest
+        [string]$StateDir,
+        [object[]]$Triggers,
+        [object]$Principal
     )
-    $argument = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $WatchdogScript + '" -Scope ' + $Scope
+    $argument = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $taskScript + '" -Scope ' + $Scope + ' -StateDir "' + $StateDir + '"'
     $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $argument
-    $runLevel = if ($Highest) { 'Highest' } else { 'Limited' }
-    $principal = New-ScheduledTaskPrincipal -UserId $userId -LogonType Interactive -RunLevel $runLevel
     Register-ScheduledTask -TaskName $Name -Action $action `
-        -Trigger @($logonTrigger, $repeatTrigger) -Settings $settings -Principal $principal `
+        -Trigger $Triggers -Settings $settings -Principal $Principal `
         -Description $marker -Force | Out-Null
 }
 
 if (-not $UserOnly) {
-    Register-WatchdogTask -Name $taskSystem -Scope 'System' -Highest
-    Write-Host "installed scheduled task $taskSystem (Highest, scope System, interval ${IntervalSeconds}s)"
+    $systemPrincipal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
+    Register-WatchdogTask -Name $taskSystem -Scope 'System' -StateDir $stateSystemDir `
+        -Triggers @($startupTrigger, $repeatTrigger) -Principal $systemPrincipal
+    Write-Host "installed scheduled task $taskSystem (SYSTEM, scope System, interval ${IntervalSeconds}s, state $stateSystemDir)"
 } else {
     Write-Host "-UserOnly: skipping $taskSystem (needs an elevated install)"
 }
 
-Register-WatchdogTask -Name $taskUser -Scope 'Herdr'
-Write-Host "installed scheduled task $taskUser (Limited, scope Herdr, interval ${IntervalSeconds}s)"
+$userPrincipal = New-ScheduledTaskPrincipal -UserId $userId -LogonType Interactive -RunLevel Limited
+Register-WatchdogTask -Name $taskUser -Scope 'Herdr' -StateDir $stateUserDir `
+    -Triggers @($logonTrigger, $herdrRepeatTrigger) -Principal $userPrincipal
+Write-Host "installed scheduled task $taskUser (Limited, scope Herdr, interval ${IntervalSeconds}s, state $stateUserDir)"
 
 # First-line service recovery independent of the watchdog: SCM restarts a
 # crashed sshd/Tailscale service with bounded backoff. Setting the same values
@@ -166,8 +248,8 @@ if (-not $UserOnly) {
 
 Write-Host ''
 Write-Host 'Running one detection pass (-Check, no remediation)...'
-& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $WatchdogScript -Scope All -Check
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $taskScript -Scope All -Check -StateDir $stateUserDir
 $checkCode = $LASTEXITCODE
 Write-Host "check exit code: $checkCode (0 healthy, 1 unhealthy, 3 deferred)"
-Write-Host 'Status report: ' (Join-Path $env:LOCALAPPDATA 'pc-setup\state\watchdog\status.json')
+Write-Host 'Status report: ' (Join-Path $stateUserDir 'status.json')
 exit 0

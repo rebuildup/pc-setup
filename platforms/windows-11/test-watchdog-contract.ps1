@@ -1,0 +1,222 @@
+# Contract test for the unattended recovery watchdog (ADR-0036, Issue #385).
+# Non-destructive: never stops services, never injects faults, never writes to
+# the real state directory. Safe to run on CI (windows-latest) where the
+# scheduled tasks and ProgramData deployment do not exist — live-state checks
+# are skipped with a warning in that case.
+#
+#   test-watchdog-contract.ps1 [-Quiet]
+#
+# Exit codes: 0 all contract checks passed, 1 contract violation, 2 internal error.
+# Windows PowerShell 5.1 compatible.
+[CmdletBinding()]
+param([switch]$Quiet)
+
+$ErrorActionPreference = 'Continue'
+$scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$watchdog = Join-Path $scriptDir 'watchdog.ps1'
+$config = Join-Path $scriptDir 'watchdog.psd1'
+$installer = Join-Path $scriptDir 'install-watchdog.ps1'
+
+$failures = New-Object System.Collections.ArrayList
+$warnings = New-Object System.Collections.ArrayList
+function Pass($msg) { if (-not $Quiet) { Write-Host "PASS  $msg" } }
+function Warn($msg) { [void]$warnings.Add($msg); Write-Host "WARN  $msg" }
+function Fail($msg) { [void]$failures.Add($msg); Write-Host "FAIL  $msg" }
+
+$tempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('watchdog-contract-' + $PID)
+New-Item -ItemType Directory -Force -Path $tempRoot | Out-Null
+
+try {
+    # --- 1. Config schema -----------------------------------------------------
+    if (-not (Test-Path -LiteralPath $config)) { Fail "config missing: $config" }
+    else {
+        try {
+            $cfg = Import-PowerShellDataFile -LiteralPath $config -ErrorAction Stop
+            Pass 'watchdog.psd1 imports'
+
+            $interval = [int]$cfg.Watchdog.IntervalSeconds
+            if ($interval -lt 60 -or $interval -gt 3600) { Fail "IntervalSeconds=$interval outside 60..3600" }
+            elseif ($interval -gt 300) { Warn "IntervalSeconds=$interval exceeds the 300s baseline assumed by ADR-0036 recovery objectives" }
+            else { Pass "IntervalSeconds=$interval within contract" }
+
+            $deferMB = [int]$cfg.Watchdog.Memory.DeferRemediationBelowMB
+            if ($deferMB -le 0) { Fail "DeferRemediationBelowMB=$deferMB must be positive" }
+            else { Pass "DeferRemediationBelowMB=$deferMB" }
+
+            $net = $cfg.Network
+            if (-not $net.Enabled) { Fail 'Network.Enabled is false' }
+            if (-not $net.Stages -or @($net.Stages).Count -eq 0) { Fail 'Network.Stages is empty' }
+            else {
+                $known = @('FlushDns', 'RenewDhcp', 'RestartAdapter')
+                foreach ($s in @($net.Stages)) { if ($known -notcontains $s) { Fail "unknown network stage: $s" } }
+                Pass ('Network.Stages=' + (@($net.Stages) -join '>'))
+            }
+            if ([int]$net.StageCooldownSeconds -le 0) { Fail 'StageCooldownSeconds must be positive' }
+            if ([int]$net.RestartAdapterCooldownSeconds -lt [int]$net.StageCooldownSeconds) {
+                Fail 'RestartAdapterCooldownSeconds must be >= StageCooldownSeconds (disruptive stage needs the longest quiet period)'
+            }
+            foreach ($k in @('ProbeHost', 'ProbeTcpAddress')) {
+                if ([string]::IsNullOrWhiteSpace([string]$net.$k)) { Fail "Network.$k is empty" }
+            }
+            if ([int]$net.ProbeTcpPort -lt 1 -or [int]$net.ProbeTcpPort -gt 65535) { Fail 'ProbeTcpPort out of range' }
+            if ([int]$net.MaxActionsPerDay -le 0) { Fail 'Network.MaxActionsPerDay must be positive' }
+
+            $ts = $cfg.Tailscale
+            if (-not $ts.Enabled) { Fail 'Tailscale.Enabled is false' }
+            if ([string]::IsNullOrWhiteSpace([string]$ts.ServiceName)) { Fail 'Tailscale.ServiceName is empty' }
+            if ([string]::IsNullOrWhiteSpace([string]$ts.CliPath)) { Fail 'Tailscale.CliPath is empty' }
+            if ([int]$ts.UpTimeoutSeconds -le 0) { Fail 'UpTimeoutSeconds must be positive' }
+            if ([int]$ts.MaxActionsPerDay -le 0) { Fail 'Tailscale.MaxActionsPerDay must be positive' }
+
+            $ssh = $cfg.Sshd
+            if (-not $ssh.Enabled) { Fail 'Sshd.Enabled is false' }
+            if ([string]::IsNullOrWhiteSpace([string]$ssh.ServiceName)) { Fail 'Sshd.ServiceName is empty' }
+            if ([int]$ssh.Port -lt 1 -or [int]$ssh.Port -gt 65535) { Fail 'Sshd.Port out of range' }
+            if ([int]$ssh.MaxActionsPerDay -le 0) { Fail 'Sshd.MaxActionsPerDay must be positive' }
+
+            $hd = $cfg.Herdr
+            if (-not $hd.Enabled) { Fail 'Herdr.Enabled is false' }
+            if ([int]$hd.StartTimeoutSeconds -le 0) { Fail 'StartTimeoutSeconds must be positive' }
+            if ([int]$hd.MaxActionsPerDay -le 0) { Fail 'Herdr.MaxActionsPerDay must be positive' }
+
+            if ($failures.Count -eq 0) { Pass 'watchdog.psd1 contract values' }
+        } catch {
+            Fail ('watchdog.psd1 import failed: ' + $_.Exception.Message)
+        }
+    }
+
+    # --- 2. Script parse -------------------------------------------------------
+    foreach ($pair in @(@('watchdog.ps1', $watchdog), @('install-watchdog.ps1', $installer))) {
+        $name = $pair[0]; $path = $pair[1]
+        if (-not (Test-Path -LiteralPath $path)) { Fail "$name missing: $path"; continue }
+        $errs = $null
+        [void][System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$null, [ref]$errs)
+        if ($errs.Count -gt 0) { Fail "$name parse errors: $($errs.Count)" }
+        else { Pass "$name parses" }
+    }
+
+    # --- 3. -Check exit-code and status.json contract --------------------------
+    $checkState = Join-Path $tempRoot 'state-check'
+    $exit = 75
+    for ($i = 0; $i -lt 3 -and $exit -eq 75; $i++) {
+        if ($i -gt 0) { Start-Sleep -Seconds 5 }
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $watchdog -Scope All -Check -StateDir $checkState | Out-Null
+        $exit = $LASTEXITCODE
+    }
+    if ($exit -eq 75) { Warn 'watchdog -Check could not acquire lane mutex (concurrent run); skipped' }
+    elseif ($exit -eq 2) { Fail 'watchdog -Check exited 2 (internal error)' }
+    elseif ($exit -notin @(0, 1, 3)) { Fail "watchdog -Check unexpected exit $exit" }
+    else { Pass "watchdog -Check exit=$exit (contract: 0/1/3)" }
+
+    $statusFile = Join-Path $checkState 'status.json'
+    if (Test-Path -LiteralPath $statusFile) {
+        try {
+            $status = Get-Content -LiteralPath $statusFile -Raw | ConvertFrom-Json -ErrorAction Stop
+            if ($status.schema -ne 1) { Fail "status.json schema=$($status.schema), expected 1" }
+            if (-not $status.subsystems -or @($status.subsystems).Count -eq 0) { Fail 'status.json has no subsystems' }
+            if ($null -eq $status.generated_at) { Fail 'status.json missing generated_at' }
+            else { [void][DateTime]::Parse($status.generated_at) }
+            if ($null -eq $status.memory_deferred) { Fail 'status.json missing memory_deferred' }
+            foreach ($s in @($status.subsystems)) {
+                foreach ($k in @('name', 'status', 'detail')) {
+                    if (-not ($s.PSObject.Properties.Name -contains $k)) { Fail "subsystem entry missing '$k'" }
+                }
+            }
+            Pass 'status.json schema contract'
+        } catch {
+            Fail ('status.json invalid: ' + $_.Exception.Message)
+        }
+    } else {
+        Fail "status.json not written: $statusFile"
+    }
+
+    # --- 4. Memory-guard contract (non-destructive) ------------------------------
+    # A run under an impossible defer threshold must behave exactly like
+    # -Check: detection only, exit 3, memory_deferred=true, and no persistent
+    # recovery state. No fault is injected; remediation is impossible by
+    # construction in this mode.
+    $hotConfig = Join-Path $tempRoot 'watchdog-hot.psd1'
+    (Get-Content -LiteralPath $config -Raw) -replace 'DeferRemediationBelowMB = \d+', 'DeferRemediationBelowMB = 999999' |
+        Set-Content -LiteralPath $hotConfig -Encoding UTF8
+    $guardState = Join-Path $tempRoot 'state-guard'
+    $guardExit = 75
+    for ($i = 0; $i -lt 3 -and $guardExit -eq 75; $i++) {
+        if ($i -gt 0) { Start-Sleep -Seconds 5 }
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $watchdog -Scope System -ConfigPath $hotConfig -StateDir $guardState | Out-Null
+        $guardExit = $LASTEXITCODE
+    }
+    if ($guardExit -eq 3) {
+        $gStatus = Get-Content -LiteralPath (Join-Path $guardState 'status.json') -Raw | ConvertFrom-Json
+        if ($gStatus.memory_deferred -eq $true) {
+            if (Test-Path -LiteralPath (Join-Path $guardState 'subsystems.json')) {
+                Fail 'memory-deferred run wrote subsystems.json (detection must not persist recovery state)'
+            } else {
+                Pass 'memory guard defers remediation (exit 3, memory_deferred, no state writes)'
+            }
+        } else {
+            Fail 'exit 3 but status.json memory_deferred is not true'
+        }
+    } elseif ($guardExit -eq 75) {
+        Warn 'memory-guard check skipped: lane mutex busy'
+    } else {
+        Fail "memory-guard run exit=$guardExit, expected 3"
+    }
+
+    # --- 5. Deployment contract (live state; skipped on CI) ---------------------
+    $deployRoot = Join-Path $env:ProgramData 'pc-setup\watchdog'
+    $deployScript = Join-Path $deployRoot 'watchdog.ps1'
+    $deployConfig = Join-Path $deployRoot 'watchdog.psd1'
+    $deployPresent = (Test-Path -LiteralPath $deployScript) -and (Test-Path -LiteralPath $deployConfig)
+
+    $taskSystem = Get-ScheduledTask -TaskName 'pc-setup-watchdog' -ErrorAction SilentlyContinue
+    $taskUser = Get-ScheduledTask -TaskName 'pc-setup-watchdog-user' -ErrorAction SilentlyContinue
+    $anyTask = ($null -ne $taskSystem) -or ($null -ne $taskUser)
+
+    if (-not $anyTask) {
+        Warn 'watchdog scheduled tasks not installed on this host; deployment checks skipped'
+    } else {
+        if ($null -eq $taskSystem) { Fail 'pc-setup-watchdog task missing' }
+        else {
+            $before = $failures.Count
+            $p = $taskSystem.Principal
+            if ($p.RunLevel -ne 'Highest') { Fail "pc-setup-watchdog RunLevel=$($p.RunLevel), expected Highest" }
+            if ($p.LogonType -ne 'ServiceAccount') { Fail "pc-setup-watchdog LogonType=$($p.LogonType), expected ServiceAccount (login-independent)" }
+            $arg = [string]$taskSystem.Actions[0].Arguments
+            if ($arg -notmatch 'watchdog\.ps1') { Fail 'pc-setup-watchdog action does not run watchdog.ps1' }
+            if ($arg -notmatch [regex]::Escape($deployScript)) { Fail "pc-setup-watchdog does not point at ProgramData deployment ($deployScript)" }
+            if ($arg -notmatch '-Scope\s+System') { Fail 'pc-setup-watchdog scope is not System' }
+            $hasBoot = @($taskSystem.Triggers | Where-Object { $_.CimClass.CimClassName -match 'BootTrigger' }).Count -gt 0
+            if (-not $hasBoot) { Fail 'pc-setup-watchdog lacks an AtStartup trigger (login-independent boot recovery)' }
+            if ($failures.Count -eq $before) { Pass 'pc-setup-watchdog: SYSTEM/ServiceAccount/Highest, ProgramData script, System scope, AtStartup trigger' }
+        }
+
+        if ($null -eq $taskUser) { Fail 'pc-setup-watchdog-user task missing' }
+        else {
+            $before = $failures.Count
+            $p = $taskUser.Principal
+            if ($p.RunLevel -ne 'Limited') { Fail "pc-setup-watchdog-user RunLevel=$($p.RunLevel), expected Limited" }
+            $arg = [string]$taskUser.Actions[0].Arguments
+            if ($arg -notmatch '-Scope\s+Herdr') { Fail 'pc-setup-watchdog-user scope is not Herdr' }
+            if ($failures.Count -eq $before) { Pass 'pc-setup-watchdog-user: Limited, Herdr scope' }
+        }
+
+        if (-not $deployPresent) {
+            Fail "ProgramData deployment missing: $deployRoot"
+        } else {
+            $dErrs = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($deployScript, [ref]$null, [ref]$dErrs)
+            if ($dErrs.Count -gt 0) { Fail "deployed watchdog.ps1 has $($dErrs.Count) parse errors" }
+            else { Pass 'ProgramData deployment present and parses' }
+        }
+    }
+} finally {
+    Remove-Item -LiteralPath $tempRoot -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+Write-Host ''
+if ($failures.Count -gt 0) {
+    Write-Host ("FAILED: {0} contract violation(s), {1} warning(s)" -f $failures.Count, $warnings.Count)
+    exit 1
+}
+Write-Host ("OK: watchdog contract verified ({0} warning(s))" -f $warnings.Count)
+exit 0
