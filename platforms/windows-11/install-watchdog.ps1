@@ -69,15 +69,121 @@ function Get-ManagedTask {
     Get-ScheduledTask -TaskName $Name -ErrorAction SilentlyContinue
 }
 
-# ProgramData lets any interactive user create folders at its root, so a
-# user-created pc-setup directory would be user-owned and the "protected"
-# deployment could be renamed or replaced by that user. Pin the root to
-# Administrators/SYSTEM full control and Users read+execute so the deployed
-# contract cannot be tampered with from an unelevated session.
-function Protect-ProgramDataRoot {
+# Deployment contract hardening (ADR-0036). The SYSTEM task executes the
+# deployed watchdog.ps1 and LoadFrom's the cached WatchdogMemTrim.dll, so the
+# deployment must be unmodifiable from any non-elevated session. Three
+# properties are enforced, not assumed:
+#
+#   1. Owner: the owner of a directory can always rewrite its DACL, so pinning
+#      rules without fixing ownership leaves the contract one WRITE_DAC away
+#      from tampering. Every managed directory is re-owned to SYSTEM.
+#   2. DACL: after pinning, no Allow rule may grant a non-admin principal
+#      destructive rights (delete/modify/permissions/ownership). Users keep
+#      ReadAndExecute only.
+#   3. Path chain + reparse points: a junction/symlink or a user-owned /
+#      user-writable ancestor above the deployment lets an unelevated user
+#      redirect or replace the whole subtree regardless of leaf ACLs. Every
+#      existing ancestor is verified before anything is written.
+#
+# Pre-existing artifacts are never reused: the deploy directory is recreated
+# outright and any stale WatchdogMemTrim.dll in the state dir is deleted, so
+# a foreign file with a user-writable DACL cannot survive into the contract.
+
+$script:ManagedDirOwner = 'NT AUTHORITY\SYSTEM'
+$script:TrustedOwnerSids = @('S-1-5-18', 'S-1-5-32-544')  # SYSTEM, Administrators
+$script:UntrustedPrincipalPatterns = @(
+    'BUILTIN\Users', 'Everyone', 'NT AUTHORITY\Authenticated Users',
+    'NT AUTHORITY\INTERACTIVE'
+)
+# Rights that let a principal destroy or re-permission existing content.
+# Only leaf rights are listed: composite values like Modify/FullControl would
+# make the mask match every grant. Create/append rights are excluded on
+# purpose — %ProgramData% grants Users "create folders" by OS design and that
+# is exactly why the managed subtree is pinned; it does not weaken the
+# contract because users still cannot delete or re-permission it.
+$script:UntrustedWriteMask = [int]([System.Security.AccessControl.FileSystemRights]::Delete -bor
+    [System.Security.AccessControl.FileSystemRights]::DeleteSubdirectoriesAndFiles -bor
+    [System.Security.AccessControl.FileSystemRights]::DeleteChild -bor
+    [System.Security.AccessControl.FileSystemRights]::ChangePermissions -bor
+    [System.Security.AccessControl.FileSystemRights]::TakeOwnership)
+
+function Test-IsReparsePoint {
+    param([string]$Path)
+    if (-not (Test-Path -LiteralPath $Path)) { return $false }
+    return (([IO.File]::GetAttributes($Path) -band [IO.FileAttributes]::ReparsePoint) -ne 0)
+}
+
+function Get-OwnerSid {
+    param([string]$Path)
+    $acl = Get-Acl -LiteralPath $Path
+    return $acl.GetOwner([System.Security.Principal.SecurityIdentifier]).Value
+}
+
+function Test-DaclGrantsUntrustedWrite {
+    param([string]$Path)
+    $acl = Get-Acl -LiteralPath $Path
+    foreach ($rule in @($acl.Access)) {
+        if ($rule.AccessControlType -ne 'Allow') { continue }
+        $id = [string]$rule.IdentityReference.Value
+        $untrusted = $false
+        foreach ($pat in $script:UntrustedPrincipalPatterns) {
+            if ($id -ieq $pat -or $id -imatch [regex]::Escape($pat)) { $untrusted = $true; break }
+        }
+        # Any user principal that is not a well-known group also counts.
+        if (-not $untrusted -and $id -notmatch '^(NT AUTHORITY|BUILTIN)\\') { $untrusted = $true }
+        if (-not $untrusted) { continue }
+        if ((([int]$rule.FileSystemRights) -band $script:UntrustedWriteMask) -ne 0) { return $true }
+    }
+    return $false
+}
+
+# Verify one existing directory: not a reparse point, owned by a trusted
+# principal, and no DACL write grant to untrusted identities.
+function Assert-TrustedDirectory {
+    param([string]$Path, [string]$What)
+    if (-not (Test-Path -LiteralPath $Path)) { return }
+    if (Test-IsReparsePoint -Path $Path) {
+        Stop-WithError "$What is a reparse point (junction/symlink): $Path — refusing to deploy through it"
+    }
+    $owner = Get-OwnerSid -Path $Path
+    $trustedInstaller = $null
+    try { $trustedInstaller = (New-Object System.Security.Principal.NTAccount('NT SERVICE\TrustedInstaller')).Translate([System.Security.Principal.SecurityIdentifier]).Value } catch { }
+    $trusted = ($script:TrustedOwnerSids -contains $owner) -or ($null -ne $trustedInstaller -and $owner -eq $trustedInstaller)
+    if (-not $trusted) {
+        Stop-WithError "$What owner '$owner' is not SYSTEM/Administrators/TrustedInstaller: $Path — refusing to reuse an untrusted directory"
+    }
+    if (Test-DaclGrantsUntrustedWrite -Path $Path) {
+        Stop-WithError "$What DACL grants destructive rights to a non-admin principal: $Path — refusing to reuse an untrusted directory"
+    }
+}
+
+# Walk every existing ancestor of $Path (inclusive of $Path itself when it
+# exists) up to the volume root. Any reparse point, foreign owner, or
+# untrusted write grant breaks the deployment contract.
+function Assert-TrustedPathChain {
+    param([string]$Path, [string]$What)
+    $current = $Path
+    while (-not [string]::IsNullOrEmpty($current)) {
+        Assert-TrustedDirectory -Path $current -What $What
+        $parent = Split-Path -Parent $current
+        if ([string]::IsNullOrEmpty($parent) -or $parent -eq $current) { break }
+        $current = $parent
+    }
+}
+
+# Pin owner + DACL on a managed directory: owner -> SYSTEM (an owner can
+# always rewrite the DACL, so rules alone are not a boundary), protection
+# enabled, all inherited/existing rules removed, SYSTEM+Administrators
+# Full, Users ReadAndExecute only.
+function Protect-ManagedDirectory {
     param([string]$Path)
     New-Item -ItemType Directory -Force -Path $Path | Out-Null
     $acl = Get-Acl -LiteralPath $Path
+    try {
+        $acl.SetOwner((New-Object System.Security.Principal.NTAccount $script:ManagedDirOwner))
+    } catch {
+        Stop-WithError "could not set owner on $Path to $($script:ManagedDirOwner): $($_.Exception.Message)"
+    }
     $acl.SetAccessRuleProtection($true, $false)
     foreach ($rule in @($acl.Access)) { [void]$acl.RemoveAccessRuleSpecific($rule) }
     foreach ($identity in @('NT AUTHORITY\SYSTEM', 'BUILTIN\Administrators')) {
@@ -155,17 +261,38 @@ Re-run from an Administrator PowerShell:
 To install only the unelevated herdr lane now, pass -UserOnly.
 "@
     }
-    Protect-ProgramDataRoot -Path $programDataRoot
+    # Verify the whole ancestor chain before writing anything: no reparse
+    # point, foreign owner, or untrusted write grant may sit above the
+    # deployment — the SYSTEM task executes from here.
+    Assert-TrustedPathChain -Path $programDataRoot -What 'pc-setup deployment root'
+    Protect-ManagedDirectory -Path $programDataRoot
+    # Never reuse a pre-existing deploy directory: it may carry a user-owned
+    # DACL or foreign files that would survive into the contract. Recreate
+    # it so every artifact inherits the pinned ACL.
+    Assert-TrustedPathChain -Path $deployDir -What 'watchdog deployment'
+    if (Test-Path -LiteralPath $deployDir) {
+        Remove-Item -LiteralPath $deployDir -Recurse -Force
+    }
     New-Item -ItemType Directory -Force -Path $deployDir | Out-Null
     Copy-Item -LiteralPath $sourceScript -Destination $deployScript -Force
     Copy-Item -LiteralPath $sourceConfig -Destination $deployConfig -Force
-    # Pin the ACL on the deployment and System state dirs themselves: the
-    # root pin only covers dirs created afterwards, and a pre-existing
-    # user-owned dir would keep its loose ACL. The cached WatchdogMemTrim.dll
-    # lives in the state dir and is LoadFrom'd by the SYSTEM task — a
-    # user-writable state dir would be a privilege-escalation vector.
-    Protect-ProgramDataRoot -Path $deployDir
-    Protect-ProgramDataRoot -Path $stateSystemDir
+    Protect-ManagedDirectory -Path $deployDir
+    # The cached WatchdogMemTrim.dll lives in the System state dir and is
+    # LoadFrom'd by the SYSTEM task — a user-writable state dir or a stale
+    # user-owned DLL would be a privilege-escalation vector. Pin the state
+    # root and state dir (owner -> SYSTEM, Users read+execute only) and
+    # delete any pre-existing DLL so untrusted code is never reused.
+    $stateRootDir = Split-Path -Parent $stateSystemDir
+    Assert-TrustedPathChain -Path $stateSystemDir -What 'watchdog system state'
+    New-Item -ItemType Directory -Force -Path $stateRootDir | Out-Null
+    Protect-ManagedDirectory -Path $stateRootDir
+    New-Item -ItemType Directory -Force -Path $stateSystemDir | Out-Null
+    Protect-ManagedDirectory -Path $stateSystemDir
+    $staleDll = Join-Path $stateSystemDir 'WatchdogMemTrim.dll'
+    if (Test-Path -LiteralPath $staleDll) {
+        Remove-Item -LiteralPath $staleDll -Force
+        Write-Host "removed stale cached DLL $staleDll (will be recompiled by a healthy tick)"
+    }
     $taskScript = $deployScript
     Write-Host "deployed watchdog to $deployDir"
 } elseif ((Test-Path -LiteralPath $deployScript) -and (Test-Path -LiteralPath $deployConfig)) {

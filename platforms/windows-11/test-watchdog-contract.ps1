@@ -142,6 +142,32 @@ try {
         else { Pass "$name parses" }
     }
 
+    # --- 2b. Deployment ACL contract (static) ----------------------------------
+    # The SYSTEM lane executes the deployed script and LoadFrom's the cached
+    # DLL, so the installer must enforce — not assume — that non-elevated
+    # users cannot modify the deployment: owner pinning, reparse-point and
+    # ancestor-chain verification, no reuse of untrusted artifacts, and
+    # stale-DLL removal. Live ACL verification is part of on-site deployment.
+    $instSrc = Get-Content -LiteralPath $installer -Raw
+    $hardeningMarkers = @(
+        'Assert-TrustedPathChain',   # ancestor chain: reparse/owner/DACL verified
+        'Assert-TrustedDirectory',   # per-directory trust check
+        'Test-IsReparsePoint',       # junction/symlink refusal
+        'SetOwner',                  # owner pinned to SYSTEM (owner can rewrite DACL)
+        'UntrustedWriteMask',        # destructive-rights DACL scan
+        'WatchdogMemTrim.dll'        # stale cached DLL is deleted, never reused
+    )
+    $missing = @($hardeningMarkers | Where-Object { $instSrc -notmatch [regex]::Escape($_) })
+    if ($missing.Count -gt 0) { Fail "installer missing deployment-hardening markers: $($missing -join ', ')" }
+    else { Pass 'installer enforces owner/DACL/reparse/no-reuse deployment contract' }
+    # Ordering: chain assertion must precede the deploy-dir recreation so an
+    # untrusted pre-existing tree is refused before anything is removed.
+    $assertPos = $instSrc.IndexOf('Assert-TrustedPathChain -Path $deployDir')
+    $removePos = if ($assertPos -ge 0) { $instSrc.IndexOf('Remove-Item -LiteralPath $deployDir', $assertPos) } else { -1 }
+    if ($assertPos -lt 0 -or $removePos -lt 0 -or $assertPos -gt $removePos) {
+        Fail 'installer does not verify deploy-dir trust before removing it'
+    } else { Pass 'deploy-dir trust check precedes recreation' }
+
     # --- 3. -Check exit-code and status.json contract --------------------------
     $checkState = Join-Path $tempRoot 'state-check'
     $exit = 75
