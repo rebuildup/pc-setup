@@ -1,0 +1,779 @@
+# Unattended runtime recovery watchdog for network / Tailscale / SSH / herdr
+# (ADR-0036). Runs oneshot from Scheduled Tasks installed by
+# install-watchdog.ps1; there is no resident process between ticks.
+#
+# Contract highlights:
+#   - detection always runs; remediation is staged (one action per subsystem
+#     per tick), cooldown-bound, daily-capped, and deferred entirely while
+#     available memory is below the configured floor;
+#   - preservation: never re-register the Tailscale node, never touch ~/.ssh,
+#     never restart a healthy service (live sessions survive), never install
+#     or upgrade anything, never mutate git checkouts;
+#   - fail closed: an unreadable Tailscale status is "unknown", not "down".
+#
+#   watchdog.ps1 [-Scope System|Herdr|All] [-Check] [-ConfigPath P] [-StateDir D]
+#
+# Exit codes: 0 all healthy, 1 a subsystem remains unhealthy, 3 remediation was
+# deferred (memory pressure) or skipped, 75 another run holds the lock,
+# 2 internal error.
+#
+# Windows PowerShell 5.1 compatible.
+[CmdletBinding()]
+param(
+    [ValidateSet('System', 'Herdr', 'All')]
+    [string]$Scope = 'All',
+    [switch]$Check,
+    [string]$ConfigPath = '',
+    [string]$StateDir = ''
+)
+
+$ErrorActionPreference = 'Continue'
+Set-StrictMode -Version 2.0
+
+# Windows PowerShell 5.1 does not populate $PSScriptRoot while the param block
+# is evaluated (rebuildup/pc-setup#293); resolve script-relative defaults here.
+if (-not $ConfigPath) {
+    if ($env:PC_SETUP_WATCHDOG_CONFIG) { $ConfigPath = $env:PC_SETUP_WATCHDOG_CONFIG }
+    else { $ConfigPath = Join-Path $PSScriptRoot 'watchdog.psd1' }
+}
+if (-not $StateDir) {
+    if ($env:PC_SETUP_STATE_DIR) { $StateDir = $env:PC_SETUP_STATE_DIR }
+    else { $StateDir = Join-Path (Join-Path $env:LOCALAPPDATA 'pc-setup') 'state\watchdog' }
+}
+
+$script:RunStarted = (Get-Date).ToUniversalTime()
+$script:LogDir = $StateDir
+$script:SubStateFile = Join-Path $StateDir 'subsystems.json'
+$script:StatusFile = Join-Path $StateDir 'status.json'
+$script:Actions = New-Object System.Collections.ArrayList
+
+function Get-IsoNow {
+    (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+}
+
+function Write-Log {
+    param([string]$Message)
+    $file = Join-Path $script:LogDir ('watchdog-' + (Get-Date).ToUniversalTime().ToString('yyyyMMdd') + '.log')
+    Add-Content -LiteralPath $file -Value ((Get-IsoNow) + ' ' + $Message) -Encoding UTF8
+}
+
+function Add-Action {
+    param([string]$Subsystem, [string]$Action, [string]$Result, [string]$Detail)
+    $clean = ($Detail -replace "[`t`r`n]", ' ')
+    if ($clean.Length -gt 300) { $clean = $clean.Substring(0, 300) }
+    [void]$script:Actions.Add([pscustomobject]@{
+        at = (Get-IsoNow); subsystem = $Subsystem; action = $Action
+        result = $Result; detail = $clean
+    })
+    Write-Log ("{0} {1} {2} {3}" -f $Subsystem, $Action, $Result, $clean)
+}
+
+# Available physical memory in MiB via the locale-independent perf class.
+# Falls back to Win32_OperatingSystem.FreePhysicalMemory (a lower bound, so
+# the guard stays conservative) when the counter is unavailable.
+function Get-AvailableMemoryMB {
+    try {
+        $perf = Get-CimInstance -ClassName Win32_PerfFormattedData_PerfOS_Memory -ErrorAction Stop
+        if ($null -ne $perf -and $null -ne $perf.AvailableMBytes) {
+            return [int]$perf.AvailableMBytes
+        }
+    } catch { }
+    try {
+        $os = Get-CimInstance -ClassName Win32_OperatingSystem -ErrorAction Stop
+        return [int]($os.FreePhysicalMemory / 1024)
+    } catch {
+        return -1
+    }
+}
+
+# ---------------------------------------------------------------------------
+# Persistent per-subsystem recovery state
+# ---------------------------------------------------------------------------
+
+function Read-SubState {
+    if (-not (Test-Path -LiteralPath $script:SubStateFile)) { return @{} }
+    try {
+        $raw = Get-Content -LiteralPath $script:SubStateFile -Raw -ErrorAction Stop
+        if ([string]::IsNullOrWhiteSpace($raw)) { return @{} }
+        $parsed = $raw | ConvertFrom-Json -ErrorAction Stop
+        $map = @{}
+        foreach ($p in $parsed.PSObject.Properties) {
+            # `extra` is always a hashtable in memory; ConvertFrom-Json turns
+            # it into a PSCustomObject, so normalize it back on load.
+            if ($null -ne $p.Value -and $null -ne $p.Value.extra -and $p.Value.extra -isnot [hashtable]) {
+                $extraMap = @{}
+                foreach ($ep in $p.Value.extra.PSObject.Properties) { $extraMap[$ep.Name] = $ep.Value }
+                $p.Value.extra = $extraMap
+            }
+            $map[$p.Name] = $p.Value
+        }
+        return $map
+    } catch {
+        Write-Log ('subsystems.json unreadable; starting fresh: ' + $_.Exception.Message)
+        return @{}
+    }
+}
+
+function Write-SubState {
+    param([hashtable]$State)
+    $ordered = [ordered]@{}
+    foreach ($k in ($State.Keys | Sort-Object)) { $ordered[$k] = $State[$k] }
+    $tmp = $script:SubStateFile + '.tmp'
+    [System.IO.File]::WriteAllText($tmp, ($ordered | ConvertTo-Json -Depth 6) + "`n", (New-Object System.Text.UTF8Encoding($false)))
+    Move-Item -LiteralPath $tmp -Destination $script:SubStateFile -Force
+}
+
+function Get-SubRecord {
+    param([hashtable]$State, [string]$Name)
+    if (-not $State.ContainsKey($Name)) {
+        $State[$Name] = [pscustomobject]@{
+            status = 'unknown'; detail = ''
+            stage = 0; consecutive_failures = 0
+            last_action = ''; last_action_at = ''
+            actions_date = ''; actions_today = 0
+            extra = @{}
+        }
+    }
+    return $State[$Name]
+}
+
+function Save-SubRecord {
+    param([hashtable]$State, [string]$Name, $Record)
+    $State[$Name] = $Record
+}
+
+# Remediation gate shared by every subsystem. Returns $true when an action may
+# run this tick. Detection is never gated; only actions are.
+function Test-ActionAllowed {
+    param(
+        [hashtable]$State,
+        [string]$Name,
+        [int]$CooldownSeconds,
+        [int]$MaxActionsPerDay
+    )
+    $rec = Get-SubRecord -State $State -Name $Name
+    $today = (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd')
+    if ($rec.actions_date -ne $today) {
+        $rec.actions_date = $today
+        $rec.actions_today = 0
+    }
+    if ([int]$rec.actions_today -ge $MaxActionsPerDay) { return $false }
+    if (-not [string]::IsNullOrEmpty($rec.last_action_at)) {
+        $last = [DateTime]::Parse($rec.last_action_at).ToUniversalTime()
+        if (((Get-Date).ToUniversalTime() - $last).TotalSeconds -lt $CooldownSeconds) {
+            return $false
+        }
+    }
+    return $true
+}
+
+function Register-Action {
+    param([hashtable]$State, [string]$Name, [string]$Action)
+    $rec = Get-SubRecord -State $State -Name $Name
+    $today = (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd')
+    if ($rec.actions_date -ne $today) {
+        $rec.actions_date = $today
+        $rec.actions_today = 0
+    }
+    $rec.actions_today = [int]$rec.actions_today + 1
+    $rec.last_action = $Action
+    $rec.last_action_at = (Get-IsoNow)
+    Save-SubRecord -State $State -Name $Name -Record $rec
+}
+
+# ---------------------------------------------------------------------------
+# Subsystem: network
+# ---------------------------------------------------------------------------
+
+function Test-TcpEndpoint {
+    param([string]$Address, [int]$Port, [int]$TimeoutMs)
+    $client = New-Object System.Net.Sockets.TcpClient
+    try {
+        $iar = $client.BeginConnect($Address, $Port, $null, $null)
+        $ok = $iar.AsyncWaitHandle.WaitOne($TimeoutMs, $false)
+        if (-not $ok) { return $false }
+        $client.EndConnect($iar)
+        return $true
+    } catch {
+        return $false
+    } finally {
+        $client.Close()
+    }
+}
+
+# Returns a health object: @{ ok; stage; detail }
+# stage is the first failing layer: 'route' | 'tcp' | 'dns' | ''
+function Get-NetworkHealth {
+    param([hashtable]$NetCfg)
+    $route = Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue |
+        Select-Object -First 1
+    if ($null -eq $route) {
+        return @{ ok = $false; stage = 'route'; detail = 'no IPv4 default route'; route_alias = '' }
+    }
+    $tcpOk = Test-TcpEndpoint -Address $NetCfg.ProbeTcpAddress -Port $NetCfg.ProbeTcpPort -TimeoutMs $NetCfg.ProbeTimeoutMs
+    if (-not $tcpOk) {
+        return @{ ok = $false; stage = 'tcp'; detail = ("TCP {0}:{1} unreachable" -f $NetCfg.ProbeTcpAddress, $NetCfg.ProbeTcpPort); route_alias = [string]$route.InterfaceAlias }
+    }
+    $dnsOk = $false
+    try {
+        $addrs = [System.Net.Dns]::GetHostAddresses([string]$NetCfg.ProbeHost)
+        $dnsOk = ($null -ne $addrs -and $addrs.Count -gt 0)
+    } catch { $dnsOk = $false }
+    if (-not $dnsOk) {
+        return @{ ok = $false; stage = 'dns'; detail = ("DNS resolution failed for {0}" -f $NetCfg.ProbeHost); route_alias = [string]$route.InterfaceAlias }
+    }
+    return @{ ok = $true; stage = ''; detail = 'route+tcp+dns ok'; route_alias = [string]$route.InterfaceAlias }
+}
+
+function Invoke-NetworkStage {
+    param([string]$Stage, [hashtable]$NetCfg, [hashtable]$State)
+    switch ($Stage) {
+        'FlushDns' {
+            & ipconfig.exe /flushdns *>&1 | Out-Null
+            return "ipconfig /flushdns exit=$LASTEXITCODE"
+        }
+        'RenewDhcp' {
+            & ipconfig.exe /renew *>&1 | Out-Null
+            return "ipconfig /renew exit=$LASTEXITCODE"
+        }
+        'RestartAdapter' {
+            # Prefer the adapter that most recently held the default route;
+            # fall back to the first physical adapter that is not virtual.
+            $name = $null
+            $rec = Get-SubRecord -State $State -Name 'network'
+            if ($rec.extra -and $rec.extra['last_route_alias']) { $name = [string]$rec.extra['last_route_alias'] }
+            if (-not $name) {
+                $adapter = Get-NetAdapter -Physical -ErrorAction SilentlyContinue |
+                    Where-Object { $_.Status -ne 'Disabled' -and $_.InterfaceDescription -notmatch 'Tailscale|Bluetooth|Virtual|Hyper-V|WSL|Loopback' } |
+                    Select-Object -First 1
+                if ($adapter) { $name = $adapter.Name }
+            }
+            if (-not $name) { return 'no candidate adapter found' }
+            Restart-NetAdapter -Name $name -Confirm:$false -ErrorAction Stop
+            return "Restart-NetAdapter $name"
+        }
+        default { return "unknown stage $Stage" }
+    }
+}
+
+function Invoke-NetworkCheck {
+    param([hashtable]$Cfg, [hashtable]$State, [bool]$IsCheck)
+    $name = 'network'
+    $netCfg = $Cfg.Network
+    $health = Get-NetworkHealth -NetCfg $netCfg
+
+    # Remember the route owner for the adapter-restart stage.
+    $rec = Get-SubRecord -State $State -Name $name
+    if (-not $rec.extra) { $rec.extra = @{} }
+    if ($health.route_alias) {
+        $rec.extra['last_route_alias'] = [string]$health.route_alias
+        Save-SubRecord -State $State -Name $name -Record $rec
+    }
+
+    if ($health.ok) {
+        if ($rec.status -ne 'healthy') {
+            $rec.status = 'healthy'; $rec.detail = $health.detail
+            $rec.stage = 0; $rec.consecutive_failures = 0
+            Save-SubRecord -State $State -Name $name -Record $rec
+        }
+        return @{ status = 'healthy'; detail = $health.detail; acted = $false }
+    }
+
+    $rec.status = 'failed'
+    $rec.detail = $health.detail
+    $rec.consecutive_failures = [int]$rec.consecutive_failures + 1
+    Save-SubRecord -State $State -Name $name -Record $rec
+
+    if ($IsCheck) {
+        return @{ status = 'failed'; detail = $health.detail; acted = $false }
+    }
+
+    $stages = @($netCfg.Stages)
+    if ([int]$rec.stage -ge $stages.Count) {
+        Save-SubRecord -State $State -Name $name -Record $rec
+        return @{ status = 'failed'; detail = ("all stages exhausted; last: " + $health.detail); acted = $false }
+    }
+
+    # Skip stages that cannot help the observed failure signature: no route or
+    # no TCP means DNS work is pointless, so start at the DHCP stage.
+    $effectiveStage = [int]$rec.stage
+    if ($health.stage -eq 'route' -and $effectiveStage -lt 2) { $effectiveStage = 2 }
+    if ($health.stage -eq 'tcp' -and $effectiveStage -lt 1) { $effectiveStage = 1 }
+    if ($health.stage -eq 'dns' -and $effectiveStage -gt 0) { $effectiveStage = 0 }
+
+    # Per-stage cooldown: cheap stages share StageCooldownSeconds; the
+    # adapter restart uses its own longer window.
+    $stageName = [string]$stages[$effectiveStage]
+    $cooldown = [int]$netCfg.StageCooldownSeconds
+    if ($stageName -eq 'RestartAdapter') { $cooldown = [int]$netCfg.RestartAdapterCooldownSeconds }
+
+    if (-not (Test-ActionAllowed -State $State -Name $name -CooldownSeconds $cooldown -MaxActionsPerDay ([int]$netCfg.MaxActionsPerDay))) {
+        Save-SubRecord -State $State -Name $name -Record $rec
+        return @{ status = 'failed'; detail = ("deferred: cooldown/cap; " + $health.detail); acted = $false }
+    }
+
+    try {
+        $result = Invoke-NetworkStage -Stage $stageName -NetCfg $netCfg -State $State
+        Register-Action -State $State -Name $name -Action $stageName | Out-Null
+        $rec = Get-SubRecord -State $State -Name $name
+        $rec.stage = $effectiveStage + 1
+        Save-SubRecord -State $State -Name $name -Record $rec
+        Add-Action -Subsystem $name -Action $stageName -Result 'attempted' -Detail $result
+        return @{ status = 'remediating'; detail = ("stage {0}: {1} ({2})" -f $stageName, $result, $health.detail); acted = $true }
+    } catch {
+        Register-Action -State $State -Name $name -Action $stageName | Out-Null
+        $rec = Get-SubRecord -State $State -Name $name
+        $rec.stage = $effectiveStage + 1
+        Save-SubRecord -State $State -Name $name -Record $rec
+        Add-Action -Subsystem $name -Action $stageName -Result 'error' -Detail $_.Exception.Message
+        return @{ status = 'failed'; detail = ("stage {0} threw: {1}" -f $stageName, $_.Exception.Message); acted = $true }
+    }
+}
+
+# ---------------------------------------------------------------------------
+# Subsystem: Tailscale
+# ---------------------------------------------------------------------------
+
+# Same UTF-8 decode contract as setup-tailscale.ps1: native output is decoded
+# with the console code page by default, which mojibakes Health strings on
+# non-UTF-8 consoles and breaks ConvertFrom-Json.
+function Invoke-Utf8Native {
+    param([Parameter(Mandatory)][string]$Command, [Parameter(Mandatory)][string[]]$Arguments)
+    $previousEncoding = $null
+    try {
+        $previousEncoding = [Console]::OutputEncoding
+        [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+    } catch { }
+    try {
+        $output = @(& $Command @Arguments 2>$null)
+        $exitCode = $LASTEXITCODE
+    } finally {
+        if ($null -ne $previousEncoding) {
+            try { [Console]::OutputEncoding = $previousEncoding } catch { }
+        }
+    }
+    return [pscustomobject]@{ Output = $output; ExitCode = $exitCode }
+}
+
+function Get-TailscaleBackendState {
+    param([string]$CliPath)
+    $result = Invoke-Utf8Native -Command $CliPath -Arguments @('status', '--json')
+    if ($result.ExitCode -ne 0 -or $result.Output.Count -eq 0) { return $null }
+    try {
+        $status = (($result.Output -join [Environment]::NewLine) | ConvertFrom-Json)
+        if ($null -eq $status.BackendState) { return $null }
+        return [string]$status.BackendState
+    } catch {
+        return $null
+    }
+}
+
+function Invoke-TailscaleUp {
+    param([string]$CliPath, [int]$TimeoutSeconds)
+    $proc = Start-Process -FilePath $CliPath -ArgumentList @('up', '--timeout=' + $TimeoutSeconds + 's') `
+        -NoNewWindow -PassThru -Wait:$false -RedirectStandardOutput "$env:TEMP\ts-up-$PID.out" -RedirectStandardError "$env:TEMP\ts-up-$PID.err"
+    $finished = $proc.WaitForExit($TimeoutSeconds * 1000)
+    if (-not $finished) {
+        try { $proc.Kill() } catch { }
+        return @{ ok = $false; detail = "tailscale up timed out after ${TimeoutSeconds}s" }
+    }
+    if ($proc.ExitCode -eq 0) { return @{ ok = $true; detail = 'tailscale up exit=0' } }
+    $err = ''
+    try { $err = (Get-Content "$env:TEMP\ts-up-$PID.err" -Raw -ErrorAction Stop) } catch { }
+    if ($err.Length -gt 200) { $err = $err.Substring(0, 200) }
+    return @{ ok = $false; detail = ("tailscale up exit={0} {1}" -f $proc.ExitCode, $err.Trim()) }
+}
+
+function Invoke-TailscaleCheck {
+    param([hashtable]$Cfg, [hashtable]$State, [bool]$IsCheck)
+    $name = 'tailscale'
+    $tsCfg = $Cfg.Tailscale
+    $rec = Get-SubRecord -State $State -Name $name
+
+    $cli = $null
+    if (Test-Path -LiteralPath $tsCfg.CliPath) { $cli = $tsCfg.CliPath }
+    if (-not $cli) {
+        $cmd = Get-Command tailscale -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($cmd) { $cli = [string]$cmd.Source }
+    }
+    if (-not $cli) {
+        $rec.status = 'absent'; $rec.detail = 'tailscale CLI not found'; $rec.stage = 0; $rec.consecutive_failures = 0
+        Save-SubRecord -State $State -Name $name -Record $rec
+        return @{ status = 'absent'; detail = 'tailscale CLI not found'; acted = $false }
+    }
+
+    $service = Get-Service -Name $tsCfg.ServiceName -ErrorAction SilentlyContinue
+    if ($null -eq $service) {
+        $rec.status = 'absent'; $rec.detail = ("service {0} not found" -f $tsCfg.ServiceName)
+        Save-SubRecord -State $State -Name $name -Record $rec
+        return @{ status = 'absent'; detail = $rec.detail; acted = $false }
+    }
+
+    if ($service.Status -ne 'Running') {
+        $rec.status = 'failed'; $rec.detail = ("service {0} is {1}" -f $tsCfg.ServiceName, $service.Status)
+        $rec.consecutive_failures = [int]$rec.consecutive_failures + 1
+        Save-SubRecord -State $State -Name $name -Record $rec
+        if ($IsCheck) { return @{ status = 'failed'; detail = $rec.detail; acted = $false } }
+        if (-not (Test-ActionAllowed -State $State -Name $name -CooldownSeconds 60 -MaxActionsPerDay ([int]$tsCfg.MaxActionsPerDay))) {
+            return @{ status = 'failed'; detail = 'deferred: cooldown/cap'; acted = $false }
+        }
+        try {
+            Start-Service -Name $tsCfg.ServiceName -ErrorAction Stop
+            Register-Action -State $State -Name $name -Action 'StartService' | Out-Null
+            $rec = Get-SubRecord -State $State -Name $name
+            $rec.stage = 1
+            Save-SubRecord -State $State -Name $name -Record $rec
+            Add-Action -Subsystem $name -Action 'StartService' -Result 'attempted' -Detail "service was $($service.Status)"
+            return @{ status = 'remediating'; detail = 'service start attempted'; acted = $true }
+        } catch {
+            Register-Action -State $State -Name $name -Action 'StartService' | Out-Null
+            Add-Action -Subsystem $name -Action 'StartService' -Result 'error' -Detail $_.Exception.Message
+            return @{ status = 'failed'; detail = ('Start-Service threw: ' + $_.Exception.Message); acted = $true }
+        }
+    }
+
+    $backend = Get-TailscaleBackendState -CliPath $cli
+    if ($null -eq $backend) {
+        # Fail closed: unknown state is not "down". Reporting only; no action.
+        $rec.status = 'unknown'; $rec.detail = 'tailscale status --json unavailable or unparseable'
+        $rec.consecutive_failures = 0
+        Save-SubRecord -State $State -Name $name -Record $rec
+        return @{ status = 'unknown'; detail = $rec.detail; acted = $false }
+    }
+
+    if ($backend -eq 'Running') {
+        if ($rec.status -ne 'healthy') {
+            $rec.status = 'healthy'; $rec.detail = 'BackendState=Running'; $rec.stage = 0; $rec.consecutive_failures = 0
+            Save-SubRecord -State $State -Name $name -Record $rec
+        }
+        return @{ status = 'healthy'; detail = 'BackendState=Running'; acted = $false }
+    }
+
+    if ($backend -ne 'Stopped') {
+        # NeedsLogin / NeedsMachineAuth / NoState etc. need human auth; the
+        # watchdog must not re-register or force re-auth (node identity).
+        $rec.status = 'auth-required'; $rec.detail = ("BackendState={0}; human auth required" -f $backend)
+        $rec.consecutive_failures = 0
+        Save-SubRecord -State $State -Name $name -Record $rec
+        return @{ status = 'auth-required'; detail = $rec.detail; acted = $false }
+    }
+
+    # BackendState == Stopped: recoverable with existing node state.
+    $rec.status = 'failed'; $rec.detail = 'BackendState=Stopped'
+    $rec.consecutive_failures = [int]$rec.consecutive_failures + 1
+    Save-SubRecord -State $State -Name $name -Record $rec
+    if ($IsCheck) { return @{ status = 'failed'; detail = $rec.detail; acted = $false } }
+    if (-not (Test-ActionAllowed -State $State -Name $name -CooldownSeconds 120 -MaxActionsPerDay ([int]$tsCfg.MaxActionsPerDay))) {
+        return @{ status = 'failed'; detail = 'deferred: cooldown/cap'; acted = $false }
+    }
+    $up = Invoke-TailscaleUp -CliPath $cli -TimeoutSeconds ([int]$tsCfg.UpTimeoutSeconds)
+    Register-Action -State $State -Name $name -Action 'TailscaleUp' | Out-Null
+    $rec = Get-SubRecord -State $State -Name $name
+    $rec.stage = 1
+    Save-SubRecord -State $State -Name $name -Record $rec
+    if ($up.ok) {
+        Add-Action -Subsystem $name -Action 'TailscaleUp' -Result 'attempted' -Detail $up.detail
+        return @{ status = 'remediating'; detail = $up.detail; acted = $true }
+    }
+    Add-Action -Subsystem $name -Action 'TailscaleUp' -Result 'error' -Detail $up.detail
+    return @{ status = 'failed'; detail = $up.detail; acted = $true }
+}
+
+# ---------------------------------------------------------------------------
+# Subsystem: sshd (OpenSSH server)
+# ---------------------------------------------------------------------------
+
+function Test-SshPort {
+    param([int]$Port)
+    $listeners = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue
+    return ($null -ne $listeners -and @($listeners).Count -gt 0)
+}
+
+function Invoke-SshdCheck {
+    param([hashtable]$Cfg, [hashtable]$State, [bool]$IsCheck)
+    $name = 'sshd'
+    $sshCfg = $Cfg.Sshd
+    $rec = Get-SubRecord -State $State -Name $name
+
+    $service = Get-Service -Name $sshCfg.ServiceName -ErrorAction SilentlyContinue
+    if ($null -eq $service) {
+        $rec.status = 'absent'; $rec.detail = ("service {0} not found" -f $sshCfg.ServiceName)
+        Save-SubRecord -State $State -Name $name -Record $rec
+        return @{ status = 'absent'; detail = $rec.detail; acted = $false }
+    }
+
+    if ($service.Status -ne 'Running') {
+        $rec.status = 'failed'; $rec.detail = ("service {0} is {1}" -f $sshCfg.ServiceName, $service.Status)
+        $rec.consecutive_failures = [int]$rec.consecutive_failures + 1
+        Save-SubRecord -State $State -Name $name -Record $rec
+        if ($IsCheck) { return @{ status = 'failed'; detail = $rec.detail; acted = $false } }
+        if (-not (Test-ActionAllowed -State $State -Name $name -CooldownSeconds 60 -MaxActionsPerDay ([int]$sshCfg.MaxActionsPerDay))) {
+            return @{ status = 'failed'; detail = 'deferred: cooldown/cap'; acted = $false }
+        }
+        try {
+            Start-Service -Name $sshCfg.ServiceName -ErrorAction Stop
+            Register-Action -State $State -Name $name -Action 'StartService' | Out-Null
+            $rec = Get-SubRecord -State $State -Name $name
+            Save-SubRecord -State $State -Name $name -Record $rec
+            Add-Action -Subsystem $name -Action 'StartService' -Result 'attempted' -Detail "service was $($service.Status)"
+            return @{ status = 'remediating'; detail = 'service start attempted'; acted = $true }
+        } catch {
+            Register-Action -State $State -Name $name -Action 'StartService' | Out-Null
+            Add-Action -Subsystem $name -Action 'StartService' -Result 'error' -Detail $_.Exception.Message
+            return @{ status = 'failed'; detail = ('Start-Service threw: ' + $_.Exception.Message); acted = $true }
+        }
+    }
+
+    $listening = Test-SshPort -Port ([int]$sshCfg.Port)
+    if ($listening) {
+        if ($rec.status -ne 'healthy') {
+            $rec.status = 'healthy'; $rec.detail = ("service running, port {0} listening" -f $sshCfg.Port)
+            $rec.consecutive_failures = 0
+            if (-not $rec.extra) { $rec.extra = @{} }
+            $rec.extra['wedge_count'] = 0
+            Save-SubRecord -State $State -Name $name -Record $rec
+        }
+        return @{ status = 'healthy'; detail = $rec.detail; acted = $false }
+    }
+
+    # Service Running but nothing listens: a wedge. Restarting drops every live
+    # SSH session, so it stays opt-in (Sshd.RestartOnWedge) and thresholded.
+    if (-not $rec.extra) { $rec.extra = @{} }
+    $wedgeCount = [int]$rec.extra['wedge_count'] + 1
+    $rec.extra['wedge_count'] = $wedgeCount
+    $rec.status = 'wedge'; $rec.detail = ("service running but port {0} not listening (wedge #{1})" -f $sshCfg.Port, $wedgeCount)
+    Save-SubRecord -State $State -Name $name -Record $rec
+
+    $canRestart = [bool]$sshCfg.RestartOnWedge -and $wedgeCount -ge [int]$sshCfg.WedgeThreshold
+    if ($IsCheck -or -not $canRestart) {
+        return @{ status = 'wedge'; detail = $rec.detail + $(if ($canRestart) { '' } else { '; restart disabled or below threshold' }); acted = $false }
+    }
+    if (-not (Test-ActionAllowed -State $State -Name $name -CooldownSeconds 300 -MaxActionsPerDay ([int]$sshCfg.MaxActionsPerDay))) {
+        return @{ status = 'wedge'; detail = 'deferred: cooldown/cap'; acted = $false }
+    }
+    try {
+        Restart-Service -Name $sshCfg.ServiceName -Force -ErrorAction Stop
+        Register-Action -State $State -Name $name -Action 'RestartService' | Out-Null
+        $rec = Get-SubRecord -State $State -Name $name
+        if (-not $rec.extra) { $rec.extra = @{} }
+        $rec.extra['wedge_count'] = 0
+        Save-SubRecord -State $State -Name $name -Record $rec
+        Add-Action -Subsystem $name -Action 'RestartService' -Result 'attempted' -Detail "wedge #$wedgeCount, port $($sshCfg.Port) silent"
+        return @{ status = 'remediating'; detail = 'service restart attempted (wedge)'; acted = $true }
+    } catch {
+        Register-Action -State $State -Name $name -Action 'RestartService' | Out-Null
+        Add-Action -Subsystem $name -Action 'RestartService' -Result 'error' -Detail $_.Exception.Message
+        return @{ status = 'wedge'; detail = ('Restart-Service threw: ' + $_.Exception.Message); acted = $true }
+    }
+}
+
+# ---------------------------------------------------------------------------
+# Subsystem: herdr (user-level; owned by the Limited scheduled task)
+# ---------------------------------------------------------------------------
+
+function Resolve-HerdrExe {
+    $cmd = Get-Command herdr -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($cmd) { return [string]$cmd.Source }
+    $shim = Join-Path $env:LOCALAPPDATA 'mise\shims\herdr.exe'
+    if (Test-Path -LiteralPath $shim) { return $shim }
+    $root = Join-Path $env:LOCALAPPDATA 'mise\installs'
+    if (Test-Path -LiteralPath $root) {
+        $candidate = Get-ChildItem -LiteralPath $root -Directory -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -like 'github-herdrdev-herdr*' -or $_.Name -like 'aqua-*herdr*' } |
+            Sort-Object Name -Descending | Select-Object -First 1
+        if ($candidate) {
+            $exe = Get-ChildItem -LiteralPath $candidate.FullName -Recurse -Filter 'herdr.exe' -ErrorAction SilentlyContinue |
+                Sort-Object FullName -Descending | Select-Object -First 1
+            if ($exe) { return $exe.FullName }
+        }
+    }
+    return $null
+}
+
+function Get-HerdrServerRunning {
+    param([string]$Exe)
+    $out = & $Exe status 2>$null
+    if ($LASTEXITCODE -ne 0 -or -not $out) { return $false }
+    $text = ($out -join "`n")
+    if ($text -match '(?ms)^server:\s*\r?\n(?:\s+.*\r?\n)*?\s+status:\s*(\S+)') {
+        return ($Matches[1] -eq 'running')
+    }
+    return $false
+}
+
+function Invoke-HerdrCheck {
+    param([hashtable]$Cfg, [hashtable]$State, [bool]$IsCheck)
+    $name = 'herdr'
+    $hdCfg = $Cfg.Herdr
+    $rec = Get-SubRecord -State $State -Name $name
+
+    $exe = Resolve-HerdrExe
+    if (-not $exe) {
+        $rec.status = 'absent'; $rec.detail = 'herdr executable not found'; $rec.stage = 0; $rec.consecutive_failures = 0
+        Save-SubRecord -State $State -Name $name -Record $rec
+        return @{ status = 'absent'; detail = $rec.detail; acted = $false }
+    }
+
+    if (Get-HerdrServerRunning -Exe $exe) {
+        if ($rec.status -ne 'healthy') {
+            $rec.status = 'healthy'; $rec.detail = 'herdr server running'; $rec.stage = 0; $rec.consecutive_failures = 0
+            Save-SubRecord -State $State -Name $name -Record $rec
+        }
+        return @{ status = 'healthy'; detail = 'herdr server running'; acted = $false }
+    }
+
+    $rec.status = 'failed'; $rec.detail = 'herdr server not running'
+    $rec.consecutive_failures = [int]$rec.consecutive_failures + 1
+    Save-SubRecord -State $State -Name $name -Record $rec
+    if ($IsCheck) { return @{ status = 'failed'; detail = $rec.detail; acted = $false } }
+    if (-not (Test-ActionAllowed -State $State -Name $name -CooldownSeconds 120 -MaxActionsPerDay ([int]$hdCfg.MaxActionsPerDay))) {
+        return @{ status = 'failed'; detail = 'deferred: cooldown/cap'; acted = $false }
+    }
+
+    try {
+        # Spawn detached and hidden. The scheduled task is Limited, so the
+        # server never inherits elevation and unelevated clients keep control.
+        Start-Process -FilePath $exe -ArgumentList 'server' -WindowStyle Hidden | Out-Null
+        Register-Action -State $State -Name $name -Action 'StartServer' | Out-Null
+        $rec = Get-SubRecord -State $State -Name $name
+        $rec.stage = 1
+        Save-SubRecord -State $State -Name $name -Record $rec
+        Add-Action -Subsystem $name -Action 'StartServer' -Result 'attempted' -Detail 'spawned herdr server (detached)'
+
+        # Bounded in-run verification: poll until the server reports running.
+        $deadline = (Get-Date).AddSeconds([int]$hdCfg.StartTimeoutSeconds)
+        $up = $false
+        while ((Get-Date) -lt $deadline) {
+            Start-Sleep -Milliseconds 1000
+            if (Get-HerdrServerRunning -Exe $exe) { $up = $true; break }
+        }
+        if ($up) {
+            $rec = Get-SubRecord -State $State -Name $name
+            $rec.status = 'healthy'; $rec.detail = 'herdr server running (recovered this run)'
+            $rec.stage = 0; $rec.consecutive_failures = 0
+            Save-SubRecord -State $State -Name $name -Record $rec
+            return @{ status = 'healthy'; detail = $rec.detail; acted = $true }
+        }
+        return @{ status = 'remediating'; detail = 'server spawn attempted; not yet confirmed'; acted = $true }
+    } catch {
+        Register-Action -State $State -Name $name -Action 'StartServer' | Out-Null
+        Add-Action -Subsystem $name -Action 'StartServer' -Result 'error' -Detail $_.Exception.Message
+        return @{ status = 'failed'; detail = ('Start-Process threw: ' + $_.Exception.Message); acted = $true }
+    }
+}
+
+# ---------------------------------------------------------------------------
+# Main
+# ---------------------------------------------------------------------------
+
+function Invoke-Main {
+    if (-not (Test-Path -LiteralPath $ConfigPath)) {
+        throw "watchdog config not found: $ConfigPath"
+    }
+    $cfg = Import-PowerShellDataFile -LiteralPath $ConfigPath
+    New-Item -ItemType Directory -Force -Path $StateDir | Out-Null
+    Write-Log ("run start scope={0} check={1}" -f $Scope, [bool]$Check)
+
+    $availableMB = Get-AvailableMemoryMB
+    $deferBelow = [int]$cfg.Watchdog.Memory.DeferRemediationBelowMB
+    $memoryDeferred = ($availableMB -ge 0 -and $availableMB -lt $deferBelow)
+    if ($memoryDeferred) {
+        Write-Log ("memory guard: available {0} MiB < {1} MiB; detection only" -f $availableMB, $deferBelow)
+    }
+
+    $state = Read-SubState
+    $results = New-Object System.Collections.ArrayList
+    $effectiveCheck = [bool]$Check -or $memoryDeferred
+
+    $runSubsystem = {
+        param($name, $enabled, [scriptblock]$body)
+        if (-not $enabled) { return }
+        try {
+            $r = & $body
+            [void]$results.Add([pscustomobject]@{ name = $name; status = $r.status; detail = $r.detail; acted = $r.acted })
+        } catch {
+            [void]$results.Add([pscustomobject]@{ name = $name; status = 'error'; detail = $_.Exception.Message; acted = $false })
+            Add-Action -Subsystem $name -Action 'check' -Result 'error' -Detail $_.Exception.Message
+        }
+    }
+
+    $isSystem = ($Scope -eq 'System' -or $Scope -eq 'All')
+    $isHerdr = ($Scope -eq 'Herdr' -or $Scope -eq 'All')
+
+    if ($isSystem) {
+        & $runSubsystem 'network' ([bool]$cfg.Network.Enabled) { Invoke-NetworkCheck -Cfg $cfg -State $state -IsCheck $effectiveCheck }
+        & $runSubsystem 'tailscale' ([bool]$cfg.Tailscale.Enabled) { Invoke-TailscaleCheck -Cfg $cfg -State $state -IsCheck $effectiveCheck }
+        & $runSubsystem 'sshd' ([bool]$cfg.Sshd.Enabled) { Invoke-SshdCheck -Cfg $cfg -State $state -IsCheck $effectiveCheck }
+    }
+    if ($isHerdr) {
+        & $runSubsystem 'herdr' ([bool]$cfg.Herdr.Enabled) { Invoke-HerdrCheck -Cfg $cfg -State $state -IsCheck $effectiveCheck }
+    }
+
+    # Detection mutations (failure counters, wedge counts, stage hints) are
+    # persisted only on real runs. -Check and memory-deferred runs evaluate
+    # against live state but must not corrupt the recovery bookkeeping.
+    if (-not $effectiveCheck) {
+        Write-SubState -State $state
+    }
+
+    $unhealthy = @($results | Where-Object { $_.status -in @('failed', 'wedge', 'unknown', 'auth-required', 'error') })
+    $deferred = @($results | Where-Object { $_.detail -match 'deferred' })
+
+    $report = [pscustomobject]@{
+        schema = 1
+        platform = 'windows-11'
+        scope = $Scope
+        check_only = [bool]$Check
+        memory_deferred = $memoryDeferred
+        available_memory_mb = $availableMB
+        generated_at = (Get-IsoNow)
+        subsystems = @($results)
+        actions = @($script:Actions)
+    }
+    $tmp = $script:StatusFile + '.tmp'
+    [System.IO.File]::WriteAllText($tmp, ($report | ConvertTo-Json -Depth 6) + "`n", (New-Object System.Text.UTF8Encoding($false)))
+    Move-Item -LiteralPath $tmp -Destination $script:StatusFile -Force
+
+    if ($memoryDeferred) { return 3 }
+    if ($unhealthy.Count -gt 0) { return 1 }
+    if ($deferred.Count -gt 0) { return 3 }
+    return 0
+}
+
+# One mutex per privilege lane: the elevated System task and the Limited
+# Herdr task may run concurrently, but two runs of the same lane must not.
+$lanes = @()
+if ($Scope -eq 'System' -or $Scope -eq 'All') { $lanes += 'system' }
+if ($Scope -eq 'Herdr' -or $Scope -eq 'All') { $lanes += 'herdr' }
+$mutexes = @()
+$ownedAll = $true
+foreach ($lane in $lanes) {
+    $m = New-Object System.Threading.Mutex($false, ('Local\pc-setup-watchdog-' + $lane))
+    if ($m.WaitOne(0)) {
+        $mutexes += $m
+    } else {
+        $ownedAll = $false
+        $m.Dispose()
+        break
+    }
+}
+$exitCode = 0
+try {
+    if (-not $ownedAll) {
+        Write-Host 'another watchdog run holds the lock'
+        $exitCode = 75
+    } else {
+        try {
+            $exitCode = Invoke-Main
+        } catch {
+            Write-Host ('watchdog failed: ' + $_.Exception.Message)
+            $exitCode = 2
+        }
+    }
+} finally {
+    foreach ($m in $mutexes) {
+        try { $m.ReleaseMutex() } catch { }
+        $m.Dispose()
+    }
+}
+exit $exitCode
