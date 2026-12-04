@@ -24,7 +24,10 @@ param(
     # (DOTFILES_REPO_URL, default below). The checkout is refused, and its link.ps1 is
     # never run, when its origin differs.
     [string]$DotfilesRepoUrl = $(if ($env:DOTFILES_REPO_URL) { $env:DOTFILES_REPO_URL } else { 'https://github.com/rebuildup/dotfiles.git' }),
-    [string]$StateDir = $(if ($env:PC_SETUP_STATE_DIR) { $env:PC_SETUP_STATE_DIR } else { Join-Path (Join-Path $env:LOCALAPPDATA 'pc-setup') 'state' })
+    [string]$StateDir = $(if ($env:PC_SETUP_STATE_DIR) { $env:PC_SETUP_STATE_DIR } else { Join-Path (Join-Path $env:LOCALAPPDATA 'pc-setup') 'state' }),
+    # WSL distro that bare `wsl` should launch. The per-distro default user is
+    # owned by platforms/ubuntu-wsl/configure-wsl.sh inside the distro.
+    [string]$WslDefaultDistro = $(if ($env:PC_SETUP_WSL_DEFAULT_DISTRO) { $env:PC_SETUP_WSL_DEFAULT_DISTRO } else { 'Ubuntu' })
 )
 
 $ErrorActionPreference = 'Continue'
@@ -611,6 +614,45 @@ function Invoke-Step {
     }
 }
 
+# wsl-default: keep the WSL distro that a bare `wsl` launch starts pinned to
+# the development distro (Ubuntu). The per-distro default user is configured
+# inside the distro by platforms/ubuntu-wsl/configure-wsl.sh.
+function Invoke-WslDefault {
+    param([string]$Distro)
+    if (-not (Get-Command wsl.exe -CommandType Application -ErrorAction SilentlyContinue)) {
+        Add-Step 'wsl-default' 'skipped' 'wsl.exe not found'
+        return
+    }
+    # wsl.exe -l/-v writes UTF-16LE regardless of the console code page;
+    # decode it as Unicode or the names arrive spaced-out and unmatchable.
+    $savedEncoding = [Console]::OutputEncoding
+    try {
+        [Console]::OutputEncoding = [System.Text.Encoding]::Unicode
+        $names = (& wsl.exe -l -q 2>$null | Out-String)
+        $verbose = (& wsl.exe -l -v 2>$null | Out-String)
+    } finally {
+        [Console]::OutputEncoding = $savedEncoding
+    }
+    if (-not $names -or $names -notmatch ('(^|\s)' + [regex]::Escape($Distro) + '(\s|$)')) {
+        Add-Step 'wsl-default' 'skipped' ("distro '" + $Distro + "' is not registered")
+        return
+    }
+    $current = $null
+    foreach ($line in ($verbose -split "`r?`n")) {
+        if ($line -match '^\s*\*\s+(\S+)') { $current = $Matches[1]; break }
+    }
+    if ($current -eq $Distro) {
+        Add-Step 'wsl-default' 'ok' ('default distro is ' + $Distro)
+        return
+    }
+    & wsl.exe --set-default $Distro | Out-Null
+    if ($LASTEXITCODE -eq 0) {
+        Add-Step 'wsl-default' 'ok' ('default distro ' + $(if ($current) { $current } else { 'unknown' }) + ' -> ' + $Distro)
+    } else {
+        Add-Step 'wsl-default' 'error' ('wsl.exe --set-default exited ' + $LASTEXITCODE)
+    }
+}
+
 # dev-hygiene: daily reclamation of stale regenerable build dirs in everyday
 # dev checkouts (ADR-0034). Mirrors run_dev_hygiene in scripts/converge.sh:
 # converge runs hourly, so a stamp file gates the run to roughly once per day.
@@ -655,6 +697,7 @@ function Invoke-Main {
     Set-Content -LiteralPath $script:LogFile -Value ('converge started ' + $script:RunStarted) -Encoding UTF8
 
     Invoke-Step 'deploy-sync' { Sync-Deploy }
+    Invoke-Step 'wsl-default' { Invoke-WslDefault -Distro $WslDefaultDistro }
     Invoke-Step 'mise-apply' { Invoke-MiseApply }
     Invoke-Step 'user-path' { Invoke-UserPath }
     Invoke-Step 'dsh-declaration' { Test-DshDeclaration }

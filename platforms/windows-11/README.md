@@ -177,6 +177,34 @@ status が取得・parse できない場合は **fail closed** とし、node 登
 
 詳細な authority / recovery boundary は [ADR-0011](../../docs/adr/ADR-0011.md) を参照。
 
+### WSL の default distro
+
+引数なしの `wsl` は Windows 側の default distro を起動する。`converge.ps1` の `wsl-default` step がこれを `Ubuntu` に収束させる（`wsl.exe -l -v` の `*` マーカーを確認し、異なれば `wsl.exe --set-default` を実行）。distro 名は `-WslDefaultDistro` 引数または `PC_SETUP_WSL_DEFAULT_DISTRO` で変更できる。対象 distro が未登録なら skip、`wsl.exe` 非搭載でも skip する。
+
+default *user* は distro 内側の `/etc/wsl.conf` が持ち、`platforms/ubuntu-wsl/configure-wsl.sh` が bootstrap 時に `[user] default=<起動ユーザー>` を冪等に書き込む。変更は次回 distro 起動（`wsl --terminate` / `wsl --shutdown`）から有効。
+
+## Unattended runtime recovery (watchdog)
+
+network / Tailscale / SSH (sshd) / herdr の runtime 死活を無人で検出・段階復旧する watchdog を `watchdog.ps1` + `watchdog.psd1` + `install-watchdog.ps1` で管理する。契約の正本は [ADR-0036](../../docs/adr/ADR-0036.md)。
+
+```powershell
+# 管理者 shell で 1 回だけ実行 (SYSTEM task 登録 + ProgramData 配備に昇格が必要)
+pwsh -NoProfile -ExecutionPolicy Bypass -File platforms/windows-11/install-watchdog.ps1
+
+# 検出のみ (復旧 action なし)
+pwsh -NoProfile -File platforms/windows-11/watchdog.ps1 -Scope All -Check
+
+# 契約テスト (非破壊。task 未配備の環境では live-state 検査を skip)
+pwsh -NoProfile -File platforms/windows-11/test-watchdog-contract.ps1
+```
+
+- 2 つの Scheduled Task を登録する: `pc-setup-watchdog` (SYSTEM / ServiceAccount / Highest: network/Tailscale/sshd。**ログイン非依存**で AtStartup + 繰り返し) と `pc-setup-watchdog-user` (Limited / Interactive: herdr server ensure。user session 必須のためログイン依存)。herdr server が unelevated でなければ通常 client が制御できないため、権限 lane を分ける。
+- 実行体は `%ProgramData%\pc-setup\watchdog\` へ配備され (ACL: Administrators/SYSTEM=Full、Users=Read&Execute)、両 task はその copy を指す。作業 checkout の branch 切替・削除に依存しない。watchdog.ps1/psd1 の変更は installer 再実行で deploy copy を refresh する。
+- state は lane 別: System lane は `%ProgramData%\pc-setup\state\watchdog\`、Herdr lane は `%LOCALAPPDATA%\pc-setup\state\watchdog\` (`status.json` / `subsystems.json` / 日次 log)。
+- 復旧は 1 tick 1 action の段階式で、cooldown・日次上限・メモリガードを持つ。ガードは hard floor (available < `DeferRemediationBelowMB` または free commit < `DeferCommitFreeBelowMB` で検出のみ + CLI probe の light-mode 化) と expensive-action floor (`DeferExpensiveActionBelowMB` 未満では herdr spawn / tailscale up / adapter restart のみ延期) の 2 段。hard floor 発動時は `Memory.Relief` が bounded な `EmptyWorkingSet` trim (レビュー済み `AllowedProcesses` のみ、最大 `MaxTrimPerRun` 件、kill なし・接続維持、除外 list 優先 + cooldown/日次 cap) で物理 RAM を実際に回収する — P/Invoke shim は `WatchdogMemTrim.dll` に cache され健全 tick が compile を warm し、枯渇時に csc を spawn しない。bookkeeping は `memory-relief.json` に分離。status.json の `memory` object が top consumer を記録し、日次 log は `LogRetentionDays` で回収する。network は disabled adapter の wedge を `Enable-NetAdapter` で先に処理してから `FlushDns` → `RenewDhcp` → `RestartAdapter` の stage ladder に入る。Tailscale node 再登録・`~/.ssh` 変更・健全 service の restart は行わない (保全契約は ADR-0036 §4)。
+- action 後は `PostActionVerifySeconds` 後に 1 回だけ `-IsCheck` 再検証し、`failed`/`wedge` なら `RetryDelaySeconds` 後に cooldown bypass の bounded retry を 1 回だけ実行する (`RetryFailedVerify`)。sshd wedge は banner probe で検出し、`RestartOnWedge=$true` でも established SSH session が 1 本でもあれば restart を延期する (session 切断を伴わない)。System lane task は昇格配備時に NetworkProfile 10000/10001 と SCM 7034 の event trigger を持つ (polling を置き換えず補完)。
+- 復旧時間目標 (単一 fault で外部接続 ≤ 4〜5 分、検出間隔 180s が正本) は ADR-0036 §8。event 駆動の復旧 (SCM failure action / post-action verify + retry / event trigger / SCM 原因記録) は §7。
+
 ## dotfiles
 
 `~/.dotfiles` のcheckout自体はmiseが用意する。

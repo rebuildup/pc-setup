@@ -32,9 +32,9 @@ for path in ("bootstrap.sh", "bootstrap.ps1", "platforms/nixos/flake.nix"):
     assert "src/pc-setup" not in source and r"src\pc-setup" not in source, path
     assert "non-main bootstrap requires a separate PC_SETUP_DIR" in source, path
 
-assert "$HOME/.local/share/pc-setup/deploy" in Path("bootstrap.sh").read_text()
-assert "$HOME/.local/share/pc-setup/deploy" in Path("platforms/nixos/flake.nix").read_text()
-assert r"pc-setup\deploy" in Path("bootstrap.ps1").read_text()
+assert "$HOME/.local/share/pc-setup/deploy" in Path("bootstrap.sh").read_text(encoding="utf-8")
+assert "$HOME/.local/share/pc-setup/deploy" in Path("platforms/nixos/flake.nix").read_text(encoding="utf-8")
+assert r"pc-setup\deploy" in Path("bootstrap.ps1").read_text(encoding="utf-8")
 PY
 
 printf 'Checking bash syntax...\n'
@@ -667,6 +667,18 @@ if command -v pwsh >/dev/null 2>&1; then
   # entry points restore the machine's module path (rebuildup/pc-setup#287).
   pwsh -NoProfile -NonInteractive -File scripts/test-ps-module-path.ps1
 fi
+
+printf 'Checking the bare-wsl default environment contract...\n'
+# A bare `wsl` launch must land on the development distro as the development
+# user: the Windows converge pins the default distro (wsl-default step) and
+# the in-distro bootstrap writes [user] default= into /etc/wsl.conf via
+# platforms/ubuntu-wsl/configure-wsl.sh (rebuildup/pc-setup#400).
+grep -Fq 'configure-wsl.sh' bootstrap.sh
+grep -Fq 'wsl-default' platforms/windows-11/converge.ps1
+grep -Fq 'Invoke-WslDefault' platforms/windows-11/converge.ps1
+grep -Fq -- '--set-default' platforms/windows-11/converge.ps1
+grep -Fq 'PC_SETUP_WSL_DEFAULT_DISTRO' platforms/windows-11/converge.ps1
+grep -Fq '[user]' platforms/ubuntu-wsl/configure-wsl.sh
 
 printf 'Checking executable bits...\n'
 for script in "${shell_scripts[@]}"; do

@@ -94,6 +94,15 @@ prepare_host_package_manager() {
 
   log "Preparing APT repositories"
   bash "$prepare_script"
+
+  local configure_script="$checkout_dir/platforms/ubuntu-wsl/configure-wsl.sh"
+  if [[ ! -f "$configure_script" ]]; then
+    printf 'WSL configuration script is missing from checkout: %s\n' "$configure_script" >&2
+    exit 1
+  fi
+
+  log "Configuring WSL default user"
+  bash "$configure_script"
 }
 
 install_git_if_needed
