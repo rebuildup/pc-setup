@@ -99,6 +99,22 @@ dir_size_kib() {
   du -sk "$1" 2>/dev/null | awk '{print $1}'
 }
 
+# Freshness of a worktree based on its files. The artifact phase removes
+# build-output directories from the same checkout, which updates the
+# directory timestamps, so only files count when a worktree is judged quiet.
+worktree_freshness() {
+  local out rc
+  out=$(find "$1" -xdev -type f -mmin "-$2" -print -quit 2>/dev/null)
+  rc=$?
+  if [ "$rc" -ne 0 ]; then
+    echo unknown
+  elif [ -n "$out" ]; then
+    echo fresh
+  else
+    echo stale
+  fi
+}
+
 # Decides whether the build-output directory $2 inside checkout $1 can be
 # reclaimed. Only a directory that holds no git-tracked file is regenerable
 # build output; anything the repository tracks belongs to the repository.
@@ -180,7 +196,8 @@ physical_path() {
 # commits live on the remote and dropping the local branch is a separate
 # decision.
 retire_worktree() {
-  local path="$1" gitdir branch sha repo_root slug prs state size
+  local path="$1" gitdir branch sha repo_root slug prs state size remote
+  local ignored entry base lsof_out lsof_err
   gitdir=$(git -C "$path" rev-parse --absolute-git-dir 2>/dev/null) || return 0
   case "$gitdir" in
     */worktrees/*) ;;
@@ -194,32 +211,70 @@ retire_worktree() {
     log "keep $path (uncommitted or untracked content)"
     return 0
   fi
+  # `git worktree remove` also deletes files that git ignores, and ignored
+  # files are not recoverable from the branch. Only regenerable build output
+  # may be dropped unnoticed; anything else keeps the worktree.
+  ignored=$(git -C "$path" status --porcelain --ignored=matching 2>/dev/null |
+    awk '$1 == "!!" { print $2 }')
+  while IFS= read -r entry; do
+    [ -n "$entry" ] || continue
+    base="${entry%/}"
+    base="${base##*/}"
+    case " ${dir_names[*]} " in
+      *" $base "*) ;;
+      *)
+        log "keep $path (ignored file that is not regenerable build output: $entry)"
+        return 0
+        ;;
+    esac
+  done <<EOF
+$ignored
+EOF
   sha=$(git -C "$path" rev-parse HEAD 2>/dev/null) || return 0
   if [ -z "$(git -C "$path" branch -r --contains "$sha" 2>/dev/null | head -n 1)" ]; then
     log "keep $path (commits are on no remote branch)"
     return 0
   fi
-  slug=$(remote_slug "$(git -C "$repo_root" remote get-url origin 2>/dev/null)") || {
-    log "keep $path (no GitHub remote to check pull requests against)"
-    return 0
-  }
-  prs=$(gh pr list --repo "$slug" --state open --head "$branch" --json number --jq '.[].number' 2>/dev/null) || {
-    log "keep $path (pull request state unverifiable)"
-    return 0
-  }
-  if [ -n "$prs" ]; then
-    log "keep $path (open pull request $prs)"
-    return 0
-  fi
+  # A pull request of a fork branch lives in the upstream repository, so both
+  # remotes are consulted. When one of them cannot be checked, the candidate
+  # is kept.
+  for remote in origin upstream; do
+    url=$(git -C "$repo_root" remote get-url "$remote" 2>/dev/null) || continue
+    slug=$(remote_slug "$url") || {
+      log "keep $path (cannot tell which repository $remote points at)"
+      return 0
+    }
+    prs=$(gh pr list --repo "$slug" --state open --head "$branch" --json number --jq '.[].number' 2>/dev/null) || {
+      log "keep $path (pull request state unverifiable in $slug)"
+      return 0
+    }
+    if [ -n "$prs" ]; then
+      log "keep $path (open pull request $prs in $slug)"
+      return 0
+    fi
+  done
   if ! command -v lsof >/dev/null 2>&1; then
     log "keep $path (cannot verify that no process uses it)"
     return 0
   fi
-  if lsof +D "$path" 2>/dev/null | grep -q .; then
+  # lsof exits with 1 both when it finds nothing and when it fails, so the
+  # output decides. The output is read without a pipe: `lsof | grep -q`
+  # reports the exit status of lsof under pipefail and would hide an open
+  # file behind a failure.
+  lsof_err=$(mktemp)
+  lsof_out=$(lsof +D "$path" 2>"$lsof_err")
+  if [ -n "$lsof_out" ]; then
     log "keep $path (a process still holds it open)"
+    rm -f "$lsof_err"
     return 0
   fi
-  state=$(freshness "$path" "$worktree_stale_min")
+  if [ -s "$lsof_err" ]; then
+    log "keep $path (cannot verify that no process uses it)"
+    rm -f "$lsof_err"
+    return 0
+  fi
+  rm -f "$lsof_err"
+  state=$(worktree_freshness "$path" "$worktree_stale_min")
   if [ "$state" != stale ]; then
     log "keep $path (changed within ${worktree_stale_min}m or unverifiable)"
     return 0

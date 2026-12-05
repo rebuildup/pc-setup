@@ -3,9 +3,11 @@
 # (pc-setup#414 / ADR-0034).
 #
 # A finished worktree is retired only when every gate holds. The test drives
-# the gates with a stub `gh` (no open pull request) and a stub `lsof` (no
-# process holds the directory), and checks that a worktree with uncommitted
-# work or with unpushed commits is kept.
+# the gates with stubs for `gh` (open pull request or none) and `lsof` (a
+# process holds the directory or none), and checks that a worktree with
+# uncommitted work, with unpushed commits, with an ignored file that is not
+# regenerable build output, with an open pull request, or with an open file
+# handle is kept.
 set -uo pipefail
 
 repo_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -19,22 +21,28 @@ fail() {
 tmp="$(mktemp -d)" || fail "mktemp failed"
 trap 'rm -rf "$tmp"' EXIT
 
-stub_bin="$tmp/bin"
-mkdir -p "$stub_bin"
-cat >"$stub_bin/gh" <<'SH'
+# Stubs. `gh` reports an open pull request in the "open" variant, `lsof`
+# reports an open file handle in the "used" variant.
+make_stubs() {
+  local dir="$1"
+  local gh_mode="$2"
+  local lsof_mode="$3"
+  mkdir -p "$dir"
+  cat >"$dir/gh" <<SH
 #!/usr/bin/env bash
-# Stub for the GitHub CLI: the test repositories have no open pull request.
-if [ "$1" = "pr" ] && [ "$2" = "list" ]; then
+if [ "\$1" = "pr" ] && [ "\$2" = "list" ]; then
+  [ "$gh_mode" = open ] && printf '4242\n'
   exit 0
 fi
 exit 1
 SH
-cat >"$stub_bin/lsof" <<'SH'
+  cat >"$dir/lsof" <<SH
 #!/usr/bin/env bash
-# Stub for lsof: no process holds any directory open.
+[ "$lsof_mode" = used ] && printf 'COMMAND PID USER FD TYPE DEVICE SIZE/OFF NODE NAME\nbash 1 user 9r REG 1,1 1 1 /dev/null\n'
 exit 0
 SH
-chmod +x "$stub_bin/gh" "$stub_bin/lsof"
+  chmod +x "$dir/gh" "$dir/lsof"
+}
 
 git_init() {
   local repo="$1"
@@ -49,35 +57,88 @@ age_dir() {
   find "$1" -exec touch -t 202001010000 {} + 2>/dev/null || true
 }
 
+# Create a repository with one linked worktree on branch "feature" whose commit
+# reached refs/remotes/origin/feature. Prints the worktree path.
+make_worktree() {
+  local base="$1"
+  local name="$2"
+  local repo="$base/$name-repo"
+  local wt="$base/$name-wt"
+  git_init "$repo"
+  printf 'source\n' >"$repo/main.txt"
+  printf 'node_modules/\n*.local\n' >"$repo/.gitignore"
+  git -C "$repo" add -A
+  git -C "$repo" commit -q -m "initial" || fail "commit failed"
+  git -C "$repo" worktree add -q "$wt" -b feature
+  printf 'feature\n' >"$wt/feature.txt"
+  git -C "$wt" add -A
+  git -C "$wt" commit -q -m "feature" || fail "worktree commit failed"
+  git -C "$repo" update-ref refs/remotes/origin/feature \
+    "$(git -C "$wt" rev-parse HEAD)"
+  age_dir "$wt"
+  printf '%s\n' "$wt"
+}
+
 run_hygiene() {
-  PATH="$stub_bin:$PATH" \
-    DEV_HYGIENE_ROOTS="$tmp/work" \
+  local stub_dir="$1"
+  local root="$2"
+  local retire="$3"
+  PATH="$stub_dir:$PATH" \
+    DEV_HYGIENE_ROOTS="$root" \
     DEV_HYGIENE_STALE_MIN=0 \
     DEV_HYGIENE_DIR_MIN=0 \
     DEV_HYGIENE_BUDGET_GIB=4096 \
     DEV_HYGIENE_MAX_SECONDS=120 \
     DEV_HYGIENE_WORKTREE_STALE_MIN=2880 \
+    DEV_HYGIENE_RETIRE_WORKTREES="$retire" \
     bash "$hygiene_script"
 }
 
+stubs_none="$tmp/stubs-none"
+stubs_open_pr="$tmp/stubs-open-pr"
+stubs_used="$tmp/stubs-used"
+make_stubs "$stubs_none" none none
+make_stubs "$stubs_open_pr" open none
+make_stubs "$stubs_used" none used
+
+log_file="$tmp/hygiene.log"
+
+# --- roots that must stay untouched ------------------------------------
+mkdir -p "$tmp/work-openpr" "$tmp/work-used" "$tmp/work-disabled"
+
+open_pr_wt="$(make_worktree "$tmp/work-openpr" openpr)"
+used_wt="$(make_worktree "$tmp/work-used" used)"
+disabled_wt="$(make_worktree "$tmp/work-disabled" disabled)"
+
+run_hygiene "$stubs_open_pr" "$tmp/work-openpr" 1 >>"$log_file" 2>&1 ||
+  fail "dev-hygiene.sh exited non-zero"
+run_hygiene "$stubs_used" "$tmp/work-used" 1 >>"$log_file" 2>&1 ||
+  fail "dev-hygiene.sh exited non-zero"
+run_hygiene "$stubs_none" "$tmp/work-disabled" 0 >>"$log_file" 2>&1 ||
+  fail "dev-hygiene.sh exited non-zero"
+
+[ -d "$open_pr_wt" ] ||
+  fail "dev-hygiene retired a worktree with an open pull request"
+[ -d "$used_wt" ] ||
+  fail "dev-hygiene retired a worktree a process still holds open"
+[ -d "$disabled_wt" ] ||
+  fail "dev-hygiene retired a worktree while retirement was disabled"
+
+# --- roots where exactly one worktree may be retired ---------------------
 mkdir -p "$tmp/work"
+finished_wt="$(make_worktree "$tmp/work" finished)"
+# An ignored build-output directory does not block the retirement.
+mkdir -p "$finished_wt/node_modules/pkg"
+printf 'installed\n' >"$finished_wt/node_modules/pkg/index.js"
+age_dir "$finished_wt"
 
-# Case 1: a finished worktree whose commits reached a remote branch.
-finished_repo="$tmp/work/finished"
-git_init "$finished_repo"
-printf 'source\n' >"$finished_repo/main.txt"
-git -C "$finished_repo" add -A
-git -C "$finished_repo" commit -q -m "initial" || fail "commit failed"
-git -C "$finished_repo" worktree add -q "$tmp/work/finished-wt" -b feature
-printf 'feature\n' >"$tmp/work/finished-wt/feature.txt"
-git -C "$tmp/work/finished-wt" add -A
-git -C "$tmp/work/finished-wt" commit -q -m "feature" || fail "worktree commit failed"
-git -C "$finished_repo" update-ref refs/remotes/origin/feature \
-  "$(git -C "$tmp/work/finished-wt" rev-parse HEAD)"
-age_dir "$tmp/work/finished-wt"
+# An ignored file that is not regenerable build output keeps the worktree.
+ignored_wt="$(make_worktree "$tmp/work" ignored)"
+printf 'SECRET=1\n' >"$ignored_wt/.env.local"
+age_dir "$ignored_wt"
 
-# Case 2: a worktree with uncommitted work must be kept.
-dirty_repo="$tmp/work/dirty"
+# Uncommitted work keeps the worktree.
+dirty_repo="$tmp/work/dirty-repo"
 git_init "$dirty_repo"
 printf 'source\n' >"$dirty_repo/main.txt"
 git -C "$dirty_repo" add -A
@@ -88,8 +149,8 @@ git -C "$dirty_repo" update-ref refs/remotes/origin/feature \
   "$(git -C "$tmp/work/dirty-wt" rev-parse HEAD)"
 age_dir "$tmp/work/dirty-wt"
 
-# Case 3: a worktree whose commits are only local must be kept.
-local_repo="$tmp/work/local"
+# Commits that exist only locally keep the worktree.
+local_repo="$tmp/work/local-repo"
 git_init "$local_repo"
 printf 'source\n' >"$local_repo/main.txt"
 git -C "$local_repo" add -A
@@ -100,49 +161,26 @@ git -C "$tmp/work/local-wt" add -A
 git -C "$tmp/work/local-wt" commit -q -m "feature" || fail "worktree commit failed"
 age_dir "$tmp/work/local-wt"
 
-run_hygiene >"$tmp/hygiene.log" 2>&1 || fail "dev-hygiene.sh exited non-zero"
+run_hygiene "$stubs_none" "$tmp/work" 1 >>"$log_file" 2>&1 ||
+  fail "dev-hygiene.sh exited non-zero"
 
 # The finished worktree is retired.
-[ -d "$tmp/work/finished-wt" ] &&
+[ -d "$finished_wt" ] &&
   fail "dev-hygiene did not retire the finished worktree"
 
 # The branch and its commit stay reachable.
-git -C "$finished_repo" rev-parse --verify feature >/dev/null 2>&1 ||
+git -C "$tmp/work/finished-repo" rev-parse --verify feature >/dev/null 2>&1 ||
   fail "dev-hygiene removed the branch of the retired worktree"
 
-# A worktree with uncommitted work stays.
+# Every other worktree stays.
+[ -d "$ignored_wt" ] ||
+  fail "dev-hygiene retired a worktree with an ignored file that is not build output"
 [ -d "$tmp/work/dirty-wt" ] ||
   fail "dev-hygiene retired a worktree with uncommitted work"
-
-# A worktree with local-only commits stays.
 [ -d "$tmp/work/local-wt" ] ||
   fail "dev-hygiene retired a worktree whose commits are not on a remote branch"
 
-# The retirement can be turned off.
-mkdir -p "$tmp/work2"
-git_init "$tmp/work2/repo"
-printf 'source\n' >"$tmp/work2/repo/main.txt"
-git -C "$tmp/work2/repo" add -A
-git -C "$tmp/work2/repo" commit -q -m "initial" || fail "commit failed"
-git -C "$tmp/work2/repo" worktree add -q "$tmp/work2/wt" -b feature
-printf 'feature\n' >"$tmp/work2/wt/feature.txt"
-git -C "$tmp/work2/wt" add -A
-git -C "$tmp/work2/wt" commit -q -m "feature" || fail "worktree commit failed"
-git -C "$tmp/work2/repo" update-ref refs/remotes/origin/feature \
-  "$(git -C "$tmp/work2/wt" rev-parse HEAD)"
-age_dir "$tmp/work2/wt"
-PATH="$stub_bin:$PATH" \
-  DEV_HYGIENE_ROOTS="$tmp/work2" \
-  DEV_HYGIENE_STALE_MIN=0 \
-  DEV_HYGIENE_DIR_MIN=0 \
-  DEV_HYGIENE_BUDGET_GIB=4096 \
-  DEV_HYGIENE_MAX_SECONDS=120 \
-  DEV_HYGIENE_RETIRE_WORKTREES=0 \
-  bash "$hygiene_script" >>"$tmp/hygiene.log" 2>&1 || fail "dev-hygiene.sh exited non-zero"
-[ -d "$tmp/work2/wt" ] ||
-  fail "dev-hygiene retired a worktree while retirement was disabled"
-
-grep -q "retired worktree" "$tmp/hygiene.log" ||
+grep -q "retired worktree" "$log_file" ||
   fail "dev-hygiene did not report the retired worktree"
 
 printf 'ok: dev-hygiene retires finished worktrees and keeps every other one\n'
