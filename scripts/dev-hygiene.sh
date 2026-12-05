@@ -15,11 +15,16 @@
 #     regenerable dirs with no writes within DIR_MINUTES are removed
 #   - a checkout with no writes within STALE_MINUTES drops all regenerable dirs
 #   - unverifiable scans (find errors) skip the target, never clean on doubt
+#   - a build-output directory that holds git-tracked files is kept: the
+#     repository owns that content, so it is not regenerable build output
+#     (pc-setup#411). A repository that commits its own build output would
+#     otherwise lose tracked files and diverge from its index.
 #   - `git worktree prune` removes stale worktree metadata only; branches,
 #     commits, and directories are untouched
 #
 # Nothing here deletes source, uncommitted changes, or user data: every removed
-# path is a regenerable build-output directory inside a git checkout.
+# path is a regenerable build-output directory inside a git checkout that holds
+# no tracked file.
 #
 # Configuration (environment overrides; defaults per OS):
 #   DEV_HYGIENE_ROOTS        space-separated checkout container roots
@@ -89,6 +94,29 @@ dir_size_kib() {
   du -sk "$1" 2>/dev/null | awk '{print $1}'
 }
 
+# Decides whether the build-output directory $2 inside checkout $1 can be
+# reclaimed. Only a directory that holds no git-tracked file is regenerable
+# build output; anything the repository tracks belongs to the repository.
+#
+# Exit status:
+#   0 = the checkout tracks files under the directory -> keep it
+#   1 = nothing is tracked under the directory -> safe to remove
+#   2 = the tracking state could not be verified -> keep it
+tracked_files_in_dir() {
+  local checkout="$1" dir="$2" rel out
+  case "$dir" in
+    "$checkout"/*) rel="${dir#"$checkout"/}" ;;
+    *) return 2 ;;
+  esac
+  # --literal-pathspecs keeps a path with glob characters from matching more
+  # than the directory that was selected.
+  out=$(git -C "$checkout" --literal-pathspecs ls-files -- "$rel" 2>/dev/null) || return 2
+  if [ -n "$out" ]; then
+    return 0
+  fi
+  return 1
+}
+
 clean_checkout() {
   local checkout="$1" state d sz
   # Stale worktree metadata only; never touches branches or directories.
@@ -106,6 +134,19 @@ clean_checkout() {
     if [ "$SECONDS" -ge "$deadline" ]; then
       log "WARN: time budget ${max_seconds}s exhausted; deferred to next run"
       break
+    fi
+    local track_state
+    tracked_files_in_dir "$checkout" "$d"
+    track_state=$?
+    if [ "$track_state" -ne 1 ]; then
+      if [ "$track_state" -eq 0 ]; then
+        log "checkout tracks files under build dir: keeping $d"
+      else
+        log "WARN: could not verify tracked files under $d; keeping it"
+      fi
+      sz=$(dir_size_kib "$d")
+      kept_kib=$((kept_kib + ${sz:-0}))
+      continue
     fi
     if [ "$state" = fresh ]; then
       local dstate
