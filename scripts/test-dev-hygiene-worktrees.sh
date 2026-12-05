@@ -137,6 +137,12 @@ ignored_wt="$(make_worktree "$tmp/work" ignored)"
 printf 'SECRET=1\n' >"$ignored_wt/.env.local"
 age_dir "$ignored_wt"
 
+# An ignored directory that is not regenerable output keeps the worktree too.
+ignored_dir_wt="$(make_worktree "$tmp/work" ignoreddir)"
+mkdir -p "$ignored_dir_wt/evidence"
+printf 'run log\n' >"$ignored_dir_wt/evidence/run.log"
+age_dir "$ignored_dir_wt"
+
 # Uncommitted work keeps the worktree.
 dirty_repo="$tmp/work/dirty-repo"
 git_init "$dirty_repo"
@@ -175,6 +181,8 @@ git -C "$tmp/work/finished-repo" rev-parse --verify feature >/dev/null 2>&1 ||
 # Every other worktree stays.
 [ -d "$ignored_wt" ] ||
   fail "dev-hygiene retired a worktree with an ignored file that is not build output"
+[ -d "$ignored_dir_wt" ] ||
+  fail "dev-hygiene retired a worktree with an ignored directory that is not build output"
 [ -d "$tmp/work/dirty-wt" ] ||
   fail "dev-hygiene retired a worktree with uncommitted work"
 [ -d "$tmp/work/local-wt" ] ||

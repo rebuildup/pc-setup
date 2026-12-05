@@ -70,6 +70,11 @@ deadline=$((SECONDS + max_seconds))
 # Regenerable build-output directory names, matched by basename.
 dir_names=(target node_modules .next DerivedData)
 
+# Ignored directories that hold regenerable build or temporary output. An
+# ignored *file* is never dropped unnoticed: it can be local configuration or
+# other data that the branch cannot restore (pc-setup#414).
+regenerable_dirs=(target node_modules .next DerivedData dist build .tmp coverage)
+
 name_expr=()
 for n in "${dir_names[@]}"; do
   name_expr+=(-o -name "$n")
@@ -220,13 +225,18 @@ retire_worktree() {
     [ -n "$entry" ] || continue
     base="${entry%/}"
     base="${base##*/}"
-    case " ${dir_names[*]} " in
-      *" $base "*) ;;
-      *)
-        log "keep $path (ignored file that is not regenerable build output: $entry)"
-        return 0
-        ;;
-    esac
+    if [ -d "$path/$entry" ]; then
+      case " ${regenerable_dirs[*]} " in
+        *" $base "*) ;;
+        *)
+          log "keep $path (ignored directory that is not regenerable output: $entry)"
+          return 0
+          ;;
+      esac
+    else
+      log "keep $path (ignored file: $entry)"
+      return 0
+    fi
   done <<EOF
 $ignored
 EOF
