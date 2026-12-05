@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# Regression test for scripts/dev-hygiene.sh (pc-setup#411 / ADR-0034).
+#
+# The contract under test: dev-hygiene reclaims regenerable build output only.
+# A build-output directory that the checkout tracks is repository content, not
+# regenerable output, so it must survive and leave the worktree clean.
+set -uo pipefail
+
+repo_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+hygiene_script="$repo_root/scripts/dev-hygiene.sh"
+
+fail() {
+  printf 'FAIL: %s\n' "$*" >&2
+  exit 1
+}
+
+if [ ! -f "$hygiene_script" ]; then
+  fail "dev-hygiene.sh not found at $hygiene_script"
+fi
+
+tmp="$(mktemp -d)" || fail "mktemp failed"
+trap 'rm -rf "$tmp"' EXIT
+
+git_init() {
+  local repo="$1"
+  git -c init.defaultBranch=main init -q "$repo" || fail "git init failed for $repo"
+  git -C "$repo" config user.email dev-hygiene-test@example.invalid
+  git -C "$repo" config user.name "dev-hygiene test"
+}
+
+run_hygiene() {
+  DEV_HYGIENE_ROOTS="$tmp" \
+    DEV_HYGIENE_STALE_MIN=0 \
+    DEV_HYGIENE_DIR_MIN=0 \
+    DEV_HYGIENE_BUDGET_GIB=4096 \
+    DEV_HYGIENE_MAX_SECONDS=120 \
+    bash "$hygiene_script"
+}
+
+# Case 1: the checkout commits its own build output.
+tracked_repo="$tmp/tracked-checkout"
+mkdir -p "$tracked_repo/target/debug" "$tracked_repo/node_modules/pkg" "$tracked_repo/src"
+git_init "$tracked_repo"
+printf 'node_modules/\n' >"$tracked_repo/.gitignore"
+printf 'source\n' >"$tracked_repo/src/main.txt"
+printf 'committed build output\n' >"$tracked_repo/target/debug/tracked.txt"
+printf 'installed package\n' >"$tracked_repo/node_modules/pkg/index.js"
+git -C "$tracked_repo" add .gitignore src/main.txt target/debug/tracked.txt
+git -C "$tracked_repo" commit -q -m "initial" || fail "commit failed"
+
+# Case 2: an ordinary checkout whose build output is untracked.
+plain_repo="$tmp/plain-checkout"
+mkdir -p "$plain_repo/target/debug" "$plain_repo/node_modules/pkg" "$plain_repo/src"
+git_init "$plain_repo"
+printf 'node_modules/\n' >"$plain_repo/.gitignore"
+printf 'source\n' >"$plain_repo/src/main.txt"
+printf 'build output\n' >"$plain_repo/target/debug/build.txt"
+printf 'installed package\n' >"$plain_repo/node_modules/pkg/index.js"
+git -C "$plain_repo" add .gitignore src/main.txt
+git -C "$plain_repo" commit -q -m "initial" || fail "commit failed"
+
+run_hygiene >"$tmp/hygiene.log" 2>&1 || fail "dev-hygiene.sh exited non-zero"
+
+# The tracked build output must survive.
+[ -f "$tracked_repo/target/debug/tracked.txt" ] ||
+  fail "dev-hygiene deleted tracked build output in $tracked_repo"
+
+# The tracked checkout must stay clean: no phantom deletions.
+tracked_status="$(git -C "$tracked_repo" status --porcelain)"
+[ -z "$tracked_status" ] ||
+  fail "dev-hygiene left the tracked checkout dirty: $tracked_status"
+
+# Untracked build output is still reclaimed.
+[ -d "$tracked_repo/node_modules" ] &&
+  fail "dev-hygiene kept untracked node_modules in $tracked_repo"
+[ -d "$plain_repo/target" ] &&
+  fail "dev-hygiene kept untracked target in $plain_repo"
+[ -d "$plain_repo/node_modules" ] &&
+  fail "dev-hygiene kept untracked node_modules in $plain_repo"
+
+# The untracked checkout stays clean as well.
+plain_status="$(git -C "$plain_repo" status --porcelain)"
+[ -z "$plain_status" ] ||
+  fail "dev-hygiene left the plain checkout dirty: $plain_status"
+
+# The decision has to be visible in the log.
+grep -q "checkout tracks files under build dir" "$tmp/hygiene.log" ||
+  fail "dev-hygiene did not report the tracked build dir it kept"
+
+printf 'ok: dev-hygiene keeps tracked build output and reclaims untracked output\n'
