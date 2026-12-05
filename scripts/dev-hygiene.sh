@@ -57,10 +57,22 @@ case "$os" in
   MINGW*|MSYS*|CYGWIN*) default_budget=25 ;;
 esac
 
+# Per-directory freshness window. macOS carries the checkout fleet and the
+# parallel Rust builds on one 460 GB disk, and the fleet generates about
+# 30 GiB of build output per day against a 30 GiB operating margin
+# (ADR-0035). A 7-day window keeps the device below that margin; a 48-hour
+# window reclaims the same output the fleet leaves quiet between builds.
+# Only checkouts that were not built for two days are affected, and those
+# need a rebuild anyway when work resumes (pc-setup#417).
+default_dir_min=10080
+case "$os" in
+  Darwin) default_dir_min=2880 ;;
+esac
+
 roots="${DEV_HYGIENE_ROOTS:-$default_roots}"
 budget_gib="${DEV_HYGIENE_BUDGET_GIB:-$default_budget}"
 stale_min="${DEV_HYGIENE_STALE_MIN:-1440}"
-dir_min="${DEV_HYGIENE_DIR_MIN:-10080}"
+dir_min="${DEV_HYGIENE_DIR_MIN:-$default_dir_min}"
 dry_run="${DEV_HYGIENE_DRY_RUN:-0}"
 max_seconds="${DEV_HYGIENE_MAX_SECONDS:-1800}"
 worktree_stale_min="${DEV_HYGIENE_WORKTREE_STALE_MIN:-2880}"
