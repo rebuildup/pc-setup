@@ -70,11 +70,6 @@ deadline=$((SECONDS + max_seconds))
 # Regenerable build-output directory names, matched by basename.
 dir_names=(target node_modules .next DerivedData)
 
-# Ignored directories that hold regenerable build or temporary output. An
-# ignored *file* is never dropped unnoticed: it can be local configuration or
-# other data that the branch cannot restore (pc-setup#414).
-regenerable_dirs=(target node_modules .next DerivedData dist build .tmp coverage)
-
 name_expr=()
 for n in "${dir_names[@]}"; do
   name_expr+=(-o -name "$n")
@@ -202,7 +197,7 @@ physical_path() {
 # decision.
 retire_worktree() {
   local path="$1" gitdir branch sha repo_root slug prs state size remote
-  local ignored entry base lsof_out lsof_err
+  local ignored entry base lsof_out
   gitdir=$(git -C "$path" rev-parse --absolute-git-dir 2>/dev/null) || return 0
   case "$gitdir" in
     */worktrees/*) ;;
@@ -226,10 +221,13 @@ retire_worktree() {
     base="${entry%/}"
     base="${base##*/}"
     if [ -d "$path/$entry" ]; then
-      case " ${regenerable_dirs[*]} " in
+      # Only the directories that the artifact phase already removes qualify.
+      # A name-based allowlist cannot tell whether an ignored directory holds
+      # regenerable output or investigation material.
+      case " ${dir_names[*]} " in
         *" $base "*) ;;
         *)
-          log "keep $path (ignored directory that is not regenerable output: $entry)"
+          log "keep $path (ignored directory that is not regenerable build output: $entry)"
           return 0
           ;;
       esac
@@ -270,20 +268,13 @@ EOF
   # lsof exits with 1 both when it finds nothing and when it fails, so the
   # output decides. The output is read without a pipe: `lsof | grep -q`
   # reports the exit status of lsof under pipefail and would hide an open
-  # file behind a failure.
-  lsof_err=$(mktemp)
-  lsof_out=$(lsof +D "$path" 2>"$lsof_err")
+  # file behind a failure. The error output is merged in, so a failed scan
+  # keeps the worktree instead of reading as "no process holds it".
+  lsof_out=$(lsof +D "$path" 2>&1)
   if [ -n "$lsof_out" ]; then
-    log "keep $path (a process still holds it open)"
-    rm -f "$lsof_err"
+    log "keep $path (a process holds it open, or the check reported an error)"
     return 0
   fi
-  if [ -s "$lsof_err" ]; then
-    log "keep $path (cannot verify that no process uses it)"
-    rm -f "$lsof_err"
-    return 0
-  fi
-  rm -f "$lsof_err"
   state=$(worktree_freshness "$path" "$worktree_stale_min")
   if [ "$state" != stale ]; then
     log "keep $path (changed within ${worktree_stale_min}m or unverifiable)"
