@@ -137,7 +137,7 @@ repo_root_of() {
   local gitdir
   gitdir=$(git -C "$1" rev-parse --absolute-git-dir 2>/dev/null) || return 1
   case "$gitdir" in
-    */.git/worktrees/*) dirname "$(dirname "$gitdir")" ;;
+    */.git/worktrees/*) dirname "$(dirname "$(dirname "$gitdir")")" ;;
     */.git) dirname "$gitdir" ;;
     *) return 1 ;;
   esac
