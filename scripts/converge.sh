@@ -448,6 +448,29 @@ install_ci_hygiene() {
   fi
 }
 
+# runner services: make sure the self-hosted runner fleet is supervised by
+# systemd, so a runner that dies comes back on its own (pc-setup#244). The
+# unit is installed by the runner's own installer with the custom template in
+# the deploy checkout, which adds the restart policy the stock template lacks.
+install_runner_services() {
+  if [[ "$(uname -s)" != "Linux" ]] || ! is_wsl; then
+    return 0
+  fi
+  if ! compgen -G "$HOME/actions-runner-*" >/dev/null; then
+    return 0
+  fi
+  local script="$deploy_dir/platforms/ubuntu-wsl/runner/ensure-runner-services.sh"
+  if [[ ! -f "$script" ]]; then
+    record runner-services skipped "ensure-runner-services.sh not in deploy checkout"
+    return 0
+  fi
+  if bash "$script" >>"$log_file" 2>&1; then
+    record runner-services ok "runner services supervised by systemd; detail in $log_file"
+  else
+    record runner-services error "runner service step failed; see $log_file"
+  fi
+}
+
 # dev-hygiene: reclamation of stale regenerable build dirs in everyday
 # dev checkouts (ADR-0034). converge runs hourly, so the step is gated with a
 # stamp file; the script itself lives in the deploy checkout so every platform
@@ -518,6 +541,7 @@ main() {
   sync_devices
   run_verify
   install_ci_hygiene
+  install_runner_services
   run_dev_hygiene
 
   local rc=0
