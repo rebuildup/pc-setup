@@ -121,4 +121,33 @@ case "$(uname -s)" in
     ;;
 esac
 
+# Case 4: superseded build script output directories are retired and the live
+# one is kept (pc-setup#427).
+sweep_repo="$tmp/sweep"
+mkdir -p "$sweep_repo"
+git_init "$sweep_repo"
+printf 'source
+' >"$sweep_repo/src.txt"
+git -C "$sweep_repo" add -A
+git -C "$sweep_repo" commit -q -m "initial" || fail "commit failed"
+old_variant="$sweep_repo/target/debug/build/demo/0011223344556677"
+new_variant="$sweep_repo/target/debug/build/demo/8899aabbccddeeff"
+mkdir -p "$old_variant" "$new_variant"
+printf 'old
+' >"$old_variant/output"
+printf 'new
+' >"$new_variant/output"
+touch -t 202001010000 "$old_variant/output" "$old_variant"
+touch "$new_variant/output" "$new_variant"
+touch "$sweep_repo/target" "$sweep_repo/target/debug" "$sweep_repo/target/debug/build"
+
+# The default windows, so that the live variant stays fresh and the superseded
+# one is quiet.
+DEV_HYGIENE_ROOTS="$tmp"   DEV_HYGIENE_STALE_MIN=1440   DEV_HYGIENE_DIR_MIN=1440   DEV_HYGIENE_BUDGET_GIB=4096   DEV_HYGIENE_MAX_SECONDS=120   bash "$repo_root/scripts/dev-hygiene.sh" >"$tmp/sweep.log" 2>&1 ||
+  fail "dev-hygiene.sh exited non-zero"
+[ -d "$new_variant" ] ||
+  fail "dev-hygiene removed the live build output directory"
+[ -d "$old_variant" ] &&
+  fail "dev-hygiene kept a superseded build output directory"
+
 printf 'ok: dev-hygiene keeps tracked build output and reclaims untracked output\n'

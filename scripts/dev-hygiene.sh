@@ -325,6 +325,79 @@ $(git -C "$repo_root" worktree list --porcelain 2>/dev/null | awk '/^worktree /{
 EOF
 }
 
+# Retire superseded build-script output directories.
+#
+# Cargo keeps the build script output of every fingerprint it has seen, as
+# `target/<profile>/build/<pkg>-<hash>/` or `target/<profile>/build/<pkg>/<hash>/`.
+# When the fingerprint changes, the previous directory is orphaned: cargo never
+# reads it again, but it still holds the incremental objects of that build
+# (1.8 GiB for a single hoxay crate on device-mac). The newest variant per
+# package is the live one.
+#
+# Only variants that are quiet for the same window as the rest of the artifact
+# reclamation are removed, so a build that is running now keeps its output.
+# The removal is precise: a directory cargo could still use is kept.
+mtime_of() {
+  stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null || echo 0
+}
+
+is_build_hash() {
+  [[ "$1" =~ ^[0-9a-f]{16}$ ]]
+}
+
+retire_superseded_build_outputs() {
+  local checkout="$1" base entry name hash pkg list sorted kept state removed
+  removed=0
+  for base in "$checkout"/target/*/build; do
+    [ -d "$base" ] || continue
+    list="$(mktemp)"
+    # flat variants: <pkg>-<hash>/
+    for entry in "$base"/*/; do
+      [ -d "$entry" ] || continue
+      name="${entry%/}"
+      name="${name##*/}"
+      hash="${name##*-}"
+      is_build_hash "$hash" || continue
+      pkg="${name%-*}"
+      printf '%s	%s	%s
+' "$pkg" "$(mtime_of "$entry")" "$entry" >>"$list"
+    done
+    # nested variants: <pkg>/<hash>/
+    for entry in "$base"/*/*/; do
+      [ -d "$entry" ] || continue
+      dir="${entry%/}"
+      hash="${dir##*/}"
+      is_build_hash "$hash" || continue
+      pkg="${dir%/*}"
+      pkg="${pkg##*/}"
+      printf '%s	%s	%s
+' "$pkg" "$(mtime_of "$entry")" "$entry" >>"$list"
+    done
+    [ -s "$list" ] || { rm -f "$list"; continue; }
+    sorted="$(sort -t"$(printf '	')" -k1,1 -k2,2nr "$list")"
+    kept=""
+    while IFS="$(printf '	')" read -r pkg _mtime path; do
+      [ -n "$pkg" ] || continue
+      case " $kept " in
+        *" $pkg "*)
+          state=$(freshness "$path" "$stale_min")
+          [ "$state" = stale ] || continue
+          rm -rf "$path" 2>/dev/null && removed=$((removed + 1))
+          ;;
+        *)
+          kept="$kept $pkg"
+          ;;
+      esac
+    done <<EOF
+$sorted
+EOF
+    rm -f "$list"
+  done
+  if [ "$removed" -gt 0 ]; then
+    log "retired $removed superseded build output directories under $checkout"
+  fi
+}
+
 clean_checkout() {
   local checkout="$1" state d sz
   # Stale worktree metadata only; never touches branches or directories.
@@ -381,6 +454,10 @@ clean_checkout() {
       log "WARN: failed to remove $d"
     fi
   done < <(find "$checkout" -xdev -type d \( "${name_expr[@]}" \) -prune -print0 2>/dev/null)
+
+  # Build outputs of a checkout that stays in place: drop the build script
+  # directories cargo has already superseded.
+  retire_superseded_build_outputs "$checkout"
 }
 
 retired=0
