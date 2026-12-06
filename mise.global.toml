@@ -109,8 +109,16 @@ ruby = { version = "latest", os = ["macos"] }
 # x86_64-pc targets exist upstream; linux-arm64 / windows-arm64 / musl have no
 # asset and fail resolution rather than falling back to a source build
 # (ADR-0031 binary-first).
+#
+# The version is the released one, not "latest": mise resolves a github
+# backend's versions from a listing that omits releases younger than 24h, so
+# a same-day release is unresolvable that way, and `mise lock --bump` would
+# drop the lock back to the older release on its next run. Only a concrete
+# version resolves a fresh release. res is the maintainer's own first-party
+# release, so this line is bumped together with the release it adopts
+# (rebuildup/pc-setup#433, following #363).
 [tools."github:rebuildup/res"]
-version = "latest"
+version = "0.1.13"
 bin = "res"
 
 [tools."github:rebuildup/res".platforms]
