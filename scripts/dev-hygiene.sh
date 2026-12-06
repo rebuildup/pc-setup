@@ -346,7 +346,7 @@ is_build_hash() {
 }
 
 retire_superseded_build_outputs() {
-  local checkout="$1" base entry name hash pkg parent list sorted kept state removed
+  local checkout="$1" base entry name hash pkg list sorted kept state removed
   removed=0
   for base in "$checkout"/target/*/build; do
     [ -d "$base" ] || continue
