@@ -460,6 +460,16 @@ grep -Fq 'Invoke-GuardAdopt' platforms/windows-11/converge.ps1
 grep -Fq "Add-Step 'guard-adopt' 'skipped'" platforms/windows-11/converge.ps1
 grep -Fq "Add-Step 'guard-adopt' 'error'" platforms/windows-11/converge.ps1
 
+printf 'Running the guard-adopt converge contract tests...\n'
+# String presence cannot prove ordering or result propagation; the stub-based
+# contract tests execute the real converge steps (rebuildup/pc-setup#421).
+bash scripts/test-guard-adopt.sh
+if command -v pwsh >/dev/null 2>&1; then
+  pwsh -NoProfile -File platforms/windows-11/test-guard-adopt.ps1
+else
+  printf 'pwsh not found; windows converge contract test skipped locally\n'
+fi
+
 printf 'Checking the unattended Infisical machine identity contract...\n'
 # devices sync must be able to run without an interactive user session: both
 # converge implementations load an optional machine-local env file that may

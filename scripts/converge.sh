@@ -309,9 +309,11 @@ sync_dotfiles() {
 
 # guard adoption (rebuildup/pc-setup#421, rebuildup/dotfiles#310): after the
 # dotfiles checkout and its links converge, the dotfiles-owned guard-sync.ts
-# materializes the common rules, writes the effective guard config, and runs
-# `guard setup`. It is idempotent and skips explicitly while the guard binary
-# is not provisioned (rebuildup/guard#23) or the dotfiles side is not merged.
+# materializes the common rules generations, writes the effective guard
+# config, and runs `guard setup`. The script emits a structured
+# GUARD_SYNC_RESULT line; converge maps it without re-deriving state from
+# PATH presence: ok -> ok, pending/busy/unmanaged -> skipped with reason,
+# error or missing result -> error.
 adopt_guard() {
   if [[ "$deploy_ok" != 1 ]]; then
     record guard-adopt skipped "deploy checkout not converged in this run"
@@ -324,19 +326,28 @@ adopt_guard() {
     return 0
   fi
   if ! command -v bun >/dev/null 2>&1; then
-    record guard-adopt skipped "bun not on PATH"
-    return 0
-  fi
-  if ! command -v guard >/dev/null 2>&1; then
-    record guard-adopt skipped "guard binary not on PATH; adoption deferred until provisioning lands"
+    record guard-adopt error "bun not on PATH; cannot evaluate guard adoption state"
     return 0
   fi
 
-  if (cd "$dotfiles_dir" && bun "$guard_sync" sync) >>"$log_file" 2>&1; then
-    record guard-adopt ok "guard rules synced and hook adopted"
-  else
-    record guard-adopt error "guard-sync.ts sync failed; see $log_file"
-  fi
+  local out status reason result_line
+  out="$(cd "$dotfiles_dir" && bun "$guard_sync" sync 2>&1)" || true
+  printf '%s\n' "$out" >>"$log_file"
+  result_line="$(printf '%s\n' "$out" | grep '^GUARD_SYNC_RESULT ' | tail -n 1 || true)"
+  status="$(printf '%s\n' "$result_line" | grep -oE '"status":"[^"]+"' | head -n 1 | cut -d'"' -f4 || true)"
+  reason="$(printf '%s\n' "$result_line" | grep -oE '"reason":"[^"]*"' | head -n 1 | cut -d'"' -f4 || true)"
+
+  case "$status" in
+    ok)
+      record guard-adopt ok "guard rules synced and hook adopted"
+      ;;
+    pending|busy|unmanaged)
+      record guard-adopt skipped "guard-sync ${status}${reason:+: $reason}"
+      ;;
+    *)
+      record guard-adopt error "guard-sync.ts sync failed or returned no result${reason:+: $reason}; see $log_file"
+      ;;
+  esac
 }
 
 # WSL detection, the same test platforms/ubuntu-wsl/verify.sh uses. The guard is

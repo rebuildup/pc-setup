@@ -339,10 +339,11 @@ function Invoke-DotfilesSync {
 
 function Invoke-GuardAdopt {
     # guard adoption (rebuildup/pc-setup#421, rebuildup/dotfiles#310): the
-    # dotfiles-owned guard-sync.ts materializes common rules, writes the
-    # effective guard config, and runs `guard setup`. Idempotent; skips
-    # explicitly until the guard binary is provisioned (rebuildup/guard#23)
-    # or the dotfiles side is merged.
+    # dotfiles-owned guard-sync.ts materializes common rule generations,
+    # writes the effective guard config, and runs `guard setup`. It emits a
+    # structured GUARD_SYNC_RESULT line; converge maps it without deriving
+    # state from PATH presence: ok -> ok, pending/busy/unmanaged -> skipped,
+    # error or missing result -> error.
     if (-not $script:DeployOk) {
         Add-Step 'guard-adopt' 'skipped' 'deploy checkout not converged in this run'
         return
@@ -353,19 +354,28 @@ function Invoke-GuardAdopt {
         return
     }
     if (-not (Get-Command bun -ErrorAction SilentlyContinue)) {
-        Add-Step 'guard-adopt' 'skipped' 'bun not on PATH'
-        return
-    }
-    if (-not (Get-Command guard -ErrorAction SilentlyContinue)) {
-        Add-Step 'guard-adopt' 'skipped' 'guard binary not on PATH; adoption deferred until provisioning lands'
+        Add-Step 'guard-adopt' 'error' 'bun not on PATH; cannot evaluate guard adoption state'
         return
     }
     $out = @(& bun $guardSync sync *>&1 | ForEach-Object { [string]$_ })
     $out | ForEach-Object { Write-Log $_ }
-    if ($LASTEXITCODE -eq 0) {
-        Add-Step 'guard-adopt' 'ok' 'guard rules synced and hook adopted'
-    } else {
-        Add-Step 'guard-adopt' 'error' ('guard-sync.ts sync exited ' + $LASTEXITCODE + '; see ' + $script:LogFile)
+    $resultLine = @($out | Where-Object { $_ -like 'GUARD_SYNC_RESULT *' } | Select-Object -Last 1)
+    $status = ''
+    $reason = ''
+    if ($resultLine.Count -gt 0) {
+        if ($resultLine[0] -match '"status":"([^"]+)"') { $status = $Matches[1] }
+        if ($resultLine[0] -match '"reason":"([^"]*)"') { $reason = $Matches[1] }
+    }
+    switch ($status) {
+        'ok' {
+            Add-Step 'guard-adopt' 'ok' 'guard rules synced and hook adopted'
+        }
+        { $_ -in @('pending', 'busy', 'unmanaged') } {
+            Add-Step 'guard-adopt' 'skipped' ("guard-sync " + $status + $(if ($reason) { ': ' + $reason } else { '' }))
+        }
+        default {
+            Add-Step 'guard-adopt' 'error' ('guard-sync.ts sync failed or returned no result' + $(if ($reason) { ': ' + $reason } else { '' }) + '; see ' + $script:LogFile)
+        }
     }
 }
 
@@ -744,33 +754,37 @@ function Invoke-Main {
     if ($hasError) { $script:ExitCode = 1 } elseif ($hasSkip) { $script:ExitCode = 3 } else { $script:ExitCode = 0 }
 }
 
-$mutex = New-Object System.Threading.Mutex($false, 'Local\pc-setup-converge')
-$owned = $false
-try {
-    $owned = $mutex.WaitOne(0)
-    if (-not $owned) {
-        Write-Host 'another converge run holds the lock'
-        $script:ExitCode = 75
-    } else {
-        # Each guard is separate: a failing Invoke-Main must not skip the status
-        # report, and a failing status report must not leave exit code 0.
-        try {
-            Invoke-Main
+# Dot-sourcing (contract tests) loads the functions without acquiring the
+# mutex or running the converge.
+if ($MyInvocation.InvocationName -ne '.') {
+    $mutex = New-Object System.Threading.Mutex($false, 'Local\pc-setup-converge')
+    $owned = $false
+    try {
+        $owned = $mutex.WaitOne(0)
+        if (-not $owned) {
+            Write-Host 'another converge run holds the lock'
+            $script:ExitCode = 75
+        } else {
+            # Each guard is separate: a failing Invoke-Main must not skip the status
+            # report, and a failing status report must not leave exit code 0.
+            try {
+                Invoke-Main
+            }
+            catch {
+                $script:ExitCode = 1
+                Write-Host ('converge failed before finishing its steps: ' + $_.Exception.Message)
+            }
+            try {
+                Write-StatusReport -Exit $script:ExitCode
+            }
+            catch {
+                $script:ExitCode = 1
+                Write-Host ('failed to write ' + $script:StatusFile + ': ' + $_.Exception.Message)
+            }
         }
-        catch {
-            $script:ExitCode = 1
-            Write-Host ('converge failed before finishing its steps: ' + $_.Exception.Message)
-        }
-        try {
-            Write-StatusReport -Exit $script:ExitCode
-        }
-        catch {
-            $script:ExitCode = 1
-            Write-Host ('failed to write ' + $script:StatusFile + ': ' + $_.Exception.Message)
-        }
+    } finally {
+        if ($owned) { $mutex.ReleaseMutex() }
+        $mutex.Dispose()
     }
-} finally {
-    if ($owned) { $mutex.ReleaseMutex() }
-    $mutex.Dispose()
+    exit $script:ExitCode
 }
-exit $script:ExitCode
