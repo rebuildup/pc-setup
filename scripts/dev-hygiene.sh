@@ -60,13 +60,15 @@ esac
 # Per-directory freshness window. macOS carries the checkout fleet and the
 # parallel Rust builds on one 460 GB disk, and the fleet generates about
 # 30 GiB of build output per day against a 30 GiB operating margin
-# (ADR-0035). A 7-day window keeps the device below that margin; a 48-hour
-# window reclaims the same output the fleet leaves quiet between builds.
-# Only checkouts that were not built for two days are affected, and those
-# need a rebuild anyway when work resumes (pc-setup#417).
+# (ADR-0035). A 7-day window keeps the device below that margin, and a
+# 48-hour window still does: the retained footprint reaches 60-74 GiB and
+# the free space fell to 25.7 GiB. A 24-hour window (the same window the
+# quiet-checkout rule uses) reclaims 25.4 GiB and keeps the free space at
+# 38 GiB. Only checkouts that were not built for a day are affected, and
+# those need a rebuild anyway when work resumes (pc-setup#417, #423).
 default_dir_min=10080
 case "$os" in
-  Darwin) default_dir_min=2880 ;;
+  Darwin) default_dir_min=1440 ;;
 esac
 
 roots="${DEV_HYGIENE_ROOTS:-$default_roots}"
