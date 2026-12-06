@@ -78,6 +78,16 @@ mas = { version = "latest", os = ["macos"] }
 age = "latest"
 shellcheck = "latest"
 neovim = "latest"
+# guard mandatory checkers (rebuildup/pc-setup#421, rebuildup/guard#25): the
+# common rules invoke oxlint, biome, knip, and ast-grep from any managed
+# repository, so the binaries are machine-global like the other dev CLIs.
+# oxlint/biome/ast-grep resolve to their aqua binary backends; knip is only
+# published on npm. guard itself is provisioned from approved GitHub Releases
+# once rebuildup/guard#23 lands; until then guard-sync adoption skips cleanly.
+oxlint = "latest"
+biome = "latest"
+ast-grep = "latest"
+"npm:knip" = "latest"
 # Windows PowerShell is WinGet-managed (Microsoft.PowerShell); a second mise copy
 # would shadow it with an older shim.
 powershell = { version = "7.6.6", os = ["linux", "macos"] }

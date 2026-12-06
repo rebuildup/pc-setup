@@ -307,6 +307,38 @@ sync_dotfiles() {
   fi
 }
 
+# guard adoption (rebuildup/pc-setup#421, rebuildup/dotfiles#310): after the
+# dotfiles checkout and its links converge, the dotfiles-owned guard-sync.ts
+# materializes the common rules, writes the effective guard config, and runs
+# `guard setup`. It is idempotent and skips explicitly while the guard binary
+# is not provisioned (rebuildup/guard#23) or the dotfiles side is not merged.
+adopt_guard() {
+  if [[ "$deploy_ok" != 1 ]]; then
+    record guard-adopt skipped "deploy checkout not converged in this run"
+    return 0
+  fi
+
+  local guard_sync="$dotfiles_dir/script/guard-sync.ts"
+  if [[ ! -f "$guard_sync" ]]; then
+    record guard-adopt skipped "guard-sync.ts not in $dotfiles_dir (dotfiles#310 not merged)"
+    return 0
+  fi
+  if ! command -v bun >/dev/null 2>&1; then
+    record guard-adopt skipped "bun not on PATH"
+    return 0
+  fi
+  if ! command -v guard >/dev/null 2>&1; then
+    record guard-adopt skipped "guard binary not on PATH; adoption deferred until provisioning lands"
+    return 0
+  fi
+
+  if (cd "$dotfiles_dir" && bun "$guard_sync" sync) >>"$log_file" 2>&1; then
+    record guard-adopt ok "guard rules synced and hook adopted"
+  else
+    record guard-adopt error "guard-sync.ts sync failed; see $log_file"
+  fi
+}
+
 # WSL detection, the same test platforms/ubuntu-wsl/verify.sh uses. The guard is
 # needed because that verify.sh does not refuse a non-WSL Linux host: it only
 # warns and then runs its WSL checks. This converge target is WSL2 only, so any
@@ -506,6 +538,7 @@ main() {
 
   apply_mise
   sync_dotfiles
+  adopt_guard
   sync_devices
   run_verify
   install_ci_hygiene

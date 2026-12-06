@@ -337,6 +337,38 @@ function Invoke-DotfilesSync {
     }
 }
 
+function Invoke-GuardAdopt {
+    # guard adoption (rebuildup/pc-setup#421, rebuildup/dotfiles#310): the
+    # dotfiles-owned guard-sync.ts materializes common rules, writes the
+    # effective guard config, and runs `guard setup`. Idempotent; skips
+    # explicitly until the guard binary is provisioned (rebuildup/guard#23)
+    # or the dotfiles side is merged.
+    if (-not $script:DeployOk) {
+        Add-Step 'guard-adopt' 'skipped' 'deploy checkout not converged in this run'
+        return
+    }
+    $guardSync = Join-Path (Join-Path $DotfilesDir 'script') 'guard-sync.ts'
+    if (-not (Test-Path -LiteralPath $guardSync)) {
+        Add-Step 'guard-adopt' 'skipped' 'guard-sync.ts not in ' + $DotfilesDir + ' (dotfiles#310 not merged)'
+        return
+    }
+    if (-not (Get-Command bun -ErrorAction SilentlyContinue)) {
+        Add-Step 'guard-adopt' 'skipped' 'bun not on PATH'
+        return
+    }
+    if (-not (Get-Command guard -ErrorAction SilentlyContinue)) {
+        Add-Step 'guard-adopt' 'skipped' 'guard binary not on PATH; adoption deferred until provisioning lands'
+        return
+    }
+    $out = @(& bun $guardSync sync *>&1 | ForEach-Object { [string]$_ })
+    $out | ForEach-Object { Write-Log $_ }
+    if ($LASTEXITCODE -eq 0) {
+        Add-Step 'guard-adopt' 'ok' 'guard rules synced and hook adopted'
+    } else {
+        Add-Step 'guard-adopt' 'error' ('guard-sync.ts sync exited ' + $LASTEXITCODE + '; see ' + $script:LogFile)
+    }
+}
+
 function Sync-Devices {
     if (-not $script:DeployOk) {
         Add-Step 'devices-sync' 'skipped' 'deploy checkout not converged in this run; devices sync skipped'
@@ -702,6 +734,7 @@ function Invoke-Main {
     Invoke-Step 'user-path' { Invoke-UserPath }
     Invoke-Step 'dsh-declaration' { Test-DshDeclaration }
     Invoke-Step 'dotfiles-sync' { Invoke-DotfilesSync }
+    Invoke-Step 'guard-adopt' { Invoke-GuardAdopt }
     Invoke-Step 'devices-sync' { Sync-Devices }
     Invoke-Step 'verify' { Invoke-Verify }
     Invoke-Step 'dev-hygiene' { Invoke-DevHygiene }
