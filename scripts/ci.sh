@@ -177,6 +177,17 @@ printf 'Checking the machine-global mise apply rules...\n'
 # (rebuildup/pc-setup#282).
 bash scripts/test-apply-global-mise.sh
 
+printf 'Checking dev-hygiene tracked-content protection...\n'
+# A build-output directory the checkout tracks is repository content, not
+# regenerable output. Removing it loses tracked files and leaves the worktree
+# diverged from its index (pc-setup#411).
+bash scripts/test-dev-hygiene.sh
+
+printf 'Checking dev-hygiene worktree retirement...\n'
+# A finished worktree is retired only when every gate holds; a worktree with
+# uncommitted work or unpushed commits stays (pc-setup#414).
+bash scripts/test-dev-hygiene-worktrees.sh
+
 printf 'Checking macOS container runtime contract...\n'
 grep -Fq "bash \"\$repo_root/platforms/macos/containers/install.sh\"" scripts/apply-platform.sh
 grep -Fq "mise -C \"\$HOME\" bootstrap packages apply" scripts/apply-global-mise.sh

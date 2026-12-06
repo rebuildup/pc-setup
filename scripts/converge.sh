@@ -448,13 +448,45 @@ install_ci_hygiene() {
   fi
 }
 
-# dev-hygiene: daily reclamation of stale regenerable build dirs in everyday
-# dev checkouts (ADR-0034). converge runs hourly, so the step is gated to at
-# most roughly once per day via a stamp file; the script itself lives in the
-# deploy checkout so every platform consumes the converged copy.
+# runner services: make sure the self-hosted runner fleet is supervised by
+# systemd, so a runner that dies comes back on its own (pc-setup#244). The
+# unit is installed by the runner's own installer with the custom template in
+# the deploy checkout, which adds the restart policy the stock template lacks.
+install_runner_services() {
+  if [[ "$(uname -s)" != "Linux" ]] || ! is_wsl; then
+    return 0
+  fi
+  if ! compgen -G "$HOME/actions-runner-*" >/dev/null; then
+    return 0
+  fi
+  local script="$deploy_dir/platforms/ubuntu-wsl/runner/ensure-runner-services.sh"
+  if [[ ! -f "$script" ]]; then
+    record runner-services skipped "ensure-runner-services.sh not in deploy checkout"
+    return 0
+  fi
+  if bash "$script" >>"$log_file" 2>&1; then
+    record runner-services ok "runner services supervised by systemd; detail in $log_file"
+  else
+    record runner-services error "runner service step failed; see $log_file"
+  fi
+}
+
+# dev-hygiene: reclamation of stale regenerable build dirs in everyday
+# dev checkouts (ADR-0034). converge runs hourly, so the step is gated with a
+# stamp file; the script itself lives in the deploy checkout so every platform
+# consumes the converged copy.
+#
+# macOS generates roughly 30 GiB of build output per day on a 460 GB volume
+# with a 30 GiB operating margin, so its retention window is 24h and the
+# reclaim has to run often enough for that window to mean something
+# (pc-setup#423). Other platforms keep the 7-day window and the daily gate.
 run_dev_hygiene() {
   local script="$deploy_dir/scripts/dev-hygiene.sh"
   local stamp="$state_dir/dev-hygiene.last"
+  local gate_seconds=72000
+  case "$(uname -s)" in
+    Darwin) gate_seconds=21600 ;;
+  esac
   if [[ ! -f "$script" ]]; then
     record dev-hygiene skipped "dev-hygiene.sh not in deploy checkout"
     return 0
@@ -464,8 +496,8 @@ run_dev_hygiene() {
     last="$(cat "$stamp" 2>/dev/null || echo 0)"
     [[ "$last" =~ ^[0-9]+$ ]] || last=0
     now="$(date +%s)"
-    if (( now - last < 72000 )); then
-      record dev-hygiene ok "daily gate: last run $(( (now - last) / 3600 ))h ago"
+    if (( now - last < gate_seconds )); then
+      record dev-hygiene ok "gate: last run $(( (now - last) / 3600 ))h ago"
       return 0
     fi
   fi
@@ -509,6 +541,7 @@ main() {
   sync_devices
   run_verify
   install_ci_hygiene
+  install_runner_services
   run_dev_hygiene
 
   local rc=0
