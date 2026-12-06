@@ -87,4 +87,38 @@ plain_status="$(git -C "$plain_repo" status --porcelain)"
 grep -q "checkout tracks files under build dir" "$tmp/hygiene.log" ||
   fail "dev-hygiene did not report the tracked build dir it kept"
 
+# Case 3: the per-device retention window (pc-setup#423). A checkout that is
+# still fresh, with build output that has been quiet for about 30 hours, is
+# reclaimed only where the window is 24h (macOS); elsewhere the 7-day window
+# keeps it.
+window_repo="$tmp/window"
+mkdir -p "$window_repo"
+git_init "$window_repo"
+printf 'source
+' >"$window_repo/src.txt"
+git -C "$window_repo" add -A
+git -C "$window_repo" commit -q -m "initial" || fail "commit failed"
+mkdir -p "$window_repo/target/debug"
+printf 'build output
+' >"$window_repo/target/debug/build.txt"
+# The checkout itself stays fresh, the build directory does not.
+stamp="$(date -v-30H '+%Y%m%d%H%M' 2>/dev/null || date -d '30 hours ago' '+%Y%m%d%H%M')"
+find "$window_repo/target" -exec touch -t "$stamp" {} + 2>/dev/null || true
+touch "$window_repo/src.txt"
+
+# The retention window is the per-device default here, so the override must
+# not be set.
+env -u DEV_HYGIENE_DIR_MIN   DEV_HYGIENE_ROOTS="$tmp"   DEV_HYGIENE_STALE_MIN=1440   DEV_HYGIENE_BUDGET_GIB=4096   DEV_HYGIENE_MAX_SECONDS=120   bash "$repo_root/scripts/dev-hygiene.sh" >"$tmp/window.log" 2>&1 ||
+  fail "dev-hygiene.sh exited non-zero"
+case "$(uname -s)" in
+  Darwin)
+    [ -d "$window_repo/target" ] &&
+      fail "dev-hygiene kept build output that is older than the macOS retention window"
+    ;;
+  *)
+    [ -d "$window_repo/target" ] ||
+      fail "dev-hygiene reclaimed build output inside the 7-day retention window"
+    ;;
+esac
+
 printf 'ok: dev-hygiene keeps tracked build output and reclaims untracked output\n'
