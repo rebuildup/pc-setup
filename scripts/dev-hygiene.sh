@@ -341,6 +341,23 @@ mtime_of() {
   stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null || echo 0
 }
 
+# When did cargo last work on this build output directory? The directory
+# timestamp only changes when entries are added, while the fingerprint file
+# inside it is rewritten on every build, so the fingerprint is the accurate
+# signal for which generation is the live one.
+activity_of() {
+  local dir="$1" dir_mtime fingerprint_mtime
+  dir_mtime="$(mtime_of "$dir")"
+  if [ -f "$dir/fingerprint" ]; then
+    fingerprint_mtime="$(mtime_of "$dir/fingerprint")"
+    if [ "$fingerprint_mtime" -gt "$dir_mtime" ] 2>/dev/null; then
+      printf '%s\n' "$fingerprint_mtime"
+      return 0
+    fi
+  fi
+  printf '%s\n' "$dir_mtime"
+}
+
 is_build_hash() {
   [[ "$1" =~ ^[0-9a-f]{16}$ ]]
 }
@@ -360,7 +377,7 @@ retire_superseded_build_outputs() {
       is_build_hash "$hash" || continue
       pkg="${name%-*}"
       printf '%s	%s	%s
-' "$pkg" "$(mtime_of "$entry")" "$entry" >>"$list"
+' "$pkg" "$(activity_of "$entry")" "$entry" >>"$list"
     done
     # nested variants: <pkg>/<hash>/
     for entry in "$base"/*/*/; do
@@ -371,7 +388,7 @@ retire_superseded_build_outputs() {
       pkg="${dir%/*}"
       pkg="${pkg##*/}"
       printf '%s	%s	%s
-' "$pkg" "$(mtime_of "$entry")" "$entry" >>"$list"
+' "$pkg" "$(activity_of "$entry")" "$entry" >>"$list"
     done
     [ -s "$list" ] || { rm -f "$list"; continue; }
     sorted="$(sort -t"$(printf '	')" -k1,1 -k2,2nr "$list")"
