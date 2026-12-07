@@ -21,6 +21,14 @@ python = "3.14"
 bun = "latest"
 pnpm = "latest"
 
+# guard catalog checkers (rebuildup/guard): repos do not pin these; the
+# machine-global mise config is the resolution layer for `guard check`.
+# Versions mirror the guard repository's own mise.toml.
+"npm:knip" = "6.52.0"
+"npm:oxlint" = "1.96.0"
+"npm:@ast-grep/cli" = "0.51.3"
+"npm:@biomejs/biome" = "2.6.10"
+
 gh = "latest"
 infisical = "latest"
 claude = "latest"
