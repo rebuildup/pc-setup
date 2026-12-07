@@ -8,7 +8,7 @@ $ErrorActionPreference = 'Stop'
 # is started from a PowerShell 7 session, and then loses its own cmdlets
 # (Get-FileHash, Import-PowerShellDataFile). The machine's own module path is
 # the only one that carries them.
-. (Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) 'ps-module-path.ps1')
+. (Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) 'paths\psModulePath.ps1')
 Reset-WindowsPowerShellModulePath | Out-Null
 
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -21,8 +21,8 @@ function Write-Ok { param([string]$Message) Write-Host "OK    $Message" }
 function Write-Fail { param([string]$Message) Write-Host "FAIL  $Message" -ForegroundColor Red; $script:Failures++ }
 function Write-WarnLocal { param([string]$Message) Write-Warning $Message; $script:Warnings++ }
 
-. (Join-Path $PSScriptRoot 'app-detection.ps1')
-. (Join-Path $PSScriptRoot 'visual-studio.ps1')
+. (Join-Path $PSScriptRoot 'desktop\appDetection.ps1')
+. (Join-Path $PSScriptRoot 'desktop\visualStudio.ps1')
 
 function Test-CommandPresent {
     param([string]$Name)
@@ -136,7 +136,7 @@ if (Get-Command mise -ErrorAction SilentlyContinue) {
 
 # The machine-global config is a rendered copy of this repository's
 # mise.global.toml (plus the Windows-only rewrites in
-# scripts/windows-mise-config.ps1), and mise reads the copy, not the repository
+# scripts/toolchain/windowsMiseConfig.ps1), and mise reads the copy, not the repository
 # file. When the two drift apart, every `mise install` resolves a different tool
 # set than the committed desired state while `mise bootstrap status` still only
 # reports the tools the *copy* declares -- so a machine can look "converged"
@@ -149,7 +149,7 @@ function Get-GlobalMiseConfigTarget {
 
 # mise takes the lockfile name from the config file name: `mise.<env>.toml`
 # becomes `mise.<env>.lock` and everything else (including `config.toml`)
-# becomes `mise.lock`. Mirrors scripts/apply-global-mise.ps1.
+# becomes `mise.lock`. Mirrors scripts/toolchain/applyGlobalMise.ps1.
 function Get-GlobalMiseLockTarget {
     param([string]$ConfigTarget)
     $name = Split-Path -Leaf $ConfigTarget
@@ -166,14 +166,14 @@ function Get-GlobalMiseLockTarget {
 }
 
 function Test-ManagedGlobalMiseConfig {
-    $renderer = Join-Path (Join-Path $RepoRoot 'scripts') 'windows-mise-config.ps1'
+    $renderer = Join-Path (Join-Path (Join-Path $RepoRoot 'scripts') 'toolchain') 'windowsMiseConfig.ps1'
     $source = Join-Path $RepoRoot 'mise.global.toml'
     if (-not (Test-Path -LiteralPath $source)) {
         Write-WarnLocal "no mise.global.toml in $RepoRoot; machine-global config drift not checked"
         return
     }
     if (-not (Test-Path -LiteralPath $renderer)) {
-        Write-WarnLocal "no scripts/windows-mise-config.ps1 in $RepoRoot; machine-global config drift not checked"
+        Write-WarnLocal "no scripts/toolchain/windowsMiseConfig.ps1 in $RepoRoot; machine-global config drift not checked"
         return
     }
 
@@ -198,11 +198,11 @@ function Test-ManagedGlobalMiseConfig {
 
     $target = Get-GlobalMiseConfigTarget
     if (-not (Test-Path -LiteralPath $target)) {
-        Write-Fail "machine-global mise config missing at $target; run scripts/apply-global-mise.ps1"
+        Write-Fail "machine-global mise config missing at $target; run scripts/toolchain/applyGlobalMise.ps1"
         return
     }
 
-    # Dot-sourcing is safe: windows-mise-config.ps1 only defines functions.
+    # Dot-sourcing is safe: windowsMiseConfig.ps1 only defines functions.
     . $renderer
     $expected = ConvertTo-WindowsMiseConfig -Text ([System.IO.File]::ReadAllText($source))
     $actual = [System.IO.File]::ReadAllText($target)
@@ -217,7 +217,7 @@ function Test-ManagedGlobalMiseConfig {
         $detail = "machine-global mise config differs from the rendered repository config ($target). " +
             "First differences: " + ($sample -join ' | ')
         if ($isAdopted) {
-            Write-Fail ($detail + ' Run scripts/apply-global-mise.ps1.')
+            Write-Fail ($detail + ' Run scripts/toolchain/applyGlobalMise.ps1.')
         }
         else {
             Write-WarnLocal ($detail + " Not treated as a failure because $why.")
@@ -233,7 +233,7 @@ function Test-ManagedGlobalMiseConfig {
     $lockTarget = Get-GlobalMiseLockTarget -ConfigTarget $target
     if (-not (Test-Path -LiteralPath $lockSource)) { return }
     if (-not (Test-Path -LiteralPath $lockTarget)) {
-        Write-Fail "machine-global mise lock missing at $lockTarget; run scripts/apply-global-mise.ps1"
+        Write-Fail "machine-global mise lock missing at $lockTarget; run scripts/toolchain/applyGlobalMise.ps1"
         return
     }
     $lockExpected = [System.IO.File]::ReadAllText($lockSource)
@@ -241,7 +241,7 @@ function Test-ManagedGlobalMiseConfig {
     if ($lockActual -cne $lockExpected) {
         $detail = "machine-global mise lock differs from the repository lock ($lockTarget)."
         if ($isAdopted) {
-            Write-Fail ($detail + ' Run scripts/apply-global-mise.ps1 so `mise install --locked` resolves the committed versions.')
+            Write-Fail ($detail + ' Run scripts/toolchain/applyGlobalMise.ps1 so `mise install --locked` resolves the committed versions.')
         }
         else {
             Write-WarnLocal ($detail + " Not treated as a failure because $why.")
@@ -258,7 +258,7 @@ if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
     Write-Fail 'winget command missing'
 }
 else {
-    $inventory = Import-PowerShellDataFile -LiteralPath (Join-Path $ScriptDir 'apps.psd1')
+    $inventory = Import-PowerShellDataFile -LiteralPath (Join-Path $ScriptDir 'desktop\apps.psd1')
     $appDisplayNames = @(Get-InstalledDisplayNames)
     $appAppxPackages = @(Get-AppxPackage -ErrorAction SilentlyContinue)
     foreach ($app in $inventory.WingetApps) {
@@ -345,7 +345,7 @@ elseif (-not $pwshResolved) {
     Write-Fail 'pwsh does not resolve on PATH'
 }
 elseif (-not $pwshIsCanonical) {
-    Write-WarnLocal "pwsh resolves to $pwshResolved, not a canonical PowerShell 7 install ($($pwshCanonicalPaths -join ', ')). Nothing was removed; run platforms/windows-11/powershell-path.ps1 (plan) and -Apply from an elevated shell, or call a canonical pwsh.exe explicitly."
+    Write-WarnLocal "pwsh resolves to $pwshResolved, not a canonical PowerShell 7 install ($($pwshCanonicalPaths -join ', ')). Nothing was removed; run platforms/windows-11/paths/powershellPath.ps1 (plan) and -Apply from an elevated shell, or call a canonical pwsh.exe explicitly."
 }
 else {
     Write-Ok "pwsh -> $pwshResolved"
@@ -370,7 +370,7 @@ $shimEntries = @($userPathEntries | Where-Object {
     ([Environment]::ExpandEnvironmentVariables($_).Trim().TrimEnd('\')) -ieq $miseShimExpected
 })
 if ($legacyEntries.Count -gt 0) {
-    Write-Fail "User PATH still resolves rustc/cargo through the legacy rustup proxy home: $($legacyEntries -join ', '); run platforms/windows-11/user-path.ps1 -Apply"
+    Write-Fail "User PATH still resolves rustc/cargo through the legacy rustup proxy home: $($legacyEntries -join ', '); run platforms/windows-11/paths/userPath.ps1 -Apply"
 }
 else {
     Write-Ok 'User PATH has no legacy .cargo\bin entry'
@@ -379,7 +379,7 @@ if ($shimEntries.Count -gt 0) {
     Write-Ok "User PATH carries the mise shims entry ($($shimEntries -join ', '))"
 }
 else {
-    Write-Fail "User PATH has no mise shims entry ($miseShimExpected); run platforms/windows-11/user-path.ps1 -Apply"
+    Write-Fail "User PATH has no mise shims entry ($miseShimExpected); run platforms/windows-11/paths/userPath.ps1 -Apply"
 }
 
 Write-Host "`nTailscale / WSL SSH"
@@ -636,7 +636,7 @@ foreach ($n in $Names) {
                 # and GUI launches all take this path. Point at the fix instead of
                 # asking the reader to uninstall by hand.
                 Write-Fail ("without mise activation (pwsh -NoProfile, Scheduled Task, IDE) these tools resolve outside mise: $($shadowing -join '; '). " +
-                    'Removing the redundant Machine PATH entry is what fixes this: pwsh -NoProfile -File platforms/windows-11/mise-path-ownership.ps1 (plan), then -Apply from an elevated shell. Entries that also serve a command mise does not provide are reported as keep and need their own installer removed.')
+                    'Removing the redundant Machine PATH entry is what fixes this: pwsh -NoProfile -File platforms/windows-11/paths/misePathOwnership.ps1 (plan), then -Apply from an elevated shell. Entries that also serve a command mise does not provide are reported as keep and need their own installer removed.')
             }
             else {
                 Write-Ok 'every checked tool resolves to mise even without activation'

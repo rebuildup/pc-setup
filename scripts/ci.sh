@@ -12,7 +12,7 @@ while IFS= read -r script; do
   shell_scripts+=("$script")
 done < <(
   {
-    find platforms scripts components -type f -name '*.sh' -print
+    find platforms scripts hoxay -type f -name '*.sh' -print
     printf '%s\n' bootstrap.sh
   } | sort
 )
@@ -170,27 +170,27 @@ if stale:
 PY
 
 printf 'Checking the machine-global mise apply rules...\n'
-# scripts/apply-global-mise.sh has to write copies of the repository config and
+# scripts/toolchain/applyGlobalMise.sh has to write copies of the repository config and
 # lock, never symlinks into the checkout. A symlink let `mise use -g` and an
 # unlocked install modify the deployment checkout, and a dirty deployment
 # checkout is refused by converge, so the machine stopped adopting `main`
 # (rebuildup/pc-setup#282).
-bash scripts/test-apply-global-mise.sh
+bash scripts/toolchain/testApplyGlobalMise.sh
 
 printf 'Checking dev-hygiene tracked-content protection...\n'
 # A build-output directory the checkout tracks is repository content, not
 # regenerable output. Removing it loses tracked files and leaves the worktree
 # diverged from its index (pc-setup#411).
-bash scripts/test-dev-hygiene.sh
+bash scripts/testDevHygiene.sh
 
 printf 'Checking dev-hygiene worktree retirement...\n'
 # A finished worktree is retired only when every gate holds; a worktree with
 # uncommitted work or unpushed commits stays (pc-setup#414).
-bash scripts/test-dev-hygiene-worktrees.sh
+bash scripts/testDevHygieneWorktrees.sh
 
 printf 'Checking macOS container runtime contract...\n'
 grep -Fq "bash \"\$repo_root/platforms/macos/containers/install.sh\"" scripts/apply-platform.sh
-grep -Fq "mise -C \"\$HOME\" bootstrap packages apply" scripts/apply-global-mise.sh
+grep -Fq "mise -C \"\$HOME\" bootstrap packages apply" scripts/toolchain/applyGlobalMise.sh
 grep -Fq 'provisioned but stopped' platforms/macos/containers/verify.sh
 
 # Homebrew lives under different prefixes on Apple Silicon and Intel, so the
@@ -318,7 +318,7 @@ assert len(mapping) == len(entries), "duplicate source HID usage in Onishi mappi
 assert mapping == expected, (mapping, expected)
 assert usage + 0x35 not in mapping, "backtick must not map to slash"
 
-plist_path = Path("platforms/macos/keyboard/dev.rebuildup.pc-setup.onishi-keymap.plist")
+plist_path = Path("platforms/macos/keyboard/dev.rebuildup.pc-setup.onishiKeymap.plist")
 with plist_path.open("rb") as fh:
     plist = plistlib.load(fh)
 
@@ -468,7 +468,7 @@ python3 - <<'PY'
 import plistlib
 from pathlib import Path
 
-driver_path = Path("platforms/macos/kanata/org.pqrs.Karabiner-VirtualHIDDevice-Daemon.plist")
+driver_path = Path("platforms/macos/kanata/karabinerVirtualHidDeviceDaemon.plist")
 with driver_path.open("rb") as fh:
     driver = plistlib.load(fh)
 assert driver["Label"] == "org.pqrs.Karabiner-VirtualHIDDevice-Daemon"
@@ -476,7 +476,7 @@ assert driver["UserName"] == "root"
 assert driver["RunAtLoad"] is True
 assert driver["KeepAlive"] is True
 
-kanata_path = Path("platforms/macos/kanata/dev.rebuildup.pc-setup.kanata.plist.in")
+kanata_path = Path("platforms/macos/kanata/dev.rebuildup.pc-setup.plist.in")
 with kanata_path.open("rb") as fh:
     kanata = plistlib.load(fh)
 assert kanata["Label"] == "dev.rebuildup.pc-setup.kanata"
@@ -486,11 +486,11 @@ assert kanata["ProgramArguments"][0] == "__KANATA_BIN__"
 assert kanata["ProgramArguments"][2] == "__KANATA_CONFIG__"
 PY
 
-grep -Fq 'kanata_version="1.12.0"' platforms/macos/kanata/install-kanata.sh
-grep -Fq 'driver_version="6.2.0"' platforms/macos/kanata/install-kanata.sh
-grep -Fq 'config_ref="0c02df504029d84bdaa145a70b2ac9719f5e9956"' platforms/macos/kanata/install-kanata.sh
+grep -Fq 'kanata_version="1.12.0"' platforms/macos/kanata/install.sh
+grep -Fq 'driver_version="6.2.0"' platforms/macos/kanata/install.sh
+grep -Fq 'config_ref="0c02df504029d84bdaa145a70b2ac9719f5e9956"' platforms/macos/kanata/install.sh
 grep -Fq '"brew:kanata" = { os = "macos" }' mise.toml
-grep -Fq 'platforms/macos/kanata/install-kanata.sh' scripts/apply-platform.sh
+grep -Fq 'platforms/macos/kanata/install.sh' scripts/apply-platform.sh
 
 
 printf 'Checking continuous update train invariants...\n'
@@ -515,10 +515,10 @@ grep -Fq 'mise.global.lock | .mise | .mise/ | .mise/*' .github/workflows/update-
 grep -Fq 'git add -- mise.global.lock .mise' .github/workflows/update-train.yml
 
 grep -Fq 'workflow_dispatch:' .github/workflows/ci.yml
-grep -Fq 'PC_SETUP_MISE_SOURCE_LOCK_FILE' scripts/apply-global-mise.sh
-grep -Fq -- '--locked' scripts/apply-global-mise.sh
-grep -Fq 'PC_SETUP_MISE_SOURCE_LOCK_FILE' scripts/apply-global-mise.ps1
-grep -Fq -- "'--locked'" scripts/apply-global-mise.ps1
+grep -Fq 'PC_SETUP_MISE_SOURCE_LOCK_FILE' scripts/toolchain/applyGlobalMise.sh
+grep -Fq -- '--locked' scripts/toolchain/applyGlobalMise.sh
+grep -Fq 'PC_SETUP_MISE_SOURCE_LOCK_FILE' scripts/toolchain/applyGlobalMise.ps1
+grep -Fq -- "'--locked'" scripts/toolchain/applyGlobalMise.ps1
 
 # The train's failure point is npm dependency resolution, which `--dry-run`
 # skips. CI has to resolve for real or it stays green while the train is red
@@ -530,7 +530,7 @@ fi
 
 # A hand-edited or stale lock can carry policy options the declared config no
 # longer sets, and that stale lock is what a fresh machine installs from.
-python3 scripts/check-mise-policy-sync.py .
+python3 scripts/toolchain/checkMisePolicySync.py .
 
 printf 'Checking GitHub credential_command portability contract...\n'
 python3 - <<'PY'
@@ -541,7 +541,7 @@ from pathlib import Path
 # errexit -c` on Unix, `cmd /c` on Windows -- and substitutes nothing itself.
 # A `$VAR` form therefore resolves on Unix only, and a `%VAR%` form resolves on
 # Windows only, so the shared machine-wide file carries the Unix form and
-# scripts/windows-mise-config.ps1 rewrites it for the rendered Windows copy.
+# scripts/toolchain/windowsMiseConfig.ps1 rewrites it for the rendered Windows copy.
 # Baking either spelling into the shared file breaks the other platform.
 with Path("mise.global.toml").open("rb") as fh:
     config = tomllib.load(fh)
@@ -564,16 +564,16 @@ if "$MISE_CREDENTIAL_HOST" not in command:
 print("ok      mise.global.toml carries the portable $MISE_CREDENTIAL_HOST form")
 PY
 
-grep -Fq '%MISE_CREDENTIAL_HOST%' scripts/windows-mise-config.ps1
-grep -Fq 'windows-mise-config.ps1' scripts/apply-global-mise.ps1
+grep -Fq '%MISE_CREDENTIAL_HOST%' scripts/toolchain/windowsMiseConfig.ps1
+grep -Fq 'windowsMiseConfig.ps1' scripts/toolchain/applyGlobalMise.ps1
 
 # The rewrite is the only thing standing between the shared Unix spelling and a
 # Windows machine, so it has to be exercised rather than merely grepped for.
 if command -v pwsh >/dev/null 2>&1; then
   printf 'Running Windows mise config renderer checks...\n'
-  pwsh -NoProfile -NonInteractive -File scripts/test-windows-mise-config.ps1
+  pwsh -NoProfile -NonInteractive -File scripts/toolchain/testWindowsMiseConfig.ps1
   printf 'Running machine-global mise config target checks...\n'
-  pwsh -NoProfile -NonInteractive -File scripts/test-mise-config-target.ps1
+  pwsh -NoProfile -NonInteractive -File scripts/toolchain/testMiseConfigTarget.ps1
 fi
 
 # Both CI steps that run apply-global-mise.sh under a strict fake mise have to
@@ -638,12 +638,12 @@ def read(path):
 plist = "platforms/macos/dev.rebuildup.pc-setup.converge.plist.in"
 mac_installer = "platforms/macos/install-converge.sh"
 wsl_dir = "platforms/ubuntu-wsl"
-wsl_installer = f"{wsl_dir}/install-converge.sh"
+wsl_installer = f"{wsl_dir}/systemd/installConverge.sh"
 
 checks = [
     (plist, mac_installer, None),
-    (f"{wsl_dir}/pc-setup-converge.service.in", wsl_installer, "pc-setup-converge.service.in"),
-    (f"{wsl_dir}/pc-setup-converge.timer.in", wsl_installer, "pc-setup-converge.timer.in"),
+    (f"{wsl_dir}/systemd/converge.service.in", wsl_installer, "converge.service.in"),
+    (f"{wsl_dir}/systemd/converge.timer.in", wsl_installer, "converge.timer.in"),
 ]
 
 for template, installer, render_name in checks:
@@ -676,20 +676,20 @@ if command -v pwsh >/dev/null 2>&1; then
   # started from a PowerShell 7 session and then loses its own cmdlets
   # (Get-FileHash, Import-PowerShellDataFile). The converge and verification
   # entry points restore the machine's module path (rebuildup/pc-setup#287).
-  pwsh -NoProfile -NonInteractive -File scripts/test-ps-module-path.ps1
+  pwsh -NoProfile -NonInteractive -File scripts/testPsModulePath.ps1
 fi
 
 printf 'Checking the bare-wsl default environment contract...\n'
 # A bare `wsl` launch must land on the development distro as the development
 # user: the Windows converge pins the default distro (wsl-default step) and
 # the in-distro bootstrap writes [user] default= into /etc/wsl.conf via
-# platforms/ubuntu-wsl/configure-wsl.sh (rebuildup/pc-setup#400).
-grep -Fq 'configure-wsl.sh' bootstrap.sh
+# platforms/ubuntu-wsl/configureDistribution.sh (rebuildup/pc-setup#400).
+grep -Fq 'configureDistribution.sh' bootstrap.sh
 grep -Fq 'wsl-default' platforms/windows-11/converge.ps1
 grep -Fq 'Invoke-WslDefault' platforms/windows-11/converge.ps1
 grep -Fq -- '--set-default' platforms/windows-11/converge.ps1
 grep -Fq 'PC_SETUP_WSL_DEFAULT_DISTRO' platforms/windows-11/converge.ps1
-grep -Fq '[user]' platforms/ubuntu-wsl/configure-wsl.sh
+grep -Fq '[user]' platforms/ubuntu-wsl/configureDistribution.sh
 
 printf 'Checking executable bits...\n'
 for script in "${shell_scripts[@]}"; do
@@ -706,11 +706,11 @@ grep -Fq 'bootstrap.sh | bash && source ~/.bashrc' platforms/ubuntu-wsl/README.m
 
 printf 'Checking the Windows dotfiles sync rules...\n'
 if command -v pwsh >/dev/null 2>&1; then
-  # scripts/sync-dotfiles.ps1 is the Windows counterpart of
-  # scripts/sync-dotfiles.sh. A machine-global dotfiles checkout that was left
+  # scripts/checkout/syncDotfiles.ps1 is the Windows counterpart of
+  # scripts/checkout/syncDotfiles.sh. A machine-global dotfiles checkout that was left
   # on a release branch has to be moved onto main before it is fast-forwarded,
   # and a dirty or non-git path has to be refused (rebuildup/pc-setup#283).
-  pwsh -NoProfile -NonInteractive -File scripts/test-sync-dotfiles.ps1
+  pwsh -NoProfile -NonInteractive -File scripts/checkout/testSyncDotfiles.ps1
 fi
 
 printf 'All repository checks passed.\n'

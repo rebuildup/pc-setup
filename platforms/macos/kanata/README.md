@@ -30,7 +30,7 @@ installed config:
 ## Install
 
 ```bash
-./platforms/macos/kanata/install-kanata.sh
+./platforms/macos/kanata/install.sh
 ```
 
 installerは次を行う。

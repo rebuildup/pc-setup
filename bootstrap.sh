@@ -95,7 +95,7 @@ prepare_host_package_manager() {
   log "Preparing APT repositories"
   bash "$prepare_script"
 
-  local configure_script="$checkout_dir/platforms/ubuntu-wsl/configure-wsl.sh"
+  local configure_script="$checkout_dir/platforms/ubuntu-wsl/configureDistribution.sh"
   if [[ ! -f "$configure_script" ]]; then
     printf 'WSL configuration script is missing from checkout: %s\n' "$configure_script" >&2
     exit 1

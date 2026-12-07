@@ -234,7 +234,7 @@ finally {
     Pop-Location
 }
 
-& (Join-Path $applyDir 'platforms\windows-11\install-apps.ps1')
+& (Join-Path $applyDir 'platforms\windows-11\apps\installApps.ps1')
 Install-NotionMsix
 Install-StoreApps
 
@@ -242,7 +242,7 @@ Install-StoreApps
 # entry and guarantee the mise shims entry. HKCU only with a backup; a failure
 # must not stop bootstrap — verify.ps1 reports the resulting state.
 try {
-    & (Join-Path $applyDir 'platforms\windows-11\user-path.ps1') -Apply
+    & (Join-Path $applyDir 'platforms\windows-11\paths\userPath.ps1') -Apply
 }
 catch {
     Write-Warning "User PATH convergence failed: $($_.Exception.Message)"

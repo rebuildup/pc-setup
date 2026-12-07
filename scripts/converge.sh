@@ -5,7 +5,7 @@
 # train (ADR-0010). This script only consumes committed adopted state:
 #   - it never runs `mise upgrade` or `mise lock`, and never resolves `latest`;
 #   - mise is only asked to install the committed lock (`--locked`) through
-#     scripts/apply-global-mise.sh, which lives in the deployment checkout.
+#     scripts/toolchain/applyGlobalMise.sh, which lives in the deployment checkout.
 #
 # Exit codes:
 #   0   every step converged
@@ -235,7 +235,7 @@ apply_mise() {
   # runs `mise install --locked`. A failed install is not rolled back: mise
   # installs are additive, the previous versions stay on disk, and the status
   # report lists what is missing.
-  if MISE_LOCKED=1 "$deploy_dir/scripts/apply-global-mise.sh" >>"$log_file" 2>&1; then
+  if MISE_LOCKED=1 "$deploy_dir/scripts/toolchain/applyGlobalMise.sh" >>"$log_file" 2>&1; then
     if grep -Fq 'using committed mise global lock' "$log_file"; then
       record mise-apply ok "config applied from deploy checkout; locked install ok"
     else
@@ -271,7 +271,7 @@ sync_dotfiles() {
   fi
 
   local rc=0
-  if DOTFILES_DIR="$dotfiles_dir" "$deploy_dir/scripts/sync-dotfiles.sh" >>"$log_file" 2>&1; then
+  if DOTFILES_DIR="$dotfiles_dir" "$deploy_dir/scripts/checkout/syncDotfiles.sh" >>"$log_file" 2>&1; then
     record dotfiles-sync ok "synced $dotfiles_dir"
   else
     rc=$?
@@ -459,9 +459,9 @@ install_runner_services() {
   if ! compgen -G "$HOME/actions-runner-*" >/dev/null; then
     return 0
   fi
-  local script="$deploy_dir/platforms/ubuntu-wsl/runner/ensure-runner-services.sh"
+  local script="$deploy_dir/platforms/ubuntu-wsl/selfhosted/ensureRunnerServices.sh"
   if [[ ! -f "$script" ]]; then
-    record runner-services skipped "ensure-runner-services.sh not in deploy checkout"
+    record runner-services skipped "ensureRunnerServices.sh not in deploy checkout"
     return 0
   fi
   if bash "$script" >>"$log_file" 2>&1; then

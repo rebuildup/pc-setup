@@ -224,7 +224,7 @@ windows-arm64 = { asset_pattern = "pi-windows-arm64.zip" }
 # exists and makes every `docker pull` fail. This formula provides the same
 # Keychain-backed helper without Docker Desktop.
 "brew:docker-credential-helper" = { version = "latest", os = "macos" }
-# kanata is owned by platforms/macos/kanata (install-kanata.sh expects
+# kanata is owned by platforms/macos/kanata (install.sh expects
 # brew:kanata from this bootstrap set); the pin matches the installer.
 "brew:kanata" = { version = "1.12.0", os = "macos" }
 # postgresql@16 runs as a user LaunchAgent service with existing data under
@@ -245,7 +245,7 @@ windows-arm64 = { asset_pattern = "pi-windows-arm64.zip" }
 # unchanged and runs it with its default inline shell: `sh -o errexit -c` on
 # Unix, `cmd /c` on Windows. Expansion is therefore the shell's job, and
 # cmd.exe expands %VAR% rather than $VAR, so this `$MISE_CREDENTIAL_HOST` form
-# only resolves on Unix. scripts/windows-mise-config.ps1 rewrites the line to
+# only resolves on Unix. scripts/toolchain/windowsMiseConfig.ps1 rewrites the line to
 # the `%MISE_CREDENTIAL_HOST%` form when it renders the Windows copy, so the
 # shared file keeps one portable command instead of a Windows-only string.
 credential_command = 'gh auth token --hostname "$MISE_CREDENTIAL_HOST"'
