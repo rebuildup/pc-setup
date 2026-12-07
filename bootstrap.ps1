@@ -234,7 +234,7 @@ finally {
     Pop-Location
 }
 
-& (Join-Path $applyDir 'platforms\windows-11\apps\installApps.ps1')
+& (Join-Path $applyDir 'platforms\windows-11\desktop\installApps.ps1')
 Install-NotionMsix
 Install-StoreApps
 
