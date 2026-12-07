@@ -112,30 +112,30 @@ jobs:
           git -C "$seed" commit -am v2
           git -C "$seed" push origin main
 
-          DOTFILES_REPO_URL="$origin" DOTFILES_DIR="$checkout" ./scripts/dotfiles/syncDotfiles.sh
+          DOTFILES_REPO_URL="$origin" DOTFILES_DIR="$checkout" ./scripts/checkout/syncDotfiles.sh
           test "$(cat "$checkout/state.txt")" = v2
           test "$(git -C "$checkout" rev-parse HEAD)" = "$(git -C "$seed" rev-parse HEAD)"
 
           # Rerun must converge without changing the checkout.
           before="$(git -C "$checkout" rev-parse HEAD)"
-          DOTFILES_REPO_URL="$origin" DOTFILES_DIR="$checkout" ./scripts/dotfiles/syncDotfiles.sh
+          DOTFILES_REPO_URL="$origin" DOTFILES_DIR="$checkout" ./scripts/checkout/syncDotfiles.sh
           test "$(git -C "$checkout" rev-parse HEAD)" = "$before"
 
           # Fresh clone uses the same convergence boundary.
-          DOTFILES_REPO_URL="$origin" DOTFILES_DIR="$fresh_checkout" ./scripts/dotfiles/syncDotfiles.sh
+          DOTFILES_REPO_URL="$origin" DOTFILES_DIR="$fresh_checkout" ./scripts/checkout/syncDotfiles.sh
           test "$(cat "$fresh_checkout/state.txt")" = v2
 
           # Never discard local work while trying to reach desired state.
           printf '%s\n' dirty >> "$checkout/state.txt"
           set +e
-          DOTFILES_REPO_URL="$origin" DOTFILES_DIR="$checkout" ./scripts/dotfiles/syncDotfiles.sh
+          DOTFILES_REPO_URL="$origin" DOTFILES_DIR="$checkout" ./scripts/checkout/syncDotfiles.sh
           status=$?
           set -e
           test "$status" -ne 0
           grep -Fq dirty "$checkout/state.txt"
 
-          grep -Fq 'bash scripts/dotfiles/syncDotfiles.sh && bash scripts/apply-platform.sh && mise -C' mise.toml
-          grep -Fq 'bash "$pc_setup_dir/scripts/dotfiles/syncDotfiles.sh"' platforms/nixos/flake.nix
+          grep -Fq 'bash scripts/checkout/syncDotfiles.sh && bash scripts/apply-platform.sh && mise -C' mise.toml
+          grep -Fq 'bash "$pc_setup_dir/scripts/checkout/syncDotfiles.sh"' platforms/nixos/flake.nix
 
       - name: Validate NixOS checkout convergence
         run: |
@@ -305,7 +305,7 @@ jobs:
           # authenticated environment.
           unset GITHUB_TOKEN GITHUB_API_TOKEN MISE_GITHUB_TOKEN
 
-          ./scripts/mise/applyGlobalMise.sh
+          ./scripts/toolchain/applyGlobalMise.sh
 
           test -f "$auth_state"
           test "$(cat "$state")" = 2
@@ -326,7 +326,7 @@ jobs:
           export FAKE_MISE_ALWAYS_FAIL=1
 
           set +e
-          ./scripts/mise/applyGlobalMise.sh
+          ./scripts/toolchain/applyGlobalMise.sh
           status=$?
           set -e
 
@@ -348,7 +348,7 @@ jobs:
           Set-StrictMode -Version Latest
           $ErrorActionPreference = 'Stop'
 
-          $converge = Get-Content -LiteralPath ./platforms/windows-11/converge/converge.ps1 -Raw
+          $converge = Get-Content -LiteralPath ./platforms/windows-11/converge.ps1 -Raw
           if (-not $converge.Contains("Add-Step 'devices-sync' 'pending'")) {
             throw 'the devices sync step must record a temporarily unreachable node as pending.'
           }
@@ -391,7 +391,7 @@ jobs:
           export MISE_GITHUB_TOKEN="ci-token"
 
           : > "$source_lock"
-          ./scripts/mise/applyGlobalMise.sh
+          ./scripts/toolchain/applyGlobalMise.sh
 
           # The machine-global lock is a copy of the repository's lock, never a
           # symlink into the checkout: a symlink lets an unlocked install
@@ -402,7 +402,7 @@ jobs:
 
           : > "$log"
           rm "$source_lock"
-          ./scripts/mise/applyGlobalMise.sh
+          ./scripts/toolchain/applyGlobalMise.sh
 
           test ! -e "$target_lock"
           grep -Fxq -- "-C $HOME install" "$log"
@@ -473,7 +473,7 @@ jobs:
       # from, so this compares the two directly instead of trusting that the
       # train regenerated it.
       - name: Validate lock matches declared mise policy
-        run: python3 scripts/mise/checkMisePolicySync.py .
+        run: python3 scripts/toolchain/checkMisePolicySync.py .
 
       - name: Validate Open Code Review install channel
         run: |
@@ -596,7 +596,7 @@ jobs:
       # runner that has no watchdog deployment.
       - name: Validate watchdog recovery contract
         shell: pwsh
-        run: ./platforms/windows-11/watchdog/testWatchdogContract.ps1
+        run: ./platforms/windows-11/monitor/testWatchdogContract.ps1
 
       - name: Validate Notion MSIX boundary
         shell: pwsh
@@ -821,7 +821,7 @@ jobs:
           # fresh install and the hourly converge stay on one code path.
           $bootstrap = Get-Content -LiteralPath ./bootstrap.ps1 -Raw
           if (-not $bootstrap.Contains('userPath.ps1')) { throw 'bootstrap.ps1 must invoke userPath.ps1.' }
-          $converge = Get-Content -LiteralPath ./platforms/windows-11/converge/converge.ps1 -Raw
+          $converge = Get-Content -LiteralPath ./platforms/windows-11/converge.ps1 -Raw
           if (-not $converge.Contains('userPath.ps1') -or -not $converge.Contains("Invoke-Step 'user-path'")) {
             throw 'converge.ps1 must run userPath.ps1 as a named step.'
           }
@@ -839,7 +839,7 @@ jobs:
           Set-StrictMode -Version Latest
           $ErrorActionPreference = 'Stop'
 
-          $converge = Get-Content -LiteralPath ./platforms/windows-11/converge/converge.ps1 -Raw
+          $converge = Get-Content -LiteralPath ./platforms/windows-11/converge.ps1 -Raw
           if ($converge -notmatch "Add-Step 'dotfiles-link' 'error'") {
             throw 'a failing Windows dotfiles link step must be recorded as an error.'
           }
@@ -858,7 +858,7 @@ jobs:
           # still reported exit 0. The trigger was a name resolving to several
           # applications: `$cmd = Get-Command bun` then `& $cmd.Source` passes an
           # Object[] to the command position and throws CommandNotFoundException.
-          $path = './platforms/windows-11/converge/converge.ps1'
+          $path = './platforms/windows-11/converge.ps1'
           $tokens = $null
           $parseErrors = $null
           [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $path).Path, [ref]$tokens, [ref]$parseErrors)
@@ -898,13 +898,13 @@ jobs:
             throw 'converge.ps1 must treat an unwritable status report as a failed run.'
           }
 
-      # scripts/dotfiles/testSyncDotfiles.ps1 exercises the Windows counterpart of
-      # scripts/dotfiles/syncDotfiles.sh against a real git fixture: a checkout left on
+      # scripts/checkout/testSyncDotfiles.ps1 exercises the Windows counterpart of
+      # scripts/checkout/syncDotfiles.sh against a real git fixture: a checkout left on
       # a release branch has to converge onto main, and a dirty or non-git path
       # has to be refused.
       - name: Validate dotfiles sync convergence
         shell: pwsh
-        run: ./scripts/dotfiles/testSyncDotfiles.ps1
+        run: ./scripts/checkout/testSyncDotfiles.ps1
 
       - name: Validate best-effort Windows desktop apps
         shell: pwsh
@@ -913,7 +913,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
 
           $miseConfig = Get-Content -LiteralPath ./mise.toml -Raw
-          $inventory = Import-PowerShellDataFile -LiteralPath ./platforms/windows-11/apps/apps.psd1
+          $inventory = Import-PowerShellDataFile -LiteralPath ./platforms/windows-11/desktop/apps.psd1
           if (-not ($inventory.WingetApps | Where-Object Id -eq 'Microsoft.Teams')) {
             throw 'Microsoft.Teams must remain in the shared desktop app inventory.'
           }
@@ -960,7 +960,7 @@ jobs:
             $env:FAKE_WINGET_LOG = $logPath
             $env:PATH = "$fakeBin;$oldPath"
 
-            & ./platforms/windows-11/apps/installApps.ps1 -InventoryPath $inventoryPath
+            & ./platforms/windows-11/desktop/installApps.ps1 -InventoryPath $inventoryPath
 
             $attempted = @(Get-Content -LiteralPath $logPath)
             if ($attempted.Count -ne 2 -or $attempted[0] -ne 'Fail.App' -or $attempted[1] -ne 'Next.App') {
@@ -990,7 +990,7 @@ jobs:
           Set-StrictMode -Version Latest
           $ErrorActionPreference = 'Stop'
 
-          . ./platforms/windows-11/apps/appDetection.ps1
+          . ./platforms/windows-11/desktop/appDetection.ps1
 
           # Uninstall keys without DisplayName must not break enumeration under
           # StrictMode (regression: snapshot.ps1 aborted on a real machine).
@@ -1003,7 +1003,7 @@ jobs:
             }
           }
 
-          $inventory = Import-PowerShellDataFile -LiteralPath ./platforms/windows-11/apps/apps.psd1
+          $inventory = Import-PowerShellDataFile -LiteralPath ./platforms/windows-11/desktop/apps.psd1
           $slack = $inventory.WingetApps | Where-Object Id -eq 'SlackTechnologies.Slack'
           if (-not $slack.AppxName) { throw 'Slack must declare AppxName so a Store/MSIX install is adopted.' }
 
@@ -1049,7 +1049,7 @@ jobs:
 
             function Get-AppxPackage { [pscustomobject]@{ Name = 'Contoso.Adopted' } }
             $env:FAKE_WINGET_LOG = $logPath
-            & ./platforms/windows-11/apps/installApps.ps1 -InventoryPath $inventoryPath
+            & ./platforms/windows-11/desktop/installApps.ps1 -InventoryPath $inventoryPath
 
             $attempted = @(Get-Content -LiteralPath $logPath)
             if ($attempted.Count -ne 1 -or $attempted[0] -ne 'Contoso.Missing') {
@@ -1062,22 +1062,22 @@ jobs:
             Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
           }
 
-      # scripts/mise/testWindowsMiseConfig.ps1 exercises the renderer
-      # (scripts/mise/windowsMiseConfig.ps1) directly instead of going through
+      # scripts/toolchain/testWindowsMiseConfig.ps1 exercises the renderer
+      # (scripts/toolchain/windowsMiseConfig.ps1) directly instead of going through
       # applyGlobalMise.ps1 and a fake mise. It was previously absent from CI,
       # which is how it went red on every CRLF checkout of this repository
       # (core.autocrlf=true, no .gitattributes) while CI stayed green.
       - name: Validate Windows mise config renderer
         shell: pwsh
-        run: ./scripts/mise/testWindowsMiseConfig.ps1
+        run: ./scripts/toolchain/testWindowsMiseConfig.ps1
 
-      # scripts/mise/testMiseConfigTarget.ps1 exercises the protection rules for
-      # the machine-global mise config target (scripts/mise/miseConfigTarget.ps1):
+      # scripts/toolchain/testMiseConfigTarget.ps1 exercises the protection rules for
+      # the machine-global mise config target (scripts/toolchain/miseConfigTarget.ps1):
       # an empty config has to be adoptable, an unmanaged one has to be
       # refused, and the write has to replace the target as a whole.
       - name: Validate machine-global mise config target rules
         shell: pwsh
-        run: ./scripts/mise/testMiseConfigTarget.ps1
+        run: ./scripts/toolchain/testMiseConfigTarget.ps1
 
       - name: Validate the apply keeps the committed lock read-only
         shell: pwsh
@@ -1116,7 +1116,7 @@ jobs:
             $env:MISE_GITHUB_TOKEN = 'ci-placeholder'
             Remove-Item Env:MISE_LOCKED -ErrorAction SilentlyContinue
 
-            & ./scripts/mise/applyGlobalMise.ps1 | Out-Null
+            & ./scripts/toolchain/applyGlobalMise.ps1 | Out-Null
             if ($LASTEXITCODE -ne 0) { throw "applyGlobalMise.ps1 exited $LASTEXITCODE" }
 
             if (-not (Test-Path -LiteralPath $seen)) { throw 'fake mise never ran' }
@@ -1167,7 +1167,7 @@ jobs:
             # The state an interrupted write leaves behind.
             [System.IO.File]::WriteAllText($target, '')
 
-            & ./scripts/mise/applyGlobalMise.ps1 | Out-Null
+            & ./scripts/toolchain/applyGlobalMise.ps1 | Out-Null
             if ($LASTEXITCODE -ne 0) { throw "applyGlobalMise.ps1 exited $LASTEXITCODE" }
 
             $content = [System.IO.File]::ReadAllText($target)
@@ -1202,7 +1202,7 @@ jobs:
 
             # Managed file with a local edit that the repository does not have.
             "# Managed by rebuildup/pc-setup.`n[tools]`nlocal-only = `"1`"" | Set-Content -LiteralPath $target
-            & ./scripts/mise/applyGlobalMise.ps1
+            & ./scripts/toolchain/applyGlobalMise.ps1
 
             $backups = @(Get-ChildItem -LiteralPath $root -Filter 'config.toml.pc-setup-backup-*')
             if ($backups.Count -ne 1) { throw "Expected one backup, found $($backups.Count)." }
@@ -1211,14 +1211,14 @@ jobs:
             }
 
             # Re-applying identical content must not create another backup.
-            & ./scripts/mise/applyGlobalMise.ps1
+            & ./scripts/toolchain/applyGlobalMise.ps1
             $backups = @(Get-ChildItem -LiteralPath $root -Filter 'config.toml.pc-setup-backup-*')
             if ($backups.Count -ne 1) { throw "Idempotent re-apply created extra backups: $($backups.Count)." }
 
             # Unmanaged files are still refused, not backed up and replaced.
             'user = true' | Set-Content -LiteralPath $target
             $refused = $false
-            try { & ./scripts/mise/applyGlobalMise.ps1 } catch { $refused = $true }
+            try { & ./scripts/toolchain/applyGlobalMise.ps1 } catch { $refused = $true }
             if (-not $refused) { throw 'Unmanaged global config must be refused.' }
           }
           finally {
@@ -1251,7 +1251,7 @@ jobs:
             $env:MISE_GLOBAL_CONFIG_FILE = $target
             $env:MISE_GITHUB_TOKEN = 'ci-placeholder'
 
-            & powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./scripts/mise/applyGlobalMise.ps1
+            & powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./scripts/toolchain/applyGlobalMise.ps1
             if ($LASTEXITCODE -ne 0) {
               throw "applyGlobalMise.ps1 failed under Windows PowerShell 5.1 (exit $LASTEXITCODE)."
             }
@@ -1290,7 +1290,7 @@ jobs:
             $env:PATH = "$fakeBin;$oldPath"
             $env:MISE_GLOBAL_CONFIG_FILE = $generated
             $env:MISE_GITHUB_TOKEN = 'ci-placeholder'
-            & ./scripts/mise/applyGlobalMise.ps1 | Out-Null
+            & ./scripts/toolchain/applyGlobalMise.ps1 | Out-Null
             Remove-Item Env:MISE_GLOBAL_CONFIG_FILE, Env:MISE_GITHUB_TOKEN
             $env:PATH = $oldPath
             $text = Get-Content -LiteralPath $generated -Raw
@@ -1347,7 +1347,7 @@ jobs:
           if ((Get-Content -LiteralPath ./mise.toml -Raw) -match '(?m)^"winget:Microsoft\.VisualStudio\.') {
             throw 'mise.toml must not require a specific Visual Studio product.'
           }
-          . ./platforms/windows-11/apps/visualStudio.ps1
+          . ./platforms/windows-11/desktop/visualStudio.ps1
 
           $root = Join-Path ([System.IO.Path]::GetTempPath()) "pc-setup-vs-$([guid]::NewGuid())"
           New-Item -ItemType Directory -Path $root | Out-Null
@@ -1411,7 +1411,7 @@ jobs:
           Set-StrictMode -Version Latest
           $ErrorActionPreference = 'Stop'
 
-          . ./platforms/windows-11/apps/appDetection.ps1
+          . ./platforms/windows-11/desktop/appDetection.ps1
 
           # Cubase: bundled editions such as "Cubase LE AI Elements" are installs.
           foreach ($name in 'Steinberg Cubase LE AI Elements 13', 'Cubase 14', 'Steinberg Cubase Pro 13') {
@@ -1445,7 +1445,7 @@ jobs:
           if ($sortedIn -ne $sortedOut) { throw 'Reordering must not add or remove entries.' }
 
           # Optional apps: a failed install is recorded once and never retried.
-          $inventory = Import-PowerShellDataFile -LiteralPath ./platforms/windows-11/apps/apps.psd1
+          $inventory = Import-PowerShellDataFile -LiteralPath ./platforms/windows-11/desktop/apps.psd1
           foreach ($id in 'Microsoft.Teams', 'Warp.Warp') {
             if (-not ($inventory.WingetApps | Where-Object { $_.Id -eq $id -and $_.Optional })) { throw "$id must be optional." }
           }
@@ -1477,8 +1477,8 @@ jobs:
             $env:PATH = "$fakeBin;$oldPath"
 
             function Get-AppxPackage { @() }
-            & ./platforms/windows-11/apps/installApps.ps1 -InventoryPath (Join-Path $root 'apps.psd1')
-            & ./platforms/windows-11/apps/installApps.ps1 -InventoryPath (Join-Path $root 'apps.psd1')
+            & ./platforms/windows-11/desktop/installApps.ps1 -InventoryPath (Join-Path $root 'apps.psd1')
+            & ./platforms/windows-11/desktop/installApps.ps1 -InventoryPath (Join-Path $root 'apps.psd1')
 
             $attempts = @(Get-Content -LiteralPath $env:FAKE_WINGET_LOG)
             $optionalAttempts = @($attempts | Where-Object { $_ -eq 'Opt.App' }).Count
