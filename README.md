@@ -94,9 +94,17 @@ sha256 と一致するものだけ受け入れます ✔。導入先のパスを
 渡すと、その runtime が候補版の binary を使います ✔。
 
 ```sh
-scripts/skill-graph-candidate.sh <tarball> <expected-sha256> <version>
+scripts/skill-graph-candidate.sh --manifest <freeze-manifest.json> \
+  --artifact <tarball> --target <triple> --version <X.Y.Z>
 # -> ~/.local/state/pc-setup/skill-graph-candidate/<version>/skill-graph
 ```
+
+検証は呼び出し元の digest ではなく **freeze manifest** に対して行います ✔。
+manifest がその target の release artifact を名指し ✔、ファイルがその digest と
+一致 ✔、展開された binary が実行可能で ✔、期待した版を報告 ✔ します。
+導入は staging してから移動 ✔ なので ✔、途中で失敗してもそれまでの候補は残り ✔、
+同じ展開を二度行っても **導入済み binary の digest** で同一判定 ✔ するので ✔、
+再展開されません ✔。
 
 なお `~/.config/mise/config.local.toml` の **local pin** は managed な解決を
 上書きします ✔。runtime が実際に使うのは登録が指す binary だけなので ✔、pin が
