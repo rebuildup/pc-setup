@@ -55,7 +55,7 @@ AWS CLI と Google Cloud SDK は machine-wide mandatory ではありません。
 
 ### Best-effort desktop apps
 
-GUI / desktop application は `platforms/windows-11/apps.psd1` が canonical inventory。
+GUI / desktop application は `platforms/windows-11/desktop/apps.psd1` が canonical inventory。
 
 - Vivaldi
 - Discord
@@ -93,9 +93,9 @@ OSごとにWinGet packageを重複宣言せず、`mise.global.toml [tools]` を�
 
 Rust は machine-global から外れ、プロジェクトスコープ (ADR-0031)。Rust を使う project の `mise.toml` / `rust-toolchain.toml` が toolchain を宣言し、mise の `core:rust` backend が rustup を前提に入れる。machine-global の `rust = "stable"` と cargo backend tool (`cargo-clean-all` 等) は 2026-12 に全廃した。
 
-- 旧 policy (`scripts/apply-global-mise.ps1` が Windows 用 copy に `disable_tools = ["rust"]` を注入) は 2026-11-04 に破棄した。当該 machine には rustup.rs の standalone rustup が存在せず、guard は mise 自身の rustup + stable toolchain を PATH から隠すだけで、`cargo` / `rustc` が一切使えない状態を招いていた。
+- 旧 policy (`scripts/toolchain/applyGlobalMise.ps1` が Windows 用 copy に `disable_tools = ["rust"]` を注入) は 2026-11-04 に破棄した。当該 machine には rustup.rs の standalone rustup が存在せず、guard は mise 自身の rustup + stable toolchain を PATH から隠すだけで、`cargo` / `rustc` が一切使えない状態を招いていた。
 - 2026-10-17 の incident (mise shim を 1 回呼んだだけで既存 rustup toolchain の `rustc.exe` / `cargo.exe` が消えた) は standalone rustup と mise Rust の**併用**で起きた。併用は禁止のまま: standalone rustup (`~/.cargo/bin`) をこの machine に入れない。Rust の正本は project の mise 宣言だけであり、project で使う場合はその directory で `mise install` する。
-- `scripts/windows-mise-config.ps1` が注入する `RUSTUP_HOME` / `CARGO_HOME` (`%LOCALAPPDATA%\mise\...`) と `auto_install_disable_tools = ["rust"]` は project-scoped Rust 用に残す。shim が toolchain を勝手に入れないよう、install は project 内で明示的に行う。
+- `scripts/toolchain/windowsMiseConfig.ps1` が注入する `RUSTUP_HOME` / `CARGO_HOME` (`%LOCALAPPDATA%\mise\...`) と `auto_install_disable_tools = ["rust"]` は project-scoped Rust 用に残す。shim が toolchain を勝手に入れないよう、install は project 内で明示的に行う。
 
 ### Optional apps and pending items
 
@@ -112,8 +112,8 @@ Windows の PowerShell は WinGet 管理の `Microsoft.PowerShell` を正本と�
 Machine PATH で x86 版 (`Program Files (x86)\PowerShell`) が x64 版より先にある場合、`pwsh` は x86 版に解決される。Machine PATH は User PATH より先に評価されるため、User 側では直せない。
 
 ```powershell
-pwsh -NoProfile -File platforms/windows-11/powershell-path.ps1          # plan のみ
-pwsh -NoProfile -File platforms/windows-11/powershell-path.ps1 -Apply   # 管理者 shell で実行
+pwsh -NoProfile -File platforms/windows-11/paths/powershellPath.ps1          # plan のみ
+pwsh -NoProfile -File platforms/windows-11/paths/powershellPath.ps1 -Apply   # 管理者 shell で実行
 ```
 
 並び順だけを変更し、PATH entry も PowerShell 本体も削除しない。変更前の PATH は `%LOCALAPPDATA%\pc-setup` に保存する。
@@ -181,7 +181,7 @@ status が取得・parse できない場合は **fail closed** とし、node 登
 
 引数なしの `wsl` は Windows 側の default distro を起動する。`converge.ps1` の `wsl-default` step がこれを `Ubuntu` に収束させる（`wsl.exe -l -v` の `*` マーカーを確認し、異なれば `wsl.exe --set-default` を実行）。distro 名は `-WslDefaultDistro` 引数または `PC_SETUP_WSL_DEFAULT_DISTRO` で変更できる。対象 distro が未登録なら skip、`wsl.exe` 非搭載でも skip する。
 
-default *user* は distro 内側の `/etc/wsl.conf` が持ち、`platforms/ubuntu-wsl/configure-wsl.sh` が bootstrap 時に `[user] default=<起動ユーザー>` を冪等に書き込む。変更は次回 distro 起動（`wsl --terminate` / `wsl --shutdown`）から有効。
+default *user* は distro 内側の `/etc/wsl.conf` が持ち、`platforms/ubuntu-wsl/configureDistribution.sh` が bootstrap 時に `[user] default=<起動ユーザー>` を冪等に書き込む。変更は次回 distro 起動（`wsl --terminate` / `wsl --shutdown`）から有効。
 
 ## Unattended runtime recovery (watchdog)
 
@@ -189,13 +189,13 @@ network / Tailscale / SSH (sshd) / herdr の runtime 死活を無人で検出・
 
 ```powershell
 # 管理者 shell で 1 回だけ実行 (SYSTEM task 登録 + ProgramData 配備に昇格が必要)
-pwsh -NoProfile -ExecutionPolicy Bypass -File platforms/windows-11/install-watchdog.ps1
+pwsh -NoProfile -ExecutionPolicy Bypass -File platforms/windows-11/monitor/installWatchdog.ps1
 
 # 検出のみ (復旧 action なし)
-pwsh -NoProfile -File platforms/windows-11/watchdog.ps1 -Scope All -Check
+pwsh -NoProfile -File platforms/windows-11/monitor/watchdog.ps1 -Scope All -Check
 
 # 契約テスト (非破壊。task 未配備の環境では live-state 検査を skip)
-pwsh -NoProfile -File platforms/windows-11/test-watchdog-contract.ps1
+pwsh -NoProfile -File platforms/windows-11/monitor/testWatchdogContract.ps1
 ```
 
 - 2 つの Scheduled Task を登録する: `pc-setup-watchdog` (SYSTEM / ServiceAccount / Highest: network/Tailscale/sshd。**ログイン非依存**で AtStartup + 繰り返し) と `pc-setup-watchdog-user` (Limited / Interactive: herdr server ensure。user session 必須のためログイン依存)。herdr server が unelevated でなければ通常 client が制御できないため、権限 lane を分ける。
@@ -323,12 +323,12 @@ portable secretはInfisicalがsource of truth。Tailscale provisioning の provi
 
 ### PATH の一本化 (`mise-path-ownership.ps1`)
 
-Machine PATH が User PATH より先に評価されるため、`Program Files` 配下の vendor コピーは mise shim に勝つ。`verify.ps1` はこれを FAIL として報告するが、修正手段が無かった。`platforms/windows-11/mise-path-ownership.ps1` がその修正を行う。
+Machine PATH が User PATH より先に評価されるため、`Program Files` 配下の vendor コピーは mise shim に勝つ。`verify.ps1` はこれを FAIL として報告するが、修正手段が無かった。`platforms/windows-11/paths/misePathOwnership.ps1` がその修正を行う。
 
 ```powershell
-pwsh -NoProfile -File platforms/windows-11/mise-path-ownership.ps1           # plan のみ (書き込みなし)
-pwsh -NoProfile -File platforms/windows-11/mise-path-ownership.ps1 -Apply    # 管理者 shell で実行
-pwsh -NoProfile -File platforms/windows-11/mise-path-ownership.ps1 -Restore <backup-file>
+pwsh -NoProfile -File platforms/windows-11/paths/misePathOwnership.ps1           # plan のみ (書き込みなし)
+pwsh -NoProfile -File platforms/windows-11/paths/misePathOwnership.ps1 -Apply    # 管理者 shell で実行
+pwsh -NoProfile -File platforms/windows-11/paths/misePathOwnership.ps1 -Restore <backup-file>
 ```
 
 判定は `mise which <name>` を正本とする。あるディレクトリ内の全実行ファイルについて「mise が同名の実体を解決できるか」を調べ、全件が mise 提供なら `remove`、1 件でも mise 非提供なら `keep` として理由を表示する。`keep` の entry は、そのパッケージ固有の installer (winget / choco) でアンインストールするまで残す。
@@ -340,12 +340,12 @@ pwsh -NoProfile -File platforms/windows-11/mise-path-ownership.ps1 -Restore <bac
 
 ### User PATH の収束 (`user-path.ps1`)
 
-ADR-0021 は registry User PATH に置く mise 由来の entry を `%LOCALAPPDATA%\mise\shims` だけとし、旧 Rust home の `%USERPROFILE%\.cargo\bin` を外すことを要求する。`platforms/windows-11/user-path.ps1` がその収束を行う。
+ADR-0021 は registry User PATH に置く mise 由来の entry を `%LOCALAPPDATA%\mise\shims` だけとし、旧 Rust home の `%USERPROFILE%\.cargo\bin` を外すことを要求する。`platforms/windows-11/paths/userPath.ps1` がその収束を行う。
 
 ```powershell
-pwsh -NoProfile -File platforms/windows-11/user-path.ps1           # plan のみ (書き込みなし)
-pwsh -NoProfile -File platforms/windows-11/user-path.ps1 -Apply    # HKCU のみ、昇格不要
-pwsh -NoProfile -File platforms/windows-11/user-path.ps1 -Restore <backup-file>
+pwsh -NoProfile -File platforms/windows-11/paths/userPath.ps1           # plan のみ (書き込みなし)
+pwsh -NoProfile -File platforms/windows-11/paths/userPath.ps1 -Apply    # HKCU のみ、昇格不要
+pwsh -NoProfile -File platforms/windows-11/paths/userPath.ps1 -Restore <backup-file>
 ```
 
 - 変更するのは **User PATH (HKCU) のみ**。展開後の完全一致で `.cargo\bin` entry を除去し、mise shims entry が無ければ末尾へ追加する。並び順は変えず、他の entry・ファイル・ディレクトリは触らない。

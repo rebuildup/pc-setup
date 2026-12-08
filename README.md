@@ -206,8 +206,9 @@ platforms/
   nixos/
   windows-11/
   macos/
-plans/
-  macos/
+docs/
+  adr/
+  plans/
 ```
 
 ## Managed checkout

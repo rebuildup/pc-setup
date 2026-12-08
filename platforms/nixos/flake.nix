@@ -225,10 +225,10 @@
                 MISE_NODE_COMPILE=0 \
                 MISE_PYTHON_COMPILE=0 \
                 "${miseBootstrapFhs}/bin/pc-setup-mise-bootstrap-fhs" \
-                "$pc_setup_dir/scripts/apply-global-mise.sh"
+                "$pc_setup_dir/scripts/toolchain/applyGlobalMise.sh"
 
               DOTFILES_DIR="$dotfiles_dir" \
-                bash "$pc_setup_dir/scripts/sync-dotfiles.sh"
+                bash "$pc_setup_dir/scripts/checkout/syncDotfiles.sh"
 
               DOTFILES_BOOTSTRAP="$dotfiles_dir/script/bootstrap" \
                 MISE_ALL_COMPILE=0 \

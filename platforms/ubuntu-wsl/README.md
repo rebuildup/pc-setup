@@ -74,7 +74,7 @@ Only the `preview` channel is published today; the channel choice and the revisi
 
 ## WSL default user
 
-A bare `wsl` launch uses the distro's default user recorded in `/etc/wsl.conf`. The bootstrap runs `platforms/ubuntu-wsl/configure-wsl.sh` after the APT preparation step; it idempotently writes:
+A bare `wsl` launch uses the distro's default user recorded in `/etc/wsl.conf`. The bootstrap runs `platforms/ubuntu-wsl/configureDistribution.sh` after the APT preparation step; it idempotently writes:
 
 ```ini
 [user]
