@@ -790,7 +790,7 @@ url = "https://nodejs.org/dist/v26.14.0/node-v26.14.0-win-x64.zip"
 
 [[tools."npm:@deepseek-ai/dsh"]]
 version = "0.2.0-rc.2"
-aube = { path = ".mise/locks/mise.global/npm-deepseek-ai-dsh/0.2.0-rc.2", digest = "sha256:099f823d45d81b79efa532f1b1d9971638e081332a6882fb1eec203d7a85fab1" }
+aube = { path = ".mise/locks/mise.global/npm-deepseek-ai-dsh/0.2.0-rc.2", digest = "sha256:07a8004cc8904dbe5ac09f93178a3873f58aee1790a2e4b01216fed67d128b78" }
 backend = "npm:@deepseek-ai/dsh"
 specifiers = ["0.2.0-rc.2"]
 
@@ -801,33 +801,33 @@ backend = "npm:devin"
 specifiers = ["latest"]
 
 [[tools.oh-my-pi]]
-version = "19.4.4"
+version = "19.4.8"
 backend = "github:can1357/oh-my-pi"
 specifiers = ["latest"]
 
 [tools.oh-my-pi."platforms.linux-x64"]
-checksum = "sha256:4dd0a99606debdb0cc3bf374583ef687216cf977837d06c6d3cc998ce550f9f6"
+checksum = "sha256:b1e7f6ef160ff8db2795ea34086a4f147909baa7dc57752845edd3a5276b8631"
 checksum_source = "mise-versions"
-url = "https://github.com/can1357/oh-my-pi/releases/download/v19.4.4/omp-linux-x64"
-url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/833562263"
+url = "https://github.com/can1357/oh-my-pi/releases/download/v19.4.8/omp-linux-x64"
+url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/844116650"
 
 [tools.oh-my-pi."platforms.macos-arm64"]
-checksum = "sha256:6a1e00c7cfc55019e4dd064ce34e13743f3425d16dba672d035441e683571e5b"
+checksum = "sha256:706f3b77302adad31dae1ea86581927aa5e8e89aae45bff6a0306b824d14960f"
 checksum_source = "mise-versions"
-url = "https://github.com/can1357/oh-my-pi/releases/download/v19.4.4/omp-darwin-arm64"
-url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/833562269"
+url = "https://github.com/can1357/oh-my-pi/releases/download/v19.4.8/omp-darwin-arm64"
+url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/844116657"
 
 [tools.oh-my-pi."platforms.macos-x64"]
-checksum = "sha256:97117f07850757b26690e6dfe726a74a89eae9dfeae787fe085d12764609d1e3"
+checksum = "sha256:589c8da41ad2fbb28c943522e66ef6d4c0de5ae57fb9a3fe3e91fe38d85ba391"
 checksum_source = "mise-versions"
-url = "https://github.com/can1357/oh-my-pi/releases/download/v19.4.4/omp-darwin-x64"
-url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/833562264"
+url = "https://github.com/can1357/oh-my-pi/releases/download/v19.4.8/omp-darwin-x64"
+url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/844116649"
 
 [tools.oh-my-pi."platforms.windows-x64"]
-checksum = "sha256:1d45dcd283fb75bff3582f1d7b0bfc3a9ceaa8da67a8ca3c8999342e3a1dfd78"
+checksum = "sha256:fee4d51814abe5202e044805afa394a76aa06d031936a75c0fe07973e10778a7"
 checksum_source = "mise-versions"
-url = "https://github.com/can1357/oh-my-pi/releases/download/v19.4.4/omp-windows-x64.exe"
-url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/833562270"
+url = "https://github.com/can1357/oh-my-pi/releases/download/v19.4.8/omp-windows-x64.exe"
+url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/844116647"
 
 [[tools.pnpm]]
 version = "12.26.0"
@@ -1040,30 +1040,30 @@ url_api = "https://api.github.com/repos/mikefarah/yq/releases/assets/726219881"
 provenance = "cosign"
 
 [[tools.yt-dlp]]
-version = "2026.11.23"
+version = "2026.12.06"
 backend = "github:yt-dlp/yt-dlp"
 specifiers = ["latest"]
 
 [tools.yt-dlp."platforms.linux-x64"]
-checksum = "sha256:cc4a3aa98fb438a1dac04a6fb006fe57acbeed00fc12db9ec84e3036dbbe6ccb"
-url = "https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.23/yt-dlp_linux.zip"
-url_api = "https://api.github.com/repos/yt-dlp/yt-dlp/releases/assets/784995104"
+checksum = "sha256:a8ecb0d968723bfadfe7df1f68153ac9e95f61beec5382b0f5059081b66969f3"
+url = "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.06/yt-dlp_linux.zip"
+url_api = "https://api.github.com/repos/yt-dlp/yt-dlp/releases/assets/838934474"
 provenance = "github-attestations"
 
 [tools.yt-dlp."platforms.macos-arm64"]
-checksum = "sha256:43fc87fc581f64b48c366ce20b9cacb9c2949cc1ac4b9eca56fe25ac52dbb63b"
-url = "https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.23/yt-dlp_macos.zip"
-url_api = "https://api.github.com/repos/yt-dlp/yt-dlp/releases/assets/784995181"
+checksum = "sha256:c3cbf6c48e3bfcee55a645b4d801b3840641ba49e1223afc2c2db42e7d91f58a"
+url = "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.06/yt-dlp_macos.zip"
+url_api = "https://api.github.com/repos/yt-dlp/yt-dlp/releases/assets/838934603"
 provenance = "github-attestations"
 
 [tools.yt-dlp."platforms.macos-x64"]
-checksum = "sha256:43fc87fc581f64b48c366ce20b9cacb9c2949cc1ac4b9eca56fe25ac52dbb63b"
-url = "https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.23/yt-dlp_macos.zip"
-url_api = "https://api.github.com/repos/yt-dlp/yt-dlp/releases/assets/784995181"
+checksum = "sha256:c3cbf6c48e3bfcee55a645b4d801b3840641ba49e1223afc2c2db42e7d91f58a"
+url = "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.06/yt-dlp_macos.zip"
+url_api = "https://api.github.com/repos/yt-dlp/yt-dlp/releases/assets/838934603"
 provenance = "github-attestations"
 
 [tools.yt-dlp."platforms.windows-x64"]
-checksum = "sha256:b82ca39571b22e6358bfda189fea70088f881102edf93c8119b466f6e28daa29"
-url = "https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.23/yt-dlp_win_x86.zip"
-url_api = "https://api.github.com/repos/yt-dlp/yt-dlp/releases/assets/784995293"
+checksum = "sha256:c1aaaa912dc06fb6f9d4541bb5147c63e1222c6fa444aba73d5f5e8f39a3127b"
+url = "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.06/yt-dlp_win_x86.zip"
+url_api = "https://api.github.com/repos/yt-dlp/yt-dlp/releases/assets/838934747"
 provenance = "github-attestations"
