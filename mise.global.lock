@@ -520,6 +520,62 @@ url = "https://github.com/herdrdev/herdr/releases/download/v0.9.5/herdr-windows-
 url_api = "https://api.github.com/repos/herdrdev/herdr/releases/assets/640898234"
 provenance = "github-attestations"
 
+[[tools."github:rebuildup/guard"]]
+version = "0.1.0"
+backend = "github:rebuildup/guard"
+specifiers = ["0.1.0"]
+
+[tools."github:rebuildup/guard".options]
+asset_pattern = "guard-{{ version }}-x86_64-unknown-linux-gnu.tar.gz"
+
+[tools."github:rebuildup/guard"."platforms.linux-x64"]
+checksum = "sha256:4d8ea64fd6cdea2cca4bfdbbe1ae2b4179b007b1b2362dda343abada4370d603"
+checksum_source = "mise-versions"
+url = "https://github.com/rebuildup/guard/releases/download/v0.1.0/guard-0.1.0-x86_64-unknown-linux-gnu.tar.gz"
+url_api = "https://api.github.com/repos/rebuildup/guard/releases/assets/851334686"
+
+[[tools."github:rebuildup/guard"]]
+version = "0.1.0"
+backend = "github:rebuildup/guard"
+specifiers = ["0.1.0"]
+
+[tools."github:rebuildup/guard".options]
+asset_pattern = "guard-{{ version }}-aarch64-apple-darwin.tar.gz"
+
+[tools."github:rebuildup/guard"."platforms.macos-arm64"]
+checksum = "sha256:3b8c3f98efbea9456e07e990fb684f6f30c4844f908a565fb5cb1f83370bf851"
+checksum_source = "mise-versions"
+url = "https://github.com/rebuildup/guard/releases/download/v0.1.0/guard-0.1.0-aarch64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/rebuildup/guard/releases/assets/851334709"
+
+[[tools."github:rebuildup/guard"]]
+version = "0.1.0"
+backend = "github:rebuildup/guard"
+specifiers = ["0.1.0"]
+
+[tools."github:rebuildup/guard".options]
+asset_pattern = "guard-{{ version }}-x86_64-apple-darwin.tar.gz"
+
+[tools."github:rebuildup/guard"."platforms.macos-x64"]
+checksum = "sha256:0300232f3ade8ef5cbac1d7d9d86855742f7c08de8c6157a2baf4f6b930961b6"
+checksum_source = "mise-versions"
+url = "https://github.com/rebuildup/guard/releases/download/v0.1.0/guard-0.1.0-x86_64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/rebuildup/guard/releases/assets/851334683"
+
+[[tools."github:rebuildup/guard"]]
+version = "0.1.0"
+backend = "github:rebuildup/guard"
+specifiers = ["0.1.0"]
+
+[tools."github:rebuildup/guard".options]
+asset_pattern = "guard-{{ version }}-x86_64-pc-windows-msvc.zip"
+
+[tools."github:rebuildup/guard"."platforms.windows-x64"]
+checksum = "sha256:2da80885a3f0ade96a2039db04ee9f704041c43cdf214be35f296d9045d6c0c7"
+checksum_source = "mise-versions"
+url = "https://github.com/rebuildup/guard/releases/download/v0.1.0/guard-0.1.0-x86_64-pc-windows-msvc.zip"
+url_api = "https://api.github.com/repos/rebuildup/guard/releases/assets/851334679"
+
 [[tools."github:rebuildup/res"]]
 version = "0.1.11"
 backend = "github:rebuildup/res"
