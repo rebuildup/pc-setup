@@ -3,12 +3,12 @@
 # that Invoke-GuardAdopt maps the structured GUARD_SYNC_RESULT line to the
 # recorded step status. Mirrors scripts/testGuardAdopt.sh on POSIX.
 #
-# Usage: pwsh -NoProfile -File platforms/windows-11/testGuardAdopt.ps1
+# Usage: pwsh -NoProfile -File platforms/windows-11/tests/testGuardAdopt.ps1
 [CmdletBinding()]
 param()
 
 $ErrorActionPreference = 'Continue'
-$repoRoot = Split-Path -Parent $PSScriptRoot
+$repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ('guard-adopt-ps1-' + [System.Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $tmp -Force | Out-Null
 
@@ -27,7 +27,7 @@ Set-Content -LiteralPath (Join-Path $dotfiles 'script' 'guard-sync.ts') -Value '
 $env:LOCALAPPDATA = $tmp
 $env:USERPROFILE = $tmp
 
-. (Join-Path $PSScriptRoot 'converge.ps1')
+. (Join-Path (Split-Path -Parent $PSScriptRoot) 'converge.ps1')
 
 $script:DeployOk = $true
 $script:DotfilesReady = $true

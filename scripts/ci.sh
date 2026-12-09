@@ -478,7 +478,7 @@ printf 'Running the guard-adopt converge contract tests...\n'
 # contract tests execute the real converge steps (rebuildup/pc-setup#421).
 bash scripts/testGuardAdopt.sh
 if command -v pwsh >/dev/null 2>&1; then
-  pwsh -NoProfile -File platforms/windows-11/testGuardAdopt.ps1
+  pwsh -NoProfile -File platforms/windows-11/tests/testGuardAdopt.ps1
 else
   printf 'pwsh not found; windows converge contract test skipped locally\n'
 fi
