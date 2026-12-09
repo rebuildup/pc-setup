@@ -20,18 +20,18 @@ good() { printf 'ok    %s\n' "$*"; }
 # --- fixtures ---------------------------------------------------------------
 
 deploy_dir="$tmp/deploy"
-mkdir -p "$deploy_dir/scripts"
-cat >"$deploy_dir/scripts/apply-global-mise.sh" <<'EOF'
+mkdir -p "$deploy_dir/scripts/toolchain" "$deploy_dir/scripts/checkout"
+cat >"$deploy_dir/scripts/toolchain/applyGlobalMise.sh" <<'EOF'
 #!/usr/bin/env bash
 echo "apply-global-mise stub"
 exit 0
 EOF
-cat >"$deploy_dir/scripts/sync-dotfiles.sh" <<'EOF'
+cat >"$deploy_dir/scripts/checkout/syncDotfiles.sh" <<'EOF'
 #!/usr/bin/env bash
 echo "sync-dotfiles stub"
 exit 0
 EOF
-chmod +x "$deploy_dir/scripts/apply-global-mise.sh" "$deploy_dir/scripts/sync-dotfiles.sh"
+chmod +x "$deploy_dir/scripts/toolchain/applyGlobalMise.sh" "$deploy_dir/scripts/checkout/syncDotfiles.sh"
 # No platforms/*/verify.sh and no scripts/dev-hygiene.sh: those steps record
 # explicit skips, keeping the fixture deterministic on every host OS.
 
