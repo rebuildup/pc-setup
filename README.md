@@ -84,33 +84,6 @@ Open Code Review は npm trust policy を迂回せず、公式 `alibaba/open-cod
 
 Vercel CLI は npm の trust policy を通らないため baseline に含めない。必要なマシンは project 側で導入する。詳細は [ADR-0023](./docs/adr/ADR-0023.md) を参照。
 
-#### skill-graph: 公開版と候補版
-
-`skill-graph` は managed な **公開版**（この lock が指す版）を解決します ✔。
-未公開の候補版を実機で試す必要があるときは、managed lock を触らず
-`scripts/skill-graph-candidate.sh` が **別パス** へ digest 検証付きで導入します ✔。
-publish 済みと主張するものはなく ✔、候補版の artifact は freeze が記録した
-sha256 と一致するものだけ受け入れます ✔。導入先のパスを `SKILL_GRAPH_BIN` に
-渡すと、その runtime が候補版の binary を使います ✔。
-
-```sh
-scripts/skill-graph-candidate.sh --manifest <freeze-manifest.json> \
-  --artifact <tarball> --target <triple> --version <X.Y.Z>
-# -> ~/.local/state/pc-setup/skill-graph-candidate/<version>/skill-graph
-```
-
-検証は呼び出し元の digest ではなく **freeze manifest** に対して行います ✔。
-manifest がその target の release artifact を名指し ✔、ファイルがその digest と
-一致 ✔、展開された binary が実行可能で ✔、期待した版を報告 ✔ します。
-導入は staging してから移動 ✔ なので ✔、途中で失敗してもそれまでの候補は残り ✔、
-同じ展開を二度行っても **導入済み binary の digest** で同一判定 ✔ するので ✔、
-再展開されません ✔。
-
-なお `~/.config/mise/config.local.toml` の **local pin** は managed な解決を
-上書きします ✔。runtime が実際に使うのは登録が指す binary だけなので ✔、pin が
-古い版を固定していると hook は古い版で動き ✔、更新のたびに，就需要版を
-指し直す必要があります ✔。
-
 `mise.global.toml` は `~/.config/mise/config.toml` として適用されます。project固有versionは各projectの `mise.toml` / Flake / toolchain file等が上書きします。Rust は machine-global に置かず (ADR-0031)、project の `rust-toolchain.toml` / `mise.toml` が toolchain を宣言します。mise は `idiomatic_version_file_enable_tools = ["rust"]` で `rust-toolchain.toml` を読みます。
 
 ### Continuous update train
