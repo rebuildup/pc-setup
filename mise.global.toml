@@ -179,7 +179,7 @@ macos-arm64 = { asset_pattern = "skill-graph-aarch64-apple-darwin.tar.gz" }
 # asset, so Windows ARM64 falls back to the x64 zip (x64 emulation), the same
 # mapping herdr uses (ADR-0031 binary-first).
 [tools."github:rebuildup/guard"]
-version = "0.1.0"
+version = "0.1.1"
 bin = "guard"
 
 [tools."github:rebuildup/guard".platforms]
