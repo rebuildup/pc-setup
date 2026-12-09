@@ -259,6 +259,27 @@ apply_mise() {
   fi
 }
 
+# A trial candidate (rebuildup/pc-setup#445) is only legitimate while it is
+# strictly newer than the managed install. Reconciling right after the
+# locked mise apply prunes any candidate the managed release has caught up
+# with, so a stale candidate can never shadow a later published update.
+reconcile_sg_candidate() {
+  if [[ "$deploy_ok" != 1 ]]; then
+    record sg-candidate skipped "deploy checkout not converged in this run"
+    return 0
+  fi
+  local script="$deploy_dir/scripts/toolchain/skillGraphCandidate.sh"
+  if [[ ! -x "$script" ]]; then
+    record sg-candidate skipped "skillGraphCandidate.sh not in deploy checkout"
+    return 0
+  fi
+  if "$script" reconcile >>"$log_file" 2>&1; then
+    record sg-candidate ok "candidate reconciled against managed install"
+  else
+    record sg-candidate error "skillGraphCandidate.sh reconcile exited $?; see $log_file"
+  fi
+}
+
 sync_dotfiles() {
   if [[ -d "$dotfiles_dir/.git" && -n "$(git -C "$dotfiles_dir" status --porcelain 2>/dev/null)" ]]; then
     record dotfiles-sync skipped "$dotfiles_dir has local changes; sync and link skipped"
@@ -580,6 +601,7 @@ main() {
   fi
 
   apply_mise
+  reconcile_sg_candidate
   sync_dotfiles
   adopt_guard
   sync_devices

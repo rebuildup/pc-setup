@@ -183,6 +183,11 @@ printf 'Checking dev-hygiene tracked-content protection...\n'
 # diverged from its index (pc-setup#411).
 bash scripts/testDevHygiene.sh
 
+printf 'Checking the skill-graph candidate provisioning contract...\n'
+# install/remove/reconcile must be verified against the freeze manifest and
+# must never let a candidate shadow the managed mise install (pc-setup#445).
+bash scripts/testSkillGraphCandidate.sh
+
 printf 'Checking dev-hygiene worktree retirement...\n'
 # A finished worktree is retired only when every gate holds; a worktree with
 # uncommitted work or unpushed commits stays (pc-setup#414).
