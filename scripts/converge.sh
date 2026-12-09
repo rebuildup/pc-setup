@@ -5,7 +5,7 @@
 # train (ADR-0010). This script only consumes committed adopted state:
 #   - it never runs `mise upgrade` or `mise lock`, and never resolves `latest`;
 #   - mise is only asked to install the committed lock (`--locked`) through
-#     scripts/apply-global-mise.sh, which lives in the deployment checkout.
+#     scripts/toolchain/applyGlobalMise.sh, which lives in the deployment checkout.
 #
 # Exit codes:
 #   0   every step converged
@@ -34,6 +34,7 @@ secrets_env_file="${PC_SETUP_SECRETS_ENV_FILE:-$HOME/.config/infisical/machine-i
 
 log_file="${PC_SETUP_CONVERGE_LOG:-$log_dir/converge-$(date -u +%Y%m%dT%H%M%SZ)-$$.log}"
 deploy_ok="${PC_SETUP_CONVERGE_DEPLOY_OK:-0}"
+dotfiles_ready=0
 
 now_iso() {
   date -u +%Y-%m-%dT%H:%M:%SZ
@@ -235,7 +236,7 @@ apply_mise() {
   # runs `mise install --locked`. A failed install is not rolled back: mise
   # installs are additive, the previous versions stay on disk, and the status
   # report lists what is missing.
-  if MISE_LOCKED=1 "$deploy_dir/scripts/apply-global-mise.sh" >>"$log_file" 2>&1; then
+  if MISE_LOCKED=1 "$deploy_dir/scripts/toolchain/applyGlobalMise.sh" >>"$log_file" 2>&1; then
     if grep -Fq 'using committed mise global lock' "$log_file"; then
       record mise-apply ok "config applied from deploy checkout; locked install ok"
     else
@@ -259,6 +260,27 @@ apply_mise() {
   fi
 }
 
+# A trial candidate (rebuildup/pc-setup#445) is only legitimate while it is
+# strictly newer than the managed install. Reconciling right after the
+# locked mise apply prunes any candidate the managed release has caught up
+# with, so a stale candidate can never shadow a later published update.
+reconcile_sg_candidate() {
+  if [[ "$deploy_ok" != 1 ]]; then
+    record sg-candidate skipped "deploy checkout not converged in this run"
+    return 0
+  fi
+  local script="$deploy_dir/scripts/toolchain/skillGraphCandidate.sh"
+  if [[ ! -x "$script" ]]; then
+    record sg-candidate skipped "skillGraphCandidate.sh not in deploy checkout"
+    return 0
+  fi
+  if "$script" reconcile >>"$log_file" 2>&1; then
+    record sg-candidate ok "candidate reconciled against managed install"
+  else
+    record sg-candidate error "skillGraphCandidate.sh reconcile exited $?; see $log_file"
+  fi
+}
+
 sync_dotfiles() {
   if [[ -d "$dotfiles_dir/.git" && -n "$(git -C "$dotfiles_dir" status --porcelain 2>/dev/null)" ]]; then
     record dotfiles-sync skipped "$dotfiles_dir has local changes; sync and link skipped"
@@ -271,7 +293,7 @@ sync_dotfiles() {
   fi
 
   local rc=0
-  if DOTFILES_DIR="$dotfiles_dir" "$deploy_dir/scripts/sync-dotfiles.sh" >>"$log_file" 2>&1; then
+  if DOTFILES_DIR="$dotfiles_dir" "$deploy_dir/scripts/checkout/syncDotfiles.sh" >>"$log_file" 2>&1; then
     record dotfiles-sync ok "synced $dotfiles_dir"
   else
     rc=$?
@@ -290,6 +312,7 @@ sync_dotfiles() {
       cat "$link_out" >>"$log_file"
       rm -f "$link_out"
       record dotfiles-link ok "script/link is idempotent and reported success"
+      dotfiles_ready=1
     else
       rc=$?
       cat "$link_out" >>"$log_file"
@@ -305,6 +328,59 @@ sync_dotfiles() {
   else
     record dotfiles-link error "$dotfiles_dir/script/link is missing or not executable"
   fi
+}
+
+# guard adoption (rebuildup/pc-setup#421, rebuildup/dotfiles#310): after the
+# dotfiles checkout and its links converge, the dotfiles-owned guard-sync.ts
+# materializes the common rules generations, writes the effective guard
+# config, and runs `guard setup`. The script emits a structured
+# GUARD_SYNC_RESULT line; converge maps it without re-deriving state from
+# PATH presence: ok -> ok, pending/busy/unmanaged -> skipped with reason,
+# error or missing result -> error.
+adopt_guard() {
+  if [[ "$deploy_ok" != 1 ]]; then
+    record guard-adopt skipped "deploy checkout not converged in this run"
+    return 0
+  fi
+  # guard adoption runs against the synced dotfiles checkout, so it must wait
+  # for dotfiles sync and link to converge in this run — a dirty checkout or
+  # a failed link must not feed guard-sync.ts.
+  if [[ "$dotfiles_ready" != 1 ]]; then
+    record guard-adopt skipped "dotfiles sync/link did not converge in this run"
+    return 0
+  fi
+
+  local guard_sync="$dotfiles_dir/script/guard-sync.ts"
+  if [[ ! -f "$guard_sync" ]]; then
+    record guard-adopt skipped "guard-sync.ts not in $dotfiles_dir (dotfiles#310 not merged)"
+    return 0
+  fi
+  # The converge PATH does not include mise shims (LaunchAgent / systemd
+  # service environments), so resolve bun through the managed shim dir —
+  # the same PATH prefix sync_devices uses.
+  if ! PATH="$HOME/.local/share/mise/shims:$PATH" command -v bun >/dev/null 2>&1; then
+    record guard-adopt error "bun not on PATH; cannot evaluate guard adoption state"
+    return 0
+  fi
+
+  local out status reason result_line
+  out="$(cd "$dotfiles_dir" && PATH="$HOME/.local/share/mise/shims:$PATH" bun "$guard_sync" sync 2>&1)" || true
+  printf '%s\n' "$out" >>"$log_file"
+  result_line="$(printf '%s\n' "$out" | grep '^GUARD_SYNC_RESULT ' | tail -n 1 || true)"
+  status="$(printf '%s\n' "$result_line" | grep -oE '"status":"[^"]+"' | head -n 1 | cut -d'"' -f4 || true)"
+  reason="$(printf '%s\n' "$result_line" | grep -oE '"reason":"[^"]*"' | head -n 1 | cut -d'"' -f4 || true)"
+
+  case "$status" in
+    ok)
+      record guard-adopt ok "guard rules synced and hook adopted"
+      ;;
+    pending|busy|unmanaged)
+      record guard-adopt skipped "guard-sync ${status}${reason:+: $reason}"
+      ;;
+    *)
+      record guard-adopt error "guard-sync.ts sync failed or returned no result${reason:+: $reason}; see $log_file"
+      ;;
+  esac
 }
 
 # WSL detection, the same test platforms/ubuntu-wsl/verify.sh uses. The guard is
@@ -354,7 +430,7 @@ sync_devices() {
     # transitional fallback for devices CLI builds that predate the exit-code
     # contract; it only ever reported the transient case. Restrict it to
     # rc == 1 so other permanent failures are not masked as pending.
-    if [[ "$rc" == 75 ]] || { [[ "$rc" == 1 ]] && printf '%s' "$devices_output" | grep -Fq 'unavailable or rejected'; }; then
+    if [[ "$rc" == 75 ]] || { [[ "$rc" == 1 ]] && grep -Fq 'unavailable or rejected' <<<"$devices_output"; }; then
       record devices-sync pending "some devices are temporarily unreachable; the next converge run retries them; see $log_file"
     else
       record devices-sync error "devices sync exited $rc; see $log_file"
@@ -459,9 +535,9 @@ install_runner_services() {
   if ! compgen -G "$HOME/actions-runner-*" >/dev/null; then
     return 0
   fi
-  local script="$deploy_dir/platforms/ubuntu-wsl/runner/ensure-runner-services.sh"
+  local script="$deploy_dir/platforms/ubuntu-wsl/selfhosted/ensureRunnerServices.sh"
   if [[ ! -f "$script" ]]; then
-    record runner-services skipped "ensure-runner-services.sh not in deploy checkout"
+    record runner-services skipped "ensureRunnerServices.sh not in deploy checkout"
     return 0
   fi
   if bash "$script" >>"$log_file" 2>&1; then
@@ -537,7 +613,9 @@ main() {
   fi
 
   apply_mise
+  reconcile_sg_candidate
   sync_dotfiles
+  adopt_guard
   sync_devices
   run_verify
   install_ci_hygiene

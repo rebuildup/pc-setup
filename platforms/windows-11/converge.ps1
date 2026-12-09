@@ -2,16 +2,16 @@
 #
 # Thin PowerShell counterpart of scripts/converge.sh. It is not the bash script
 # run through Git Bash on purpose: on Windows the machine-global mise config is a
-# rendered copy (scripts/apply-global-mise.ps1 + windows-mise-config.ps1), not a
+# rendered copy (scripts/toolchain/applyGlobalMise.ps1 + windowsMiseConfig.ps1), not a
 # symlink, and the bash path would create symlinks there. The steps and the rules
 # are the same:
 #   - consume committed adopted state only: `mise install --locked` via
-#     apply-global-mise.ps1, with MISE_LOCKED=1 so mise writes nothing into the lock;
+#     applyGlobalMise.ps1, with MISE_LOCKED=1 so mise writes nothing into the lock;
 #   - never run `mise upgrade`, `mise lock`, or resolve `latest`;
 #   - dirty checkouts are reported and skipped, never reset or stashed;
 #   - one run at a time (named mutex), status written to state\status.json.
 #
-# Runs as the current user (Scheduled Task, see install-converge.ps1). Windows
+# Runs as the current user (Scheduled Task, see installConverge.ps1). Windows
 # PowerShell 5.1 compatible.
 #
 # Exit codes: 0 converged, 1 a step failed, 3 skipped or pending steps, 75 lock held.
@@ -20,13 +20,13 @@ param(
     [string]$DeployDir = $(if ($env:PC_SETUP_DEPLOY_DIR) { $env:PC_SETUP_DEPLOY_DIR } else { Join-Path (Join-Path $env:LOCALAPPDATA 'pc-setup') 'deploy' }),
     [string]$RepoUrl = $(if ($env:PC_SETUP_REPO_URL) { $env:PC_SETUP_REPO_URL } else { 'https://github.com/rebuildup/pc-setup.git' }),
     [string]$DotfilesDir = $(if ($env:DOTFILES_DIR) { $env:DOTFILES_DIR } else { Join-Path $env:USERPROFILE '.dotfiles' }),
-    # Expected origin of the dotfiles checkout. Same source as scripts/sync-dotfiles.sh
+    # Expected origin of the dotfiles checkout. Same source as scripts/checkout/syncDotfiles.sh
     # (DOTFILES_REPO_URL, default below). The checkout is refused, and its link.ps1 is
     # never run, when its origin differs.
     [string]$DotfilesRepoUrl = $(if ($env:DOTFILES_REPO_URL) { $env:DOTFILES_REPO_URL } else { 'https://github.com/rebuildup/dotfiles.git' }),
     [string]$StateDir = $(if ($env:PC_SETUP_STATE_DIR) { $env:PC_SETUP_STATE_DIR } else { Join-Path (Join-Path $env:LOCALAPPDATA 'pc-setup') 'state' }),
     # WSL distro that bare `wsl` should launch. The per-distro default user is
-    # owned by platforms/ubuntu-wsl/configure-wsl.sh inside the distro.
+    # owned by platforms/ubuntu-wsl/configureDistribution.sh inside the distro.
     [string]$WslDefaultDistro = $(if ($env:PC_SETUP_WSL_DEFAULT_DISTRO) { $env:PC_SETUP_WSL_DEFAULT_DISTRO } else { 'Ubuntu' })
 )
 
@@ -37,11 +37,12 @@ Set-StrictMode -Version 2.0
 # is started from a PowerShell 7 session, and then loses its own cmdlets
 # (Get-FileHash, Import-PowerShellDataFile). The machine's own module path is
 # the only one that carries them.
-. (Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) 'ps-module-path.ps1')
+. (Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) 'paths\psModulePath.ps1')
 Reset-WindowsPowerShellModulePath | Out-Null
 
 $script:Steps = New-Object System.Collections.ArrayList
 $script:DeployOk = $false
+$script:DotfilesReady = $false
 $script:RunStarted = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
 $script:LogDir = Join-Path $StateDir 'logs'
 $script:LogFile = Join-Path $script:LogDir ('converge-' + (Get-Date).ToUniversalTime().ToString('yyyyMMddTHHmmssZ') + '-' + $PID + '.log')
@@ -193,7 +194,7 @@ function Invoke-MiseApply {
         Add-Step 'mise-apply' 'skipped' 'deploy checkout not converged in this run'
         return
     }
-    $apply = Join-Path (Join-Path $DeployDir 'scripts') 'apply-global-mise.ps1'
+    $apply = Join-Path (Join-Path (Join-Path $DeployDir 'scripts') 'toolchain') 'applyGlobalMise.ps1'
     $before = Get-LockHash
     # MISE_LOCKED=1 keeps mise from writing lock-time provenance into the adopted
     # lock (see ADR-0016 and the bash converge). The hash check below is a safety net.
@@ -217,15 +218,15 @@ function Invoke-MiseApply {
 
 # Converges the per-user PATH (ADR-0021): drops the legacy .cargo\bin rustup
 # proxy entry and guarantees the mise shims entry. HKCU only, exact-match
-# removal, backup before write — user-path.ps1 is idempotent by design.
+# removal, backup before write — userPath.ps1 is idempotent by design.
 function Invoke-UserPath {
     if (-not $script:DeployOk) {
         Add-Step 'user-path' 'skipped' 'deploy checkout not converged in this run'
         return
     }
-    $userPath = Join-Path (Join-Path (Join-Path $DeployDir 'platforms') 'windows-11') 'user-path.ps1'
+    $userPath = Join-Path (Join-Path (Join-Path (Join-Path $DeployDir 'platforms') 'windows-11') 'paths') 'userPath.ps1'
     if (-not (Test-Path -LiteralPath $userPath)) {
-        Add-Step 'user-path' 'skipped' 'no user-path.ps1 in the deploy checkout'
+        Add-Step 'user-path' 'skipped' 'no userPath.ps1 in the deploy checkout'
         return
     }
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $userPath -Apply *>&1 | ForEach-Object { Write-Log ([string]$_) }
@@ -233,7 +234,7 @@ function Invoke-UserPath {
     if ($code -eq 0) {
         Add-Step 'user-path' 'ok' 'User PATH converged'
     } else {
-        Add-Step 'user-path' 'error' ('user-path.ps1 -Apply exited ' + $code + '; see ' + $script:LogFile)
+        Add-Step 'user-path' 'error' ('userPath.ps1 -Apply exited ' + $code + '; see ' + $script:LogFile)
     }
 }
 
@@ -275,7 +276,7 @@ function Invoke-DotfilesSync {
     }
     if ($dotfilesPresent) {
         # link.ps1 from this checkout is executed below, so the origin is validated
-        # first (same rule as scripts/sync-dotfiles.sh): no fetch, no merge, no link.
+        # first (same rule as scripts/checkout/syncDotfiles.sh): no fetch, no merge, no link.
         $dotfilesOrigin = Get-GitValue $DotfilesDir @('remote', 'get-url', 'origin')
         if ($dotfilesOrigin -ne $DotfilesRepoUrl) {
             Add-Step 'dotfiles-sync' 'error' ("dotfiles origin is '" + $dotfilesOrigin + "', expected " + $DotfilesRepoUrl + '; sync and link skipped')
@@ -286,15 +287,15 @@ function Invoke-DotfilesSync {
             Add-Step 'dotfiles-sync' 'error' 'fetch of dotfiles origin/main failed'
             return
         }
-        # The sync itself lives in scripts/sync-dotfiles.ps1, the Windows
-        # counterpart of scripts/sync-dotfiles.sh, so the machine-global dotfiles
+        # The sync itself lives in scripts/checkout/syncDotfiles.ps1, the Windows
+        # counterpart of scripts/checkout/syncDotfiles.sh, so the machine-global dotfiles
         # checkout converges the same way on every OS. In particular the checkout
         # is moved onto main before it is fast-forwarded: a checkout left on a
         # release branch cannot fast-forward to origin/main and would fail on
         # every run (rebuildup/pc-setup#283).
-        $syncScript = Join-Path (Join-Path $DeployDir 'scripts') 'sync-dotfiles.ps1'
+        $syncScript = Join-Path (Join-Path (Join-Path $DeployDir 'scripts') 'checkout') 'syncDotfiles.ps1'
         if (-not (Test-Path -LiteralPath $syncScript)) {
-            Add-Step 'dotfiles-sync' 'skipped' 'no sync-dotfiles.ps1 in the deploy checkout'
+            Add-Step 'dotfiles-sync' 'skipped' 'no syncDotfiles.ps1 in the deploy checkout'
             return
         }
         & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $syncScript `
@@ -302,7 +303,7 @@ function Invoke-DotfilesSync {
             ForEach-Object { Write-Log ([string]$_) }
         $syncCode = $LASTEXITCODE
         if ($syncCode -ne 0) {
-            Add-Step 'dotfiles-sync' 'error' ('sync-dotfiles.ps1 exited ' + $syncCode + '; see ' + $script:LogFile)
+            Add-Step 'dotfiles-sync' 'error' ('syncDotfiles.ps1 exited ' + $syncCode + '; see ' + $script:LogFile)
             return
         }
         Add-Step 'dotfiles-sync' 'ok' ('fast-forwarded ' + $DotfilesDir)
@@ -323,6 +324,7 @@ function Invoke-DotfilesSync {
     $linkOut | ForEach-Object { Write-Log $_ }
     if ($LASTEXITCODE -eq 0) {
         Add-Step 'dotfiles-link' 'ok' 'link.ps1 -Apply reported success'
+        $script:DotfilesReady = $true
     } else {
         $conflict = @($linkOut | Where-Object { $_ -match '^conflict\s' } | Select-Object -First 1)
         $why = ''
@@ -334,6 +336,55 @@ function Invoke-DotfilesSync {
         # still succeeds, so a failure here is a real anomaly of the adapter
         # and not a temporary condition (rebuildup/pc-setup#296).
         Add-Step 'dotfiles-link' 'error' ('link.ps1 exited ' + $LASTEXITCODE + $why + '; see ' + $script:LogFile)
+    }
+}
+
+function Invoke-GuardAdopt {
+    # guard adoption (rebuildup/pc-setup#421, rebuildup/dotfiles#310): the
+    # dotfiles-owned guard-sync.ts materializes common rule generations,
+    # writes the effective guard config, and runs `guard setup`. It emits a
+    # structured GUARD_SYNC_RESULT line; converge maps it without deriving
+    # state from PATH presence: ok -> ok, pending/busy/unmanaged -> skipped,
+    # error or missing result -> error.
+    if (-not $script:DeployOk) {
+        Add-Step 'guard-adopt' 'skipped' 'deploy checkout not converged in this run'
+        return
+    }
+    # guard adoption runs against the synced dotfiles checkout, so it must
+    # wait for dotfiles sync and link to converge in this run — a dirty or
+    # unmerged dotfiles checkout must not feed guard-sync.ts.
+    if (-not $script:DotfilesReady) {
+        Add-Step 'guard-adopt' 'skipped' 'dotfiles sync/link did not converge in this run'
+        return
+    }
+    $guardSync = Join-Path (Join-Path $DotfilesDir 'script') 'guard-sync.ts'
+    if (-not (Test-Path -LiteralPath $guardSync)) {
+        Add-Step 'guard-adopt' 'skipped' ('guard-sync.ts not in ' + $DotfilesDir + ' (dotfiles#310 not merged)')
+        return
+    }
+    if (-not (Get-Command bun -ErrorAction SilentlyContinue)) {
+        Add-Step 'guard-adopt' 'error' 'bun not on PATH; cannot evaluate guard adoption state'
+        return
+    }
+    $out = @(& bun $guardSync sync *>&1 | ForEach-Object { [string]$_ })
+    $out | ForEach-Object { Write-Log $_ }
+    $resultLine = @($out | Where-Object { $_ -like 'GUARD_SYNC_RESULT *' } | Select-Object -Last 1)
+    $status = ''
+    $reason = ''
+    if ($resultLine.Count -gt 0) {
+        if ($resultLine[0] -match '"status":"([^"]+)"') { $status = $Matches[1] }
+        if ($resultLine[0] -match '"reason":"([^"]*)"') { $reason = $Matches[1] }
+    }
+    switch ($status) {
+        'ok' {
+            Add-Step 'guard-adopt' 'ok' 'guard rules synced and hook adopted'
+        }
+        { $_ -in @('pending', 'busy', 'unmanaged') } {
+            Add-Step 'guard-adopt' 'skipped' ("guard-sync " + $status + $(if ($reason) { ': ' + $reason } else { '' }))
+        }
+        default {
+            Add-Step 'guard-adopt' 'error' ('guard-sync.ts sync failed or returned no result' + $(if ($reason) { ': ' + $reason } else { '' }) + '; see ' + $script:LogFile)
+        }
     }
 }
 
@@ -616,7 +667,7 @@ function Invoke-Step {
 
 # wsl-default: keep the WSL distro that a bare `wsl` launch starts pinned to
 # the development distro (Ubuntu). The per-distro default user is configured
-# inside the distro by platforms/ubuntu-wsl/configure-wsl.sh.
+# inside the distro by platforms/ubuntu-wsl/configureDistribution.sh.
 function Invoke-WslDefault {
     param([string]$Distro)
     if (-not (Get-Command wsl.exe -CommandType Application -ErrorAction SilentlyContinue)) {
@@ -702,6 +753,7 @@ function Invoke-Main {
     Invoke-Step 'user-path' { Invoke-UserPath }
     Invoke-Step 'dsh-declaration' { Test-DshDeclaration }
     Invoke-Step 'dotfiles-sync' { Invoke-DotfilesSync }
+    Invoke-Step 'guard-adopt' { Invoke-GuardAdopt }
     Invoke-Step 'devices-sync' { Sync-Devices }
     Invoke-Step 'verify' { Invoke-Verify }
     Invoke-Step 'dev-hygiene' { Invoke-DevHygiene }
@@ -711,33 +763,37 @@ function Invoke-Main {
     if ($hasError) { $script:ExitCode = 1 } elseif ($hasSkip) { $script:ExitCode = 3 } else { $script:ExitCode = 0 }
 }
 
-$mutex = New-Object System.Threading.Mutex($false, 'Local\pc-setup-converge')
-$owned = $false
-try {
-    $owned = $mutex.WaitOne(0)
-    if (-not $owned) {
-        Write-Host 'another converge run holds the lock'
-        $script:ExitCode = 75
-    } else {
-        # Each guard is separate: a failing Invoke-Main must not skip the status
-        # report, and a failing status report must not leave exit code 0.
-        try {
-            Invoke-Main
+# Dot-sourcing (contract tests) loads the functions without acquiring the
+# mutex or running the converge.
+if ($MyInvocation.InvocationName -ne '.') {
+    $mutex = New-Object System.Threading.Mutex($false, 'Local\pc-setup-converge')
+    $owned = $false
+    try {
+        $owned = $mutex.WaitOne(0)
+        if (-not $owned) {
+            Write-Host 'another converge run holds the lock'
+            $script:ExitCode = 75
+        } else {
+            # Each guard is separate: a failing Invoke-Main must not skip the status
+            # report, and a failing status report must not leave exit code 0.
+            try {
+                Invoke-Main
+            }
+            catch {
+                $script:ExitCode = 1
+                Write-Host ('converge failed before finishing its steps: ' + $_.Exception.Message)
+            }
+            try {
+                Write-StatusReport -Exit $script:ExitCode
+            }
+            catch {
+                $script:ExitCode = 1
+                Write-Host ('failed to write ' + $script:StatusFile + ': ' + $_.Exception.Message)
+            }
         }
-        catch {
-            $script:ExitCode = 1
-            Write-Host ('converge failed before finishing its steps: ' + $_.Exception.Message)
-        }
-        try {
-            Write-StatusReport -Exit $script:ExitCode
-        }
-        catch {
-            $script:ExitCode = 1
-            Write-Host ('failed to write ' + $script:StatusFile + ': ' + $_.Exception.Message)
-        }
+    } finally {
+        if ($owned) { $mutex.ReleaseMutex() }
+        $mutex.Dispose()
     }
-} finally {
-    if ($owned) { $mutex.ReleaseMutex() }
-    $mutex.Dispose()
+    exit $script:ExitCode
 }
-exit $script:ExitCode

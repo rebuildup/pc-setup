@@ -175,7 +175,7 @@ else
   warn "effective Git user.email is not configured; dotfiles bootstrap stores it in ~/.gitconfig.local"
 fi
 
-if git config --get-all credential.https://github.com.helper 2>/dev/null | grep -q 'gh auth git-credential'; then
+if grep -q 'gh auth git-credential' < <(git config --get-all credential.https://github.com.helper 2>/dev/null); then
   ok "GitHub HTTPS credential helper is configured through gh"
 else
   fail "GitHub HTTPS credential helper is missing; rerun ~/.dotfiles/script/bootstrap or gh auth setup-git"

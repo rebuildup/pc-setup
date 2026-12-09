@@ -125,7 +125,7 @@ if command -v docker >/dev/null 2>&1; then
     fail 'docker does not recognize the buildx plugin'
   fi
 
-  if docker context ls --format '{{.Name}}' 2>/dev/null | grep -Fxq "$profile"; then
+  if grep -Fxq "$profile" < <(docker context ls --format '{{.Name}}' 2>/dev/null); then
     ok "docker context '$profile' exists (current: $(docker context show 2>/dev/null || printf 'unknown'))"
   else
     fail "docker context '$profile' is missing"

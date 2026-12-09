@@ -193,7 +193,7 @@ else
   fi
 fi
 
-if ! docker context ls --format '{{.Name}}' 2>/dev/null | grep -Fxq "$profile"; then
+if ! grep -Fxq "$profile" < <(docker context ls --format '{{.Name}}' 2>/dev/null); then
   fail "docker context '$profile' is missing; 'colima start' registers it, rerun after starting the VM"
 fi
 log "context  '$profile' available ($(docker context ls --format '{{.Name}}' | tr '\n' ' '))"

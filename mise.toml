@@ -56,8 +56,8 @@ bun = "1.4.5"
 
 [tasks.bootstrap]
 description = "Apply machine-global mise tools and finish personal user configuration"
-run = "bash scripts/apply-global-mise.sh && bash scripts/sync-dotfiles.sh && bash scripts/apply-platform.sh && mise -C \"$HOME\" exec -- bash ~/.dotfiles/script/bootstrap"
-run_windows = "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/apply-global-mise.ps1"
+run = "bash scripts/toolchain/applyGlobalMise.sh && bash scripts/checkout/syncDotfiles.sh && bash scripts/apply-platform.sh && mise -C \"$HOME\" exec -- bash ~/.dotfiles/script/bootstrap"
+run_windows = "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/toolchain/applyGlobalMise.ps1"
 
 
 # Agent Skills lifecycle. Bun itself remains a portable CLI default in

@@ -78,6 +78,16 @@ mas = { version = "latest", os = ["macos"] }
 age = "latest"
 shellcheck = "latest"
 neovim = "latest"
+# guard mandatory checkers (rebuildup/pc-setup#421, rebuildup/guard#25): the
+# common rules invoke oxlint, biome, knip, and ast-grep from any managed
+# repository, so the binaries are machine-global like the other dev CLIs.
+# oxlint/biome/ast-grep resolve to their aqua binary backends; knip is only
+# published on npm. guard itself is provisioned from approved GitHub Releases
+# once rebuildup/guard#23 lands; until then guard-sync adoption skips cleanly.
+oxlint = "latest"
+biome = "latest"
+ast-grep = "latest"
+"npm:knip" = "latest"
 # Windows PowerShell is WinGet-managed (Microsoft.PowerShell); a second mise copy
 # would shadow it with an older shim.
 powershell = { version = "7.6.6", os = ["linux", "macos"] }
@@ -161,6 +171,25 @@ linux-arm64 = { asset_pattern = "skill-graph-aarch64-unknown-linux-gnu.tar.gz" }
 macos-x64 = { asset_pattern = "skill-graph-x86_64-apple-darwin.tar.gz" }
 macos-arm64 = { asset_pattern = "skill-graph-aarch64-apple-darwin.tar.gz" }
 
+# guard: Git index convention enforcer (rebuildup/guard). v0.1.0 is the first
+# approved GitHub Release; the version is pinned concrete (not "latest") so an
+# unpublished tag can never become the managed default, and is bumped together
+# with each approved release (rebuildup/pc-setup#421, #451). Release assets are
+# guard-<version>-<target>.{tar.gz,zip}; upstream publishes no windows-arm64
+# asset, so Windows ARM64 falls back to the x64 zip (x64 emulation), the same
+# mapping herdr uses (ADR-0031 binary-first).
+[tools."github:rebuildup/guard"]
+version = "0.1.0"
+bin = "guard"
+
+[tools."github:rebuildup/guard".platforms]
+linux-x64 = { asset_pattern = "guard-{{ version }}-x86_64-unknown-linux-gnu.tar.gz" }
+linux-arm64 = { asset_pattern = "guard-{{ version }}-aarch64-unknown-linux-gnu.tar.gz" }
+macos-x64 = { asset_pattern = "guard-{{ version }}-x86_64-apple-darwin.tar.gz" }
+macos-arm64 = { asset_pattern = "guard-{{ version }}-aarch64-apple-darwin.tar.gz" }
+windows-x64 = { asset_pattern = "guard-{{ version }}-x86_64-pc-windows-msvc.zip" }
+windows-arm64 = { asset_pattern = "guard-{{ version }}-x86_64-pc-windows-msvc.zip" }
+
 [tools."github:alibaba/open-code-review"]
 version = "latest"
 bin = "ocr"
@@ -232,7 +261,7 @@ windows-arm64 = { asset_pattern = "pi-windows-arm64.zip" }
 # exists and makes every `docker pull` fail. This formula provides the same
 # Keychain-backed helper without Docker Desktop.
 "brew:docker-credential-helper" = { version = "latest", os = "macos" }
-# kanata is owned by platforms/macos/kanata (install-kanata.sh expects
+# kanata is owned by platforms/macos/kanata (install.sh expects
 # brew:kanata from this bootstrap set); the pin matches the installer.
 "brew:kanata" = { version = "1.12.0", os = "macos" }
 # postgresql@16 runs as a user LaunchAgent service with existing data under
@@ -253,7 +282,7 @@ windows-arm64 = { asset_pattern = "pi-windows-arm64.zip" }
 # unchanged and runs it with its default inline shell: `sh -o errexit -c` on
 # Unix, `cmd /c` on Windows. Expansion is therefore the shell's job, and
 # cmd.exe expands %VAR% rather than $VAR, so this `$MISE_CREDENTIAL_HOST` form
-# only resolves on Unix. scripts/windows-mise-config.ps1 rewrites the line to
+# only resolves on Unix. scripts/toolchain/windowsMiseConfig.ps1 rewrites the line to
 # the `%MISE_CREDENTIAL_HOST%` form when it renders the Windows copy, so the
 # shared file keeps one portable command instead of a Windows-only string.
 credential_command = 'gh auth token --hostname "$MISE_CREDENTIAL_HOST"'

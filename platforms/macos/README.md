@@ -37,7 +37,7 @@ installerはsystem-wideに次を配置する。
 
 - `/usr/local/libexec/pc-setup/macos-keyboard/apply-onishi.sh`
 - `/usr/local/libexec/pc-setup/macos-keyboard/onishi.json`
-- `/Library/LaunchDaemons/dev.rebuildup.pc-setup.onishi-keymap.plist`
+- `/Library/LaunchDaemons/dev.rebuildup.pc-setup.onishiKeymap.plist`
 
 LaunchDaemonはmacOS起動時にrootでmappingを適用し、収束後も常駐して状態を監視し続ける。これはログイン後だけ動くLaunchAgentではなく、macOSのloginwindow入力受付より前に登録されるsystem serviceとして扱う。launchdはplistのジョブ起動順を厳密に保証しないため、loginwindowがmapping適用より先に進む経路は残る;詳細は [Login screen boundary](#login-screen-boundary) を参照。
 
@@ -82,7 +82,7 @@ hidutil property --set '{"UserKeyMapping":[]}'
 F1でのOnishi/QWERTY切替、Caps extra layer等は `platforms/macos/kanata` が所有する。
 
 ```bash
-./platforms/macos/kanata/install-kanata.sh
+./platforms/macos/kanata/install.sh
 ./platforms/macos/kanata/verify.sh
 ```
 
@@ -234,4 +234,4 @@ macOS app は自身の local Rex server を内包するため追加の server �
 
 `verify.sh` は Onishi LaunchDaemon の確認に `sudo launchctl print` を使う。`install-keyboard.sh` が `/etc/sudoers.d/pc-setup-verify` へ完全一致の NOPASSWD エントリを配置するため、converge LaunchAgent の非対話実行でもパスワードなしで完走する(ADR-0024)。sudoers エントリがない環境では手動実行時のパスワードプロンプトが必要。
 
-GUI application inventoryは実機利用に応じて `plans/macos` から段階的に昇格する。platformがActiveであることはcandidate GUI一覧をすべて採用したことを意味しない。
+GUI application inventoryは実機利用に応じて `plans` から段階的に昇格する。platformがActiveであることはcandidate GUI一覧をすべて採用したことを意味しない。
