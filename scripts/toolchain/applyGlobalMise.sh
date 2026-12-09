@@ -42,7 +42,10 @@ mkdir -p "$(dirname "$target_config")"
 # The rules for the target are the same as on Windows
 # (scripts/toolchain/miseConfigTarget.ps1): a config that holds content is only
 # overwritten when this repository wrote it, a zero-length config is adopted,
-# and the write replaces the target as a whole.
+# and the write replaces the target as a whole. A non-empty config without the
+# managed marker is refused unless the operator opts in once with
+# PC_SETUP_ADOPT_UNMANAGED_CONFIG=1; adoption keeps a timestamped backup of the
+# unmanaged config and lock before replacing them (rebuildup/pc-setup#459).
 config_state() {
   local path="$1" first_line
   if [[ ! -e "$path" ]]; then
@@ -62,9 +65,18 @@ config_state() {
 }
 
 config_state_value="$(config_state "$target_config")"
+config_adopted=0
 if [[ "$config_state_value" == "unmanaged" ]]; then
-  printf 'refusing to overwrite unmanaged mise global config: %s\n' "$target_config" >&2
-  exit 1
+  if [[ "${PC_SETUP_ADOPT_UNMANAGED_CONFIG:-0}" != "1" ]]; then
+    printf 'refusing to overwrite unmanaged mise global config: %s\n' "$target_config" >&2
+    printf 'set PC_SETUP_ADOPT_UNMANAGED_CONFIG=1 to adopt it once (the unmanaged file is backed up first)\n' >&2
+    exit 1
+  fi
+  config_adopted=1
+  # From here on the target is treated as managed: the write below installs the
+  # managed marker, and the lock copy belongs to this repository again.
+  config_state_value="managed"
+  printf 'adopt    replacing unmanaged mise global config (explicit adoption): %s\n' "$target_config" >&2
 fi
 
 if [[ -e "$target_config" ]] && ! cmp -s "$source_config" "$target_config"; then
@@ -135,7 +147,13 @@ if [[ -f "$source_lock" ]]; then
   # The lock belongs to this script together with the machine-global config: the
   # managed marker on the config is the ownership proof. A lock that sits next
   # to a config this repository did not write is somebody else's and is never
-  # replaced.
+  # replaced — except on the explicit first adoption above, where the unmanaged
+  # lock is preserved as a timestamped backup before the managed copy lands.
+  if [[ "$config_adopted" == "1" && -f "$target_lock" && ! -L "$target_lock" ]]; then
+    lock_backup="${target_lock}.pc-setup-backup-$(date +%Y%m%d-%H%M%S)"
+    cp -p "$target_lock" "$lock_backup"
+    printf 'backup  %s\n' "$lock_backup"
+  fi
   if [[ -f "$target_lock" && ! -L "$target_lock" && "$config_state_value" != "managed" && "$config_state_value" != "empty" ]]; then
     printf 'refusing to overwrite unmanaged mise global lock: %s\n' "$target_lock" >&2
     exit 1
