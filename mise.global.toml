@@ -163,6 +163,25 @@ linux-arm64 = { asset_pattern = "skill-graph-aarch64-unknown-linux-gnu.tar.gz" }
 macos-x64 = { asset_pattern = "skill-graph-x86_64-apple-darwin.tar.gz" }
 macos-arm64 = { asset_pattern = "skill-graph-aarch64-apple-darwin.tar.gz" }
 
+# guard: Git index convention enforcer (rebuildup/guard). v0.1.0 is the first
+# approved GitHub Release; the version is pinned concrete (not "latest") so an
+# unpublished tag can never become the managed default, and is bumped together
+# with each approved release (rebuildup/pc-setup#421, #451). Release assets are
+# guard-<version>-<target>.{tar.gz,zip}; upstream publishes no windows-arm64
+# asset, so Windows ARM64 falls back to the x64 zip (x64 emulation), the same
+# mapping herdr uses (ADR-0031 binary-first).
+[tools."github:rebuildup/guard"]
+version = "0.1.0"
+bin = "guard"
+
+[tools."github:rebuildup/guard".platforms]
+linux-x64 = { asset_pattern = "guard-{{ version }}-x86_64-unknown-linux-gnu.tar.gz" }
+linux-arm64 = { asset_pattern = "guard-{{ version }}-aarch64-unknown-linux-gnu.tar.gz" }
+macos-x64 = { asset_pattern = "guard-{{ version }}-x86_64-apple-darwin.tar.gz" }
+macos-arm64 = { asset_pattern = "guard-{{ version }}-aarch64-apple-darwin.tar.gz" }
+windows-x64 = { asset_pattern = "guard-{{ version }}-x86_64-pc-windows-msvc.zip" }
+windows-arm64 = { asset_pattern = "guard-{{ version }}-x86_64-pc-windows-msvc.zip" }
+
 [tools."github:alibaba/open-code-review"]
 version = "latest"
 bin = "ocr"
