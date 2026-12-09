@@ -6,6 +6,11 @@ After=network-online.target
 ExecStart={{RunnerRoot}}/runsvc.sh
 User={{User}}
 WorkingDirectory={{RunnerRoot}}
+# Keep `git config --global` writes inside CI jobs out of the dotfiles-managed
+# ~/.gitconfig (rebuildup/dotfiles#242). The per-runner file is seeded by
+# ensureRunnerServices.sh with an include of the real global config, so jobs
+# keep the identity/credential chain while mutations stay runner-local.
+Environment=GIT_CONFIG_GLOBAL={{RunnerRoot}}/gitconfig.ci
 KillMode=process
 KillSignal=SIGTERM
 TimeoutStopSec=5min
