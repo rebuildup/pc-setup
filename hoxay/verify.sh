@@ -20,6 +20,7 @@ APPS_DIR="$(apps_dir)"
 CURRENT_FILE="$STATE_DIR/current"
 APP_FILE="$STATE_DIR/current_app"
 INSTALLED_FILE="$STATE_DIR/installed"
+flavor="$(current_flavor "$STATE_DIR")"
 LIVE=0; [[ "${1:-}" == "--live" ]] && LIVE=1
 
 fail() { echo "[hoxay] FAIL: $*" >&2; exit 1; }
@@ -37,9 +38,9 @@ if [[ -f "$APP_FILE" ]]; then
   fi
 fi
 if [[ -z "$app" ]]; then
-  built="$(built_app_of "$release")"
+  built="$(built_app_of "$release" "$flavor")"
   if [[ -n "$built" ]]; then
-    candidate="$APPS_DIR/$(basename "$built")"
+    candidate="$APPS_DIR/$(staged_app_name "$built")"
     if [[ -d "$candidate" ]]; then
       app="$candidate"
     fi
@@ -47,8 +48,9 @@ if [[ -z "$app" ]]; then
 fi
 [[ -n "$app" ]] || fail "installed app missing for $name (no current_app pointer, no staged app)"
 [[ -x "$(app_executable_path "$app")" ]] || fail "app executable missing: $app"
+expected_bid="$(bundle_id_for_flavor "$flavor")"
 bid="$(bundle_id_of "$app")"
-[[ "$bid" == "$BUNDLE_ID" ]] || fail "bundle id mismatch: ${bid:-none} != $BUNDLE_ID"
+[[ "$bid" == "$expected_bid" ]] || fail "bundle id mismatch: ${bid:-none} != $expected_bid (flavor=$flavor)"
 version="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist" 2>/dev/null || echo unknown)"
 
 commit="$(git -C "$release" rev-parse HEAD)"
@@ -56,7 +58,6 @@ if [[ -f "$INSTALLED_FILE" ]]; then
   recorded_commit="$(sed -n 2p "$INSTALLED_FILE")"
   [[ "$recorded_commit" == "$commit" ]] || fail "installed commit $recorded_commit != release HEAD $commit"
 fi
-flavor="$(current_flavor "$STATE_DIR")"
 echo "[hoxay] installed: $name @ ${commit:0:12} -> $app (v$version, $bid, $flavor)"
 
 # The recorded flavor must match a build artifact in the release checkout;
@@ -105,7 +106,7 @@ else
   ls_ok=0
   for _ in $(seq 1 60); do
     resolved="$(osascript -l JavaScript -e \
-      'ObjC.import("AppKit"); var u = $.NSWorkspace.sharedWorkspace.URLForApplicationWithBundleIdentifier("'"$BUNDLE_ID"'"); u ? ObjC.unwrap(u.path) : ""' \
+      'ObjC.import("AppKit"); var u = $.NSWorkspace.sharedWorkspace.URLForApplicationWithBundleIdentifier("'"$expected_bid"'"); u ? ObjC.unwrap(u.path) : ""' \
       2>/dev/null || true)"
     if [[ "$resolved" == "$app" ]]; then
       ls_ok=1
@@ -114,15 +115,15 @@ else
     sleep 1
   done
   [[ "$ls_ok" == "1" ]] \
-    || fail "Launch Services does not resolve $BUNDLE_ID to $app after 60s"
+    || fail "Launch Services does not resolve $expected_bid to $app after 60s"
   echo "[hoxay] launch services: $app"
 
   # Informational only: whether the Spotlight index currently knows the app.
   # Index health is machine state outside this component's control.
-  if grep -Fqx "$app" < <(mdfind "kMDItemCFBundleIdentifier == '$BUNDLE_ID'" 2>/dev/null); then
+  if grep -Fqx "$app" < <(mdfind "kMDItemCFBundleIdentifier == '$expected_bid'" 2>/dev/null); then
     echo "[hoxay] spotlight index: resolved"
   else
-    echo "[hoxay] note: Spotlight index does not list $BUNDLE_ID (non-fatal; index may be read-only or still catching up)" >&2
+    echo "[hoxay] note: Spotlight index does not list $expected_bid (non-fatal; index may be read-only or still catching up)" >&2
   fi
 fi
 
@@ -137,13 +138,20 @@ if [[ "$LIVE" == "1" ]]; then
   [[ -S "$sock" ]] || fail "herdr socket not present: $sock (is herdr running?)"
   echo "[hoxay] live: herdr socket present: $sock"
   # Layer 3: the running app's Main process reports a live herdr snapshot
-  # via <userData>/bridge-status.json — proof the GUI bridge reached herdr,
-  # not just that a process and a socket exist. The userData directory is
-  # named after the product, so the installed bundle decides the path.
+  # via bridge-status.json — proof the GUI bridge reached herdr, not just
+  # that a process and a socket exist. The status directory is flavor
+  # dependent: Electron derives userData from productName (hoxay.app ->
+  # "hoxay"), while CPUI keeps the herdr-t3 wire-name profile dir
+  # (ui-cpui startup::config_dir). A stale file under the wrong flavor's
+  # directory must not shadow the live one — pick by flavor first.
   app_data_name="$(basename "$app" .app)"
-  status="$HOME/Library/Application Support/$app_data_name/bridge-status.json"
-  if [[ ! -f "$status" ]]; then
+  if [[ "$flavor" == "cpui" ]]; then
     status="$HOME/Library/Application Support/herdr-t3/bridge-status.json"
+  else
+    status="$HOME/Library/Application Support/$app_data_name/bridge-status.json"
+    if [[ ! -f "$status" ]]; then
+      status="$HOME/Library/Application Support/herdr-t3/bridge-status.json"
+    fi
   fi
   [[ -f "$status" ]] || fail "no bridge-status.json at $status (app too old or never connected)"
   python3 - "$status" <<'PYEOF' || fail "bridge-status.json reports failure or is stale: $(cat "$status" 2>/dev/null)"

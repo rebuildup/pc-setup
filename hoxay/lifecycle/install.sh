@@ -13,11 +13,14 @@
 # exist side by side; the `current_app` pointer selects the active one and
 # only the active one stays registered with Launch Services.
 #
-# Usage: install.sh [--flavor electron|native|--native|--electron] [ref]
+# Usage: install.sh [--flavor electron|native|cpui|--native|--electron] [ref]
 #   ref: a v* tag or a full commit SHA (default: newest v* tag on origin).
 #   flavor: electron builds the desktop:pack bundle (default/web fallback);
-#           native builds the GPUI shell via native:pack. Defaults to the
-#           recorded install flavor so update.sh keeps the same backend.
+#           native builds the GPUI shell via native:pack; cpui builds the
+#           CPUI backend via native:pack -- --ui cpui. All three stage the
+#           same hoxay.app product (rebuildup/pc-setup#394,
+#           rebuildup/hoxay#1117). Defaults to the recorded install flavor
+#           so update.sh keeps the same backend.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -36,8 +39,9 @@ INSTALLED_FILE="$STATE_DIR/installed"
 LOG_DIR="$STATE_DIR/logs"
 mkdir -p "$RELEASES_DIR" "$LOG_DIR" "$APPS_DIR"
 
-# Product flavor: electron (web fallback) or native (GPUI shell, the
-# canonical desktop path per hoxay ADR-0040). Resolution order:
+# Product flavor: electron (web fallback), native (GPUI shell, the
+# canonical desktop path per hoxay ADR-0040) or cpui (the CPUI backend,
+# rebuildup/hoxay#1007). Resolution order:
 # --flavor/--native/--electron flag, HOXAY_FLAVOR env, the recorded
 # install flavor, then the default — native for a fresh install, electron
 # for a legacy managed install that predates flavor recording (an
@@ -52,7 +56,7 @@ ref_arg=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --flavor)
-      [[ $# -ge 2 ]] || die "--flavor needs electron or native"
+      [[ $# -ge 2 ]] || die "--flavor needs electron, native or cpui"
       flavor="$2"; shift 2 ;;
     --flavor=*)
       flavor="${1#--flavor=}"; shift ;;
@@ -63,8 +67,8 @@ while [[ $# -gt 0 ]]; do
       ref_arg="$1"; shift ;;
   esac
 done
-[[ "$flavor" == "electron" || "$flavor" == "native" ]] \
-  || die "unknown flavor: $flavor (expected electron or native)"
+[[ "$flavor" == "electron" || "$flavor" == "native" || "$flavor" == "cpui" ]] \
+  || die "unknown flavor: $flavor (expected electron, native or cpui)"
 
 resolve_ref() {
   local ref="${1:-}"
@@ -136,15 +140,18 @@ MISE_ISOLATED_ENV=(
   "MISE_IGNORED_CONFIG_PATHS=$MISE_IGNORED_CONFIG_PATHS_VALUE"
 )
 
-if [[ "$flavor" == "native" ]]; then
-  # GPUI shell: scripts/build-native.ts builds herdr-ui and stages
-  # native-dist/hoxay.app (ad-hoc signed). Requires the Rust toolchain the
-  # repo mise.toml pins (hoxay #734).
+if [[ "$flavor" == "native" || "$flavor" == "cpui" ]]; then
+  # Native shells: scripts/build/native.ts builds herdr-ui (GPUI) or
+  # ui-cpui (--ui cpui, hoxay#1007) and stages native-dist/hoxay.app or
+  # native-dist/hoxay-cpui.app (ad-hoc signed). Requires the Rust toolchain
+  # the repo mise.toml pins (hoxay #734).
+  pack_args=()
+  [[ "$flavor" == "cpui" ]] && pack_args=(-- --ui cpui)
   (cd "$target" \
     && env "${MISE_ISOLATED_ENV[@]}" mise install --locked >/dev/null \
     && bun install --frozen-lockfile \
-    && bun run native:pack) \
-    || die "native build failed for $name; installed app left untouched"
+    && bun run native:pack ${pack_args[@]+"${pack_args[@]}"}) \
+    || die "$flavor build failed for $name; installed app left untouched"
 else
   (cd "$target" \
     && env "${MISE_ISOLATED_ENV[@]}" mise install --locked >/dev/null \
@@ -155,10 +162,11 @@ fi
 
 built="$(built_app_of "$target" "$flavor")"
 [[ -n "$built" ]] || die "no $flavor .app built under $target"
-[[ "$(bundle_id_of "$built")" == "$BUNDLE_ID" ]] \
+expected_bid="$(bundle_id_for_flavor "$flavor")"
+[[ "$(bundle_id_of "$built")" == "$expected_bid" ]] \
   || die "built app has unexpected bundle id: $(bundle_id_of "$built")"
 
-dst="$APPS_DIR/$(basename "$built")"
+dst="$APPS_DIR/$(staged_app_name "$built")"
 quit_running_apps
 stage_app "$built" "$dst"
 register_active_app "$dst"
