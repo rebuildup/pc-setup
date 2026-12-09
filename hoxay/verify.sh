@@ -138,13 +138,20 @@ if [[ "$LIVE" == "1" ]]; then
   [[ -S "$sock" ]] || fail "herdr socket not present: $sock (is herdr running?)"
   echo "[hoxay] live: herdr socket present: $sock"
   # Layer 3: the running app's Main process reports a live herdr snapshot
-  # via <userData>/bridge-status.json — proof the GUI bridge reached herdr,
-  # not just that a process and a socket exist. The userData directory is
-  # named after the product, so the installed bundle decides the path.
+  # via bridge-status.json — proof the GUI bridge reached herdr, not just
+  # that a process and a socket exist. The status directory is flavor
+  # dependent: Electron derives userData from productName (hoxay.app ->
+  # "hoxay"), while CPUI keeps the herdr-t3 wire-name profile dir
+  # (ui-cpui startup::config_dir). A stale file under the wrong flavor's
+  # directory must not shadow the live one — pick by flavor first.
   app_data_name="$(basename "$app" .app)"
-  status="$HOME/Library/Application Support/$app_data_name/bridge-status.json"
-  if [[ ! -f "$status" ]]; then
+  if [[ "$flavor" == "cpui" ]]; then
     status="$HOME/Library/Application Support/herdr-t3/bridge-status.json"
+  else
+    status="$HOME/Library/Application Support/$app_data_name/bridge-status.json"
+    if [[ ! -f "$status" ]]; then
+      status="$HOME/Library/Application Support/herdr-t3/bridge-status.json"
+    fi
   fi
   [[ -f "$status" ]] || fail "no bridge-status.json at $status (app too old or never connected)"
   python3 - "$status" <<'PYEOF' || fail "bridge-status.json reports failure or is stale: $(cat "$status" 2>/dev/null)"
