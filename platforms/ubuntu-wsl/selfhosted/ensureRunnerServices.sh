@@ -11,7 +11,9 @@
 #   ensureRunnerServices.sh --status   report only, change nothing
 #
 # The runner directories are not managed here: this step only makes sure that
-# an already provisioned runner is supervised by systemd.
+# an already provisioned runner is supervised by systemd, and that its unit
+# carries the gitconfig isolation from actions.runner.service.template so CI
+# jobs cannot rewrite the dotfiles-managed ~/.gitconfig (dotfiles#242).
 set -euo pipefail
 
 repo_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd -P)"
@@ -42,6 +44,22 @@ if ! sudo -n true >/dev/null 2>&1; then
   exit 0
 fi
 
+# Seed the runner-local global git config the unit's GIT_CONFIG_GLOBAL points
+# at. It includes the real ~/.gitconfig so jobs keep the identity and
+# credential chain, while `git config --global` writes inside a job land in
+# this file instead of the dotfiles-managed one (rebuildup/dotfiles#242).
+# An existing file is left alone: jobs may have added their own settings.
+seed_runner_gitconfig() {
+  local file="$1/gitconfig.ci"
+  [[ -e "$file" ]] && return 0
+  cat >"$file" <<EOF
+# Runner-local global git config, seeded by pc-setup ensureRunnerServices.sh.
+# Includes the dotfiles-managed global config; do not edit by hand.
+[include]
+	path = $HOME/.gitconfig
+EOF
+}
+
 agent_name_of() {
   sed -n 's/.*"agentName"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$1" | head -1
 }
@@ -55,6 +73,9 @@ for dir in $runners_glob; do
     printf 'runner without agentName, left alone: %s\n' "$dir"
     skipped=$((skipped + 1))
     continue
+  fi
+  if [[ "$status_only" != 1 ]]; then
+    seed_runner_gitconfig "$dir"
   fi
   unit="$(systemctl list-unit-files 'actions.runner.*.service' --no-legend 2>/dev/null |
     awk -v a="$agent" '$1 ~ ("\\." a "\\.service$") { print $1; exit }')"
@@ -80,10 +101,18 @@ for dir in $runners_glob; do
     continue
   fi
   # A unit without the restart policy keeps the fleet down after a crash.
+  # A unit without GIT_CONFIG_GLOBAL lets job-level `git config --global`
+  # writes reach the dotfiles-managed ~/.gitconfig (rebuildup/dotfiles#242);
+  # both cases are repaired by reinstalling from the current template.
   restart="$(systemctl show -p Restart --value "$unit" 2>/dev/null || true)"
-  if [[ "$restart" != "always" ]]; then
+  env_lines="$(systemctl show -p Environment --value "$unit" 2>/dev/null || true)"
+  needs_refresh=0
+  [[ "$restart" != "always" ]] && needs_refresh=1
+  [[ "$env_lines" != *"GIT_CONFIG_GLOBAL="* ]] && needs_refresh=1
+  if [[ "$needs_refresh" == 1 ]]; then
     if [[ "$status_only" == 1 ]]; then
-      printf 'runner unit has no restart policy: %s\n' "$unit"
+      printf 'runner unit needs refresh (restart=%s gitconfig-isolation=%s): %s\n' \
+        "$restart" "$( [[ "$env_lines" == *"GIT_CONFIG_GLOBAL="* ]] && echo yes || echo no )" "$unit"
       skipped=$((skipped + 1))
       continue
     fi
@@ -92,7 +121,7 @@ for dir in $runners_glob; do
       skipped=$((skipped + 1))
       continue
     fi
-    printf 'refreshed runner unit with restart policy: %s\n' "$unit"
+    printf 'refreshed runner unit (restart=%s -> always, gitconfig isolation): %s\n' "$restart" "$unit"
   fi
   if [[ "$status_only" == 1 ]]; then
     printf 'runner unit: %s enabled=%s active=%s restart=%s\n' \
