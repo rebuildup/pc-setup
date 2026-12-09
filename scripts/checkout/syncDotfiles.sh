@@ -34,7 +34,7 @@ printf 'updating existing dotfiles checkout to %s\n' "$repo_ref"
 remote_tracking_ref="refs/remotes/origin/$repo_ref"
 fetch_refspec="+refs/heads/$repo_ref:$remote_tracking_ref"
 
-if ! git -C "$target_dir" config --get-all remote.origin.fetch | grep -Fxq "$fetch_refspec"; then
+if ! grep -Fxq "$fetch_refspec" < <(git -C "$target_dir" config --get-all remote.origin.fetch); then
   git -C "$target_dir" config --add remote.origin.fetch "$fetch_refspec"
 fi
 

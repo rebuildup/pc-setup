@@ -65,7 +65,7 @@ awk -v user="$target_user" '
   }
 ' "$tmp" > "$tmp.new" && mv "$tmp.new" "$tmp"
 
-if ! awk '/^\[user\]/{f=1;next} /^\[/{f=0} f&&/^[[:space:]]*default[[:space:]]*=/{print;exit}' "$tmp" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | grep -qx "default=$target_user"; then
+if ! grep -qx "default=$target_user" < <(awk '/^\[user\]/{f=1;next} /^\[/{f=0} f&&/^[[:space:]]*default[[:space:]]*=/{print;exit}' "$tmp" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//'); then
   printf 'failed to render %s with default=%s\n' "$conf" "$target_user" >&2
   exit 1
 fi

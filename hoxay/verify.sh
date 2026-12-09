@@ -119,7 +119,7 @@ else
 
   # Informational only: whether the Spotlight index currently knows the app.
   # Index health is machine state outside this component's control.
-  if mdfind "kMDItemCFBundleIdentifier == '$BUNDLE_ID'" 2>/dev/null | grep -Fqx "$app"; then
+  if grep -Fqx "$app" < <(mdfind "kMDItemCFBundleIdentifier == '$BUNDLE_ID'" 2>/dev/null); then
     echo "[hoxay] spotlight index: resolved"
   else
     echo "[hoxay] note: Spotlight index does not list $BUNDLE_ID (non-fatal; index may be read-only or still catching up)" >&2
