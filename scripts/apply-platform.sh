@@ -11,7 +11,7 @@ case "$(uname -s)" in
     bash "$repo_root/platforms/macos/install-rex.sh"
     ;;
   Linux)
-    bash "$repo_root/platforms/ubuntu-wsl/install-rex.sh"
+    bash "$repo_root/platforms/ubuntu-wsl/rex/install.sh"
     ;;
   *)
     ;;
