@@ -1,6 +1,6 @@
 # Install, refresh, or remove the per-user Scheduled Task that runs converge.ps1
 # from the deployment checkout (ADR-0016). Same interface as
-# platforms/macos/installConverge.sh and platforms/ubuntu-wsl/systemd/installConverge.sh.
+# platforms/macos/install-converge.sh and platforms/ubuntu-wsl/systemd/installConverge.sh.
 #
 #   installConverge.ps1                       install or refresh
 #   installConverge.ps1 -Uninstall            remove the task
@@ -24,6 +24,10 @@ $ErrorActionPreference = 'Stop'
 
 $taskName = 'pc-setup-converge'
 $marker = 'managed-by: rebuildup/pc-setup platforms/windows-11/installConverge.ps1'
+# Tasks registered by the previous installer location carry the old marker;
+# accept both so refresh and -Uninstall keep working, and let
+# Register-ScheduledTask migrate the Description to the current marker.
+$markers = @($marker, 'managed-by: rebuildup/pc-setup platforms/windows-11/install-converge.ps1')
 # Write-Error is terminating under $ErrorActionPreference = 'Stop', which made the
 # `exit 1` after it unreachable and left callers reading a stale $LASTEXITCODE. Errors
 # are written to stderr directly (same pattern as powershellPath.ps1).
@@ -50,7 +54,9 @@ function Get-ManagedTask {
 
 function Test-ManagedTask {
     param($Task)
-    return ($null -ne $Task) -and ([string]$Task.Description).Contains($marker)
+    if ($null -eq $Task) { return $false }
+    $desc = [string]$Task.Description
+    return (@($markers | Where-Object { $desc.Contains($_) }).Count -gt 0)
 }
 
 $existing = Get-ManagedTask
