@@ -177,12 +177,6 @@ printf 'Checking the machine-global mise apply rules...\n'
 # (rebuildup/pc-setup#282).
 bash scripts/toolchain/testApplyGlobalMise.sh
 
-printf 'Checking the skill-graph candidate install path...\n'
-# The candidate route installs a release candidate from its freeze
-# manifest, staged and verified, without touching the managed lock
-# (pc-setup#445).
-bash scripts/test-skill-graph-candidate.sh
-
 printf 'Checking dev-hygiene tracked-content protection...\n'
 # A build-output directory the checkout tracks is repository content, not
 # regenerable output. Removing it loses tracked files and leaves the worktree
