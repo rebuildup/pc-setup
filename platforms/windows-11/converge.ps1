@@ -42,6 +42,7 @@ Reset-WindowsPowerShellModulePath | Out-Null
 
 $script:Steps = New-Object System.Collections.ArrayList
 $script:DeployOk = $false
+$script:DotfilesReady = $false
 $script:RunStarted = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
 $script:LogDir = Join-Path $StateDir 'logs'
 $script:LogFile = Join-Path $script:LogDir ('converge-' + (Get-Date).ToUniversalTime().ToString('yyyyMMddTHHmmssZ') + '-' + $PID + '.log')
@@ -323,6 +324,7 @@ function Invoke-DotfilesSync {
     $linkOut | ForEach-Object { Write-Log $_ }
     if ($LASTEXITCODE -eq 0) {
         Add-Step 'dotfiles-link' 'ok' 'link.ps1 -Apply reported success'
+        $script:DotfilesReady = $true
     } else {
         $conflict = @($linkOut | Where-Object { $_ -match '^conflict\s' } | Select-Object -First 1)
         $why = ''
@@ -348,9 +350,16 @@ function Invoke-GuardAdopt {
         Add-Step 'guard-adopt' 'skipped' 'deploy checkout not converged in this run'
         return
     }
+    # guard adoption runs against the synced dotfiles checkout, so it must
+    # wait for dotfiles sync and link to converge in this run — a dirty or
+    # unmerged dotfiles checkout must not feed guard-sync.ts.
+    if (-not $script:DotfilesReady) {
+        Add-Step 'guard-adopt' 'skipped' 'dotfiles sync/link did not converge in this run'
+        return
+    }
     $guardSync = Join-Path (Join-Path $DotfilesDir 'script') 'guard-sync.ts'
     if (-not (Test-Path -LiteralPath $guardSync)) {
-        Add-Step 'guard-adopt' 'skipped' 'guard-sync.ts not in ' + $DotfilesDir + ' (dotfiles#310 not merged)'
+        Add-Step 'guard-adopt' 'skipped' ('guard-sync.ts not in ' + $DotfilesDir + ' (dotfiles#310 not merged)')
         return
     }
     if (-not (Get-Command bun -ErrorAction SilentlyContinue)) {

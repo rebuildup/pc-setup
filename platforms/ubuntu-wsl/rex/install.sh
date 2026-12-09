@@ -64,8 +64,25 @@ log "Installing Rex (preview channel, user scope)"
 # failure from a service-setup failure, so the status is captured and the
 # installed binary is verified by outcome below instead of aborting here.
 installer_failed=0
+rex_mtime_before=""
+if [[ -f "$HOME/.local/bin/rex" ]]; then
+  rex_mtime_before="$(stat -c %Y "$HOME/.local/bin/rex" 2>/dev/null || true)"
+fi
 if ! curl -fsSL https://pkgs.superlogical.com/rex/install.sh | sh -s -- --user --channel preview; then
   installer_failed=1
+fi
+
+# The installer exits non-zero both when the download/place steps fail and
+# when only the post-install server setup fails. Only the latter — detected
+# by ~/.local/bin/rex having been (re)written by this run — may downgrade to
+# a warning; a failure that left only a pre-existing binary is an install
+# failure and must stop the run.
+rex_placed=0
+if [[ -f "$HOME/.local/bin/rex" ]]; then
+  rex_mtime_after="$(stat -c %Y "$HOME/.local/bin/rex" 2>/dev/null || true)"
+  if [[ -n "$rex_mtime_after" && "$rex_mtime_after" != "$rex_mtime_before" ]]; then
+    rex_placed=1
+  fi
 fi
 
 rex_bin=""
@@ -90,7 +107,12 @@ if [[ -z "$rex_version" ]]; then
 fi
 
 if [[ "$installer_failed" == 1 ]]; then
-  warn "the official installer exited non-zero but placed a working rex binary; treating the failure as server setup, not installation"
+  if [[ "$rex_placed" == 1 ]]; then
+    warn "the official installer exited non-zero after placing the binary; treating the failure as server setup, not installation"
+  else
+    printf 'the official installer failed and only a pre-existing rex binary was found; installation did not complete.\n' >&2
+    exit 1
+  fi
 fi
 
 printf 'ok      rex -> %s (%s)\n' "$rex_bin" "$rex_version"

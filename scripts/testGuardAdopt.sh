@@ -174,12 +174,17 @@ else
   bad "step order broken (mise=$mise_line dotfiles=$dotfiles_line adopt=$adopt_line verify=$verify_line)"
 fi
 
-# Rerun: a second converge records the same outcome (idempotent).
+# Rerun: steps.tsv persists across runs, so a bare status read can return the
+# previous run's row. Require the rerun to append a new guard-adopt line and
+# check that new line's status.
+adopt_lines_before="$(grep -c $'\tguard-adopt\t' "$steps_file" 2>/dev/null || true)"
 run_converge ok "$stub_bin:/usr/bin:/bin:/usr/sbin:/sbin"
-if [[ "$(step_status guard-adopt)" == "ok" ]]; then
+adopt_lines_after="$(grep -c $'\tguard-adopt\t' "$steps_file" 2>/dev/null || true)"
+last_adopt_status="$(awk -F'\t' '$2 == "guard-adopt" { st = $3 } END { print st }' "$steps_file" 2>/dev/null || true)"
+if [[ "$adopt_lines_after" -gt "${adopt_lines_before:-0}" && "$last_adopt_status" == "ok" ]]; then
   good "rerun -> guard-adopt ok"
 else
-  bad "rerun -> guard-adopt $(step_status guard-adopt) (want ok)"
+  bad "rerun -> guard-adopt lines ${adopt_lines_before:-0} -> ${adopt_lines_after:-0}, last status ${last_adopt_status:-none} (want +1 ok)"
 fi
 
 if [[ "$failures" -gt 0 ]]; then

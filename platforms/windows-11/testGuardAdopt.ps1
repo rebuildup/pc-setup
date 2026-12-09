@@ -30,6 +30,7 @@ $env:USERPROFILE = $tmp
 . (Join-Path $PSScriptRoot 'converge.ps1')
 
 $script:DeployOk = $true
+$script:DotfilesReady = $true
 $DotfilesDir = $dotfiles
 $script:LogFile = Join-Path $tmp 'converge.log'
 $script:Steps.Clear()
@@ -86,6 +87,15 @@ $got = @($script:Steps | Where-Object { $_.step -eq 'guard-adopt' } | Select-Obj
 if ($got -eq 'skipped') { Good 'deploy not ok -> guard-adopt skipped' }
 else { Bad "deploy not ok -> guard-adopt $got (want skipped)" }
 $script:DeployOk = $true
+
+# dotfiles sync/link did not converge -> skip even with DeployOk set.
+$script:DotfilesReady = $false
+$script:Steps.Clear()
+Invoke-GuardAdopt
+$got = @($script:Steps | Where-Object { $_.step -eq 'guard-adopt' } | Select-Object -Last 1).status
+if ($got -eq 'skipped') { Good 'dotfiles not ready -> guard-adopt skipped' }
+else { Bad "dotfiles not ready -> guard-adopt $got (want skipped)" }
+$script:DotfilesReady = $true
 
 Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
 if ($failures -gt 0) { Note "$failures contract check(s) failed"; exit 1 }
