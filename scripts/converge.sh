@@ -397,7 +397,7 @@ sync_devices() {
     # transitional fallback for devices CLI builds that predate the exit-code
     # contract; it only ever reported the transient case. Restrict it to
     # rc == 1 so other permanent failures are not masked as pending.
-    if [[ "$rc" == 75 ]] || { [[ "$rc" == 1 ]] && printf '%s' "$devices_output" | grep -Fq 'unavailable or rejected'; }; then
+    if [[ "$rc" == 75 ]] || { [[ "$rc" == 1 ]] && grep -Fq 'unavailable or rejected' <<<"$devices_output"; }; then
       record devices-sync pending "some devices are temporarily unreachable; the next converge run retries them; see $log_file"
     else
       record devices-sync error "devices sync exited $rc; see $log_file"

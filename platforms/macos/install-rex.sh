@@ -116,7 +116,7 @@ ditto "$source_app" "$target_app"
 # Sanity check: warn when the bundle does not contain this Mac's architecture.
 main_executable="$(bundle_value "$target_app" CFBundleExecutable)"
 if [[ -n "$main_executable" && -f "$target_app/Contents/MacOS/$main_executable" ]]; then
-  if ! lipo -info "$target_app/Contents/MacOS/$main_executable" 2>/dev/null | grep -q "$(uname -m)"; then
+  if ! grep -q "$(uname -m)" < <(lipo -info "$target_app/Contents/MacOS/$main_executable" 2>/dev/null); then
     warn "installed Rex executable may not support $(uname -m); check: lipo -info \"$target_app/Contents/MacOS/$main_executable\""
   fi
 fi
