@@ -1,9 +1,9 @@
 # Contract test for the guard-adopt step in converge.ps1
 # (rebuildup/pc-setup#421). Dot-sources converge.ps1, stubs `bun`, and checks
 # that Invoke-GuardAdopt maps the structured GUARD_SYNC_RESULT line to the
-# recorded step status. Mirrors scripts/test-guard-adopt.sh on POSIX.
+# recorded step status. Mirrors scripts/testGuardAdopt.sh on POSIX.
 #
-# Usage: pwsh -NoProfile -File platforms/windows-11/test-guard-adopt.ps1
+# Usage: pwsh -NoProfile -File platforms/windows-11/testGuardAdopt.ps1
 [CmdletBinding()]
 param()
 
