@@ -163,8 +163,20 @@ quit_running_apps
 stage_app "$built" "$dst"
 register_active_app "$dst"
 
+prev_current=""
+[[ -f "$CURRENT_FILE" ]] && prev_current="$(cat "$CURRENT_FILE")"
 printf '%s\n' "$name" > "$CURRENT_FILE"
 printf '%s\n' "$dst" > "$APP_FILE"
 printf '%s\n%s\n' "$name" "$commit" > "$INSTALLED_FILE"
 printf '%s\n' "$flavor" > "$STATE_DIR/flavor"
 log "installed $name ($commit, $flavor) -> $dst"
+
+# Record the superseded release for rollback and prune stale generations.
+# update.sh delegates here and repeats both steps idempotently; direct
+# install.sh runs (pinned-SHA redeploys, flavor migrations) hit the same
+# accumulation otherwise (rebuildup/hoxay#977). `previous` is written
+# before pruning so the superseded release is never deleted first.
+if [[ -n "$prev_current" && "$prev_current" != "$name" ]]; then
+  printf '%s\n' "$prev_current" > "$STATE_DIR/previous"
+fi
+prune_hoxay_releases "$STATE_DIR"

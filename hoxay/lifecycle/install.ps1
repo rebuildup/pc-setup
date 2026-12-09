@@ -152,3 +152,18 @@ try {
   Die "shortcut registration failed; previous selection restored"
 }
 Log "installed $name ($commit); current -> $name ($exe)"
+
+# Record the superseded release for rollback and prune stale generations.
+# update.ps1 delegates here and repeats both steps idempotently; direct
+# install.ps1 runs hit the same accumulation otherwise (rebuildup/hoxay#977).
+# `previous` is written before pruning so the superseded release is never
+# deleted first (rebuildup/pc-setup#477).
+$prevFile = Join-Path $StateDir "previous"
+if ($prevCurrent -and $prevCurrent -ne $name) {
+  Set-Content -Path $prevFile -Value "$prevCurrent`n" -NoNewline
+}
+try {
+  Invoke-HoxayReleasePrune -StateDir $StateDir
+} catch {
+  Write-Warning "hoxay release prune failed (will retry on next install/update): $($_.Exception.Message)"
+}
