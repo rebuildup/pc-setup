@@ -188,6 +188,14 @@ printf 'Checking dev-hygiene worktree retirement...\n'
 # uncommitted work or unpushed commits stays (pc-setup#414).
 bash scripts/testDevHygieneWorktrees.sh
 
+printf 'Running the install-rex failure-mode contract tests...\n'
+# The official installer exits non-zero when its internal `rex server install`
+# step fails (for example a host with systemd as PID 1 but no user manager).
+# The script must distinguish that service-scope failure from a real install
+# failure instead of letting `set -e` abort bootstrap or ignoring the status
+# outright (rebuildup/pc-setup#460).
+bash platforms/ubuntu-wsl/rex/testInstall.sh
+
 printf 'Checking macOS container runtime contract...\n'
 grep -Fq "bash \"\$repo_root/platforms/macos/containers/install.sh\"" scripts/apply-platform.sh
 grep -Fq "mise -C \"\$HOME\" bootstrap packages apply" scripts/toolchain/applyGlobalMise.sh
