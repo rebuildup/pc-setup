@@ -106,7 +106,7 @@ else
   ls_ok=0
   for _ in $(seq 1 60); do
     resolved="$(osascript -l JavaScript -e \
-      'ObjC.import("AppKit"); var u = $.NSWorkspace.sharedWorkspace.URLForApplicationWithBundleIdentifier("'"$BUNDLE_ID"'"); u ? ObjC.unwrap(u.path) : ""' \
+      'ObjC.import("AppKit"); var u = $.NSWorkspace.sharedWorkspace.URLForApplicationWithBundleIdentifier("'"$expected_bid"'"); u ? ObjC.unwrap(u.path) : ""' \
       2>/dev/null || true)"
     if [[ "$resolved" == "$app" ]]; then
       ls_ok=1
@@ -115,15 +115,15 @@ else
     sleep 1
   done
   [[ "$ls_ok" == "1" ]] \
-    || fail "Launch Services does not resolve $BUNDLE_ID to $app after 60s"
+    || fail "Launch Services does not resolve $expected_bid to $app after 60s"
   echo "[hoxay] launch services: $app"
 
   # Informational only: whether the Spotlight index currently knows the app.
   # Index health is machine state outside this component's control.
-  if grep -Fqx "$app" < <(mdfind "kMDItemCFBundleIdentifier == '$BUNDLE_ID'" 2>/dev/null); then
+  if grep -Fqx "$app" < <(mdfind "kMDItemCFBundleIdentifier == '$expected_bid'" 2>/dev/null); then
     echo "[hoxay] spotlight index: resolved"
   else
-    echo "[hoxay] note: Spotlight index does not list $BUNDLE_ID (non-fatal; index may be read-only or still catching up)" >&2
+    echo "[hoxay] note: Spotlight index does not list $expected_bid (non-fatal; index may be read-only or still catching up)" >&2
   fi
 fi
 
