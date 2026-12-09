@@ -23,6 +23,10 @@ if [[ "$(uname -s)" != "Linux" ]]; then
 fi
 
 marker="managed-by: rebuildup/pc-setup platforms/ubuntu-wsl/systemd/installConverge.sh"
+# Units installed by the previous installer location carry the old marker;
+# accept both so updates and --uninstall keep working, and let the rewrite
+# migrate them to the current marker.
+old_marker="managed-by: rebuildup/pc-setup platforms/ubuntu-wsl/install-converge.sh"
 repo_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd -P)"
 template_dir="$repo_root/platforms/ubuntu-wsl/systemd"
 deploy_dir="${PC_SETUP_DEPLOY_DIR:-$HOME/.local/share/pc-setup/deploy}"
@@ -57,7 +61,7 @@ systemd_reachable() {
 }
 
 is_managed() {
-  [[ -f "$1" ]] && grep -Fq "$marker" "$1"
+  [[ -f "$1" ]] && { grep -Fq "$marker" "$1" || grep -Fq "$old_marker" "$1"; }
 }
 
 if [[ "$uninstall" == 1 ]]; then

@@ -142,7 +142,7 @@ Use the current `aude-skills` (formerly `project-init`) release-driven profile:
 - `main` changes through the release PR path
 - exception: the repository-owned continuous update train may merge a generated lock-state PR (`mise.global.lock` plus its `.mise/locks/` dependency sidecars) directly to `main` after repository CI succeeds on the exact PR head SHA; this exception does not apply to agents, humans, source policy, workflow code, or any other path
 - PR landing method is merge commit; squash/rebase merge are not part of the intended repository policy
-- agents do not merge PRs without explicit human authorization, except ticket-class PRs: the `github-delivery` skill classifies PRs before landing, and ticket-class PRs (issue-number branch -> release branch) may be landed autonomously once readiness and quality gates pass; release-class PRs (`release-*` -> `main`) always require explicit human authorization
+- agents do not merge PRs without explicit human authorization, except ticket-class PRs: the `github-delivery` skill classifies PRs before landing, and ticket-class PRs (issue-number branch -> release branch, including stacked ticket PRs based on a preceding ticket branch) may be landed autonomously once readiness and quality gates pass — except during a release candidate freeze, when landing is held because it would move the frozen release SHA and force a release-gate rerun; release-class PRs (`release-*` -> `main`) always require explicit human authorization
 
 The repository was initially empty, so creating the first `main` commit is a one-time bootstrap prerequisite, not a normal delivery path.
 

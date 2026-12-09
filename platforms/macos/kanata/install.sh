@@ -61,9 +61,14 @@ print(os.path.realpath(sys.argv[1]))
 PY
 )"
 
-if ! grep -Fq "$kanata_version" < <("$kanata_bin" --version 2>&1); then
+kanata_report=""
+if ! kanata_report="$("$kanata_bin" --version 2>&1)"; then
+  printf 'cannot run %s --version:\n%s\n' "$kanata_bin" "$kanata_report" >&2
+  exit 1
+fi
+if ! grep -Fq "$kanata_version" <<<"$kanata_report"; then
   printf 'Kanata/DriverKit pair is pinned: expected Kanata %s at %s.\n' "$kanata_version" "$kanata_bin" >&2
-  "$kanata_bin" --version >&2 || true
+  printf '%s\n' "$kanata_report" >&2
   exit 1
 fi
 

@@ -52,6 +52,14 @@ repo="rebuildup/skill-graph"
 root="${XDG_STATE_HOME:-$HOME/.local/state}/pc-setup/skill-graph-candidate"
 mise_root="${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}/installs/github-rebuildup-skill-graph"
 
+# Every temporary directory this script creates lives under one root removed
+# by the EXIT trap, so die() paths cannot leak downloads or staging dirs.
+# The same trap releases the candidate lock, but only when this process
+# actually holds it — read-only subcommands must never remove a lock owned
+# by a concurrent mutation.
+tmp_root="$(mktemp -d "${TMPDIR:-/tmp}/sg-candidate.XXXXXX")"
+trap 'rm -rf -- "$tmp_root"; if [ "${candidate_lock_held:-0}" = 1 ]; then rm -rf -- "$candidate_lock_dir"; fi' EXIT
+
 die() {
   printf 'skill-graph-candidate: %s\n' "$*" >&2
   exit 1
@@ -92,20 +100,34 @@ host_npm_target() {
 }
 
 # newest_installed_stable: highest real (non-alias) version dir under the
-# managed mise install root. Empty when nothing is installed.
+# managed mise install root whose binary is actually executable. An
+# interrupted mise install can leave a version dir behind; counting it
+# would let reconcile prune a working candidate in favor of a managed
+# install that cannot run. Empty when nothing usable is installed.
 newest_installed_stable() {
   [ -d "$mise_root" ] || return 0
   local d base
   for d in "$mise_root"/*/; do
     [ -d "$d" ] || continue
     [ -L "${d%/}" ] && continue
+    [ -x "${d%/}/skill-graph" ] || continue
     base="$(basename -- "$d")"
     case "$base" in [0-9]*) printf '%s\n' "$base" ;; esac
   done | python3 -c '
 import re, sys
 def key(v):
-    parts = re.split(r"[.-]", v.strip())
-    return [int(p) if p.isdigit() else -1 for p in parts]
+    v = v.strip().split("+", 1)[0]
+    core, dash, pre = v.partition("-")
+    nums = [int(p) if p.isdigit() else 0 for p in re.split(r"[.-]", core)]
+    while len(nums) < 3:
+        nums.append(0)
+    if not dash:
+        pre_key = (1, ())
+    else:
+        pre_key = (0, tuple(
+            (0, int(p)) if p.isdigit() else (1, p) for p in pre.split(".")
+        ))
+    return (nums, pre_key)
 vs = [l.strip() for l in sys.stdin if l.strip()]
 print(max(vs, key=key) if vs else "")
 '
@@ -126,22 +148,78 @@ newest_candidate() {
   candidate_versions | python3 -c '
 import re, sys
 def key(v):
-    parts = re.split(r"[.-]", v.strip())
-    return [int(p) if p.isdigit() else -1 for p in parts]
+    v = v.strip().split("+", 1)[0]
+    core, dash, pre = v.partition("-")
+    nums = [int(p) if p.isdigit() else 0 for p in re.split(r"[.-]", core)]
+    while len(nums) < 3:
+        nums.append(0)
+    if not dash:
+        pre_key = (1, ())
+    else:
+        pre_key = (0, tuple(
+            (0, int(p)) if p.isdigit() else (1, p) for p in pre.split(".")
+        ))
+    return (nums, pre_key)
 vs = [l.strip() for l in sys.stdin if l.strip()]
 print(max(vs, key=key) if vs else "")
 '
 }
 
-# version_gt A B: is version A strictly newer than version B?
+# version_gt A B: is version A strictly newer than version B? SemVer
+# precedence: a release outranks any of its prereleases, build metadata is
+# ignored, and numeric prerelease identifiers outrank alphanumeric ones.
 version_gt() {
   python3 - "$1" "$2" <<'PY'
 import re, sys
 def key(v):
-    parts = re.split(r"[.-]", v.strip())
-    return [int(p) if p.isdigit() else -1 for p in parts]
+    v = v.strip().split("+", 1)[0]
+    core, dash, pre = v.partition("-")
+    nums = [int(p) if p.isdigit() else 0 for p in re.split(r"[.-]", core)]
+    while len(nums) < 3:
+        nums.append(0)
+    if not dash:
+        pre_key = (1, ())
+    else:
+        pre_key = (0, tuple(
+            (0, int(p)) if p.isdigit() else (1, p) for p in pre.split(".")
+        ))
+    return (nums, pre_key)
 sys.exit(0 if key(sys.argv[1]) > key(sys.argv[2]) else 1)
 PY
+}
+
+# candidate_lock: serialize candidate mutations. Converge's own lock does
+# not cover direct invocations, and two installs racing their prune loops
+# can delete each other's fresh candidate. The lock is a mkdir lock with a
+# pid file; a lock whose owner is dead is broken by the next acquirer, and
+# the EXIT trap releases it on every exit path including die().
+candidate_lock_dir="$(dirname -- "$root")/.skill-graph-candidate.lock"
+candidate_lock_held=0
+
+acquire_candidate_lock() {
+  mkdir -p -- "$(dirname -- "$candidate_lock_dir")"
+  local tries=0 pid
+  while ! mkdir -- "$candidate_lock_dir" 2>/dev/null; do
+    pid="$(cat -- "$candidate_lock_dir/pid" 2>/dev/null || true)"
+    if [[ "$pid" =~ ^[0-9]+$ ]] && ! kill -0 "$pid" 2>/dev/null; then
+      rm -rf -- "$candidate_lock_dir"
+      continue
+    fi
+    tries=$((tries + 1))
+    [ "$tries" -ge 600 ] && die "timed out waiting for another skill-graph-candidate operation"
+    sleep 0.1
+  done
+  printf '%s\n' "$$" >"$candidate_lock_dir/pid"
+  candidate_lock_held=1
+}
+
+# prune_other_candidates <keep>: enforce the one-candidate contract after a
+# successful publish, including the identical-binary early return.
+prune_other_candidates() {
+  local keep="$1" other
+  for other in $(candidate_versions); do
+    [ "$other" = "$keep" ] || rm -rf -- "${root:?}/$other"
+  done
 }
 
 # manifest_entry <manifest> <target>: print "<filename> <sha256>" of the
@@ -180,7 +258,7 @@ install_verified() {
   [ "$got" = "$digest" ] \
     || die "the artifact digest does not match the manifest: $got != $digest"
 
-  work="$(mktemp -d "${TMPDIR:-/tmp}/sg-candidate.XXXXXX")"
+  work="$tmp_root/work"
   mkdir -p "$work/stage"
   tar -xzf "$artifact" -C "$work/stage"
   staged="$work/stage/skill-graph"
@@ -213,26 +291,32 @@ install_verified() {
   if [ -x "$dest/skill-graph" ] \
     && [ "$(sha256_file "$dest/skill-graph")" = "$staged_digest" ]; then
     rm -rf -- "$work"
+    # A retry after an interrupted multi-version publish must still restore
+    # the one-candidate contract.
+    prune_other_candidates "$version"
     info "candidate $version already installed (identical binary)"
     printf '%s\n' "$dest/skill-graph"
     return 0
   fi
 
-  # Atomic swap: stage under the same filesystem as the destination, then
-  # rename. Other version dirs are removed after success — one candidate
-  # replaces the previous one rather than accumulating beside it.
+  # Publish: stage under the same filesystem as the destination, then swap.
+  # A same-version reinstall replaces only the binary file, which is an
+  # atomic rename — the previous candidate stays usable until the new bytes
+  # land, so an interruption cannot leave the version dir absent. Other
+  # version dirs are removed after success — one candidate replaces the
+  # previous one rather than accumulating beside it.
   mkdir -p "$root"
   local tmp_dest
   tmp_dest="$(mktemp -d "$root/.stage.XXXXXX")"
   mv "$staged" "$tmp_dest/skill-graph"
   rm -rf -- "$work"
-  rm -rf -- "${dest:?}"
-  mv "$tmp_dest" "$dest"
-
-  local other
-  for other in $(candidate_versions); do
-    [ "$other" = "$version" ] || rm -rf -- "${root:?}/$other"
-  done
+  if [ -d "$dest" ]; then
+    mv "$tmp_dest/skill-graph" "$dest/skill-graph"
+    rm -rf -- "$tmp_dest"
+  else
+    mv "$tmp_dest" "$dest"
+  fi
+  prune_other_candidates "$version"
 
   info "candidate $version installed at $dest/skill-graph (verified against the freeze manifest)"
   printf '%s\n' "$dest/skill-graph"
@@ -252,8 +336,8 @@ cmd_install() {
 
   if [ -n "$run" ]; then
     command -v gh >/dev/null 2>&1 || die "gh is required for --run"
-    local dl
-    dl="$(mktemp -d "${TMPDIR:-/tmp}/sg-candidate-dl.XXXXXX")"
+    local dl="$tmp_root/download"
+    mkdir -p "$dl/manifest" "$dl/frozen"
     gh run download "$run" -R "$repo" -n approved-manifest -D "$dl/manifest" >/dev/null \
       || die "approved-manifest not downloadable for run $run"
     gh run download "$run" -R "$repo" -n "frozen-$(host_npm_target)" -D "$dl/frozen" >/dev/null \
@@ -263,7 +347,6 @@ cmd_install() {
     # The manifest is the approval record; only trust its digests after
     # its own provenance is verified.
     if ! gh attestation verify "$manifest" -R "$repo" >/dev/null 2>&1; then
-      rm -rf -- "$dl"
       die "the freeze manifest's attestation does not verify for run $run"
     fi
   else
@@ -271,11 +354,12 @@ cmd_install() {
     [ -n "$artifact" ] || die "--artifact is required"
   fi
 
+  acquire_candidate_lock
   install_verified "$manifest" "$artifact" "$version"
-  [ -z "$run" ] || rm -rf -- "$(dirname -- "$manifest")" "$(dirname -- "$artifact")"
 }
 
 cmd_remove() {
+  acquire_candidate_lock
   local v
   if [ ! -d "$root" ]; then
     info "no candidate installed"
@@ -293,6 +377,7 @@ cmd_remove() {
 # candidate that stable has caught up with (or passed) is dead weight —
 # prune it rather than let it linger as a shadow.
 cmd_reconcile() {
+  acquire_candidate_lock
   local cand stable
   cand="$(newest_candidate)"
   if [ -z "$cand" ]; then

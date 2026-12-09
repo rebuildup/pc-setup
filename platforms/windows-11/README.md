@@ -195,7 +195,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File platforms/windows-11/monitor/insta
 pwsh -NoProfile -File platforms/windows-11/monitor/watchdog.ps1 -Scope All -Check
 
 # 契約テスト (非破壊。task 未配備の環境では live-state 検査を skip)
-pwsh -NoProfile -File platforms/windows-11/monitor/testWatchdogContract.ps1
+pwsh -NoProfile -File platforms/windows-11/tests/testWatchdogContract.ps1
 ```
 
 - 2 つの Scheduled Task を登録する: `pc-setup-watchdog` (SYSTEM / ServiceAccount / Highest: network/Tailscale/sshd。**ログイン非依存**で AtStartup + 繰り返し) と `pc-setup-watchdog-user` (Limited / Interactive: herdr server ensure。user session 必須のためログイン依存)。herdr server が unelevated でなければ通常 client が制御できないため、権限 lane を分ける。

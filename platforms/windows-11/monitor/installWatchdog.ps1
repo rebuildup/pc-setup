@@ -45,6 +45,11 @@ $ErrorActionPreference = 'Stop'
 $taskSystem = 'pc-setup-watchdog'
 $taskUser = 'pc-setup-watchdog-user'
 $marker = 'managed-by: rebuildup/pc-setup platforms/windows-11/monitor/installWatchdog.ps1'
+# Tasks registered by the previous installer location carry the old marker;
+# accept both so refresh and -Uninstall keep working, and let
+# Register-ScheduledTask migrate the Description (and action path) to the
+# current layout.
+$markers = @($marker, 'managed-by: rebuildup/pc-setup platforms/windows-11/install-watchdog.ps1')
 
 $deployDir = Join-Path $env:ProgramData 'pc-setup\watchdog'
 $deployScript = Join-Path $deployDir 'watchdog.ps1'
@@ -61,7 +66,9 @@ function Stop-WithError {
 
 function Test-ManagedTask {
     param($Task)
-    return ($null -ne $Task) -and ([string]$Task.Description).Contains($marker)
+    if ($null -eq $Task) { return $false }
+    $desc = [string]$Task.Description
+    return (@($markers | Where-Object { $desc.Contains($_) }).Count -gt 0)
 }
 
 function Get-ManagedTask {

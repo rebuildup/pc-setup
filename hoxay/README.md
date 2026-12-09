@@ -33,14 +33,17 @@ of scope — the herdr TUI keeps its existing operation there.
 
 ## Commands
 
+Commands run from the `hoxay/` directory; lifecycle scripts live under
+`lifecycle/` and runtime helpers under `runtime/`.
+
 | Action | macOS/POSIX | Windows 11 |
 | --- | --- | --- |
-| install | `install.sh [--flavor electron\|native\|cpui] [ref]` | `install.ps1 [-Ref <ref>]` |
-| update | `update.sh [ref]` | `update.ps1 [-Ref <ref>]` |
-| launch | `launch.sh` | `launch.ps1` |
+| install | `lifecycle/install.sh [--flavor electron\|native\|cpui] [ref]` | `lifecycle/install.ps1 [-Ref <ref>]` |
+| update | `lifecycle/update.sh [ref]` | `lifecycle/update.ps1 [-Ref <ref>]` |
+| launch | `runtime/launch.sh` | `runtime/launch.ps1` |
 | verify | `verify.sh [--live]` | `verify.ps1 [-Live]` |
-| rollback | `rollback.sh` | `rollback.ps1` |
-| plugins | `pluginSet.sh [--check]` | `pluginSet.ps1 [-Check]` |
+| rollback | `lifecycle/rollback.sh` | `lifecycle/rollback.ps1` |
+| plugins | `runtime/pluginSet.sh [--check]` | `runtime/pluginSet.ps1 [-Check]` |
 
 macOS stages the built `.app` into `~/Applications` so it behaves like a
 normal app (Finder, Spotlight, Launch Services, Dock). Windows keeps the

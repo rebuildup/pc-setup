@@ -34,6 +34,7 @@ secrets_env_file="${PC_SETUP_SECRETS_ENV_FILE:-$HOME/.config/infisical/machine-i
 
 log_file="${PC_SETUP_CONVERGE_LOG:-$log_dir/converge-$(date -u +%Y%m%dT%H%M%SZ)-$$.log}"
 deploy_ok="${PC_SETUP_CONVERGE_DEPLOY_OK:-0}"
+dotfiles_ready=0
 
 now_iso() {
   date -u +%Y-%m-%dT%H:%M:%SZ
@@ -311,6 +312,7 @@ sync_dotfiles() {
       cat "$link_out" >>"$log_file"
       rm -f "$link_out"
       record dotfiles-link ok "script/link is idempotent and reported success"
+      dotfiles_ready=1
     else
       rc=$?
       cat "$link_out" >>"$log_file"
@@ -340,19 +342,29 @@ adopt_guard() {
     record guard-adopt skipped "deploy checkout not converged in this run"
     return 0
   fi
+  # guard adoption runs against the synced dotfiles checkout, so it must wait
+  # for dotfiles sync and link to converge in this run — a dirty checkout or
+  # a failed link must not feed guard-sync.ts.
+  if [[ "$dotfiles_ready" != 1 ]]; then
+    record guard-adopt skipped "dotfiles sync/link did not converge in this run"
+    return 0
+  fi
 
   local guard_sync="$dotfiles_dir/script/guard-sync.ts"
   if [[ ! -f "$guard_sync" ]]; then
     record guard-adopt skipped "guard-sync.ts not in $dotfiles_dir (dotfiles#310 not merged)"
     return 0
   fi
-  if ! command -v bun >/dev/null 2>&1; then
+  # The converge PATH does not include mise shims (LaunchAgent / systemd
+  # service environments), so resolve bun through the managed shim dir —
+  # the same PATH prefix sync_devices uses.
+  if ! PATH="$HOME/.local/share/mise/shims:$PATH" command -v bun >/dev/null 2>&1; then
     record guard-adopt error "bun not on PATH; cannot evaluate guard adoption state"
     return 0
   fi
 
   local out status reason result_line
-  out="$(cd "$dotfiles_dir" && bun "$guard_sync" sync 2>&1)" || true
+  out="$(cd "$dotfiles_dir" && PATH="$HOME/.local/share/mise/shims:$PATH" bun "$guard_sync" sync 2>&1)" || true
   printf '%s\n' "$out" >>"$log_file"
   result_line="$(printf '%s\n' "$out" | grep '^GUARD_SYNC_RESULT ' | tail -n 1 || true)"
   status="$(printf '%s\n' "$result_line" | grep -oE '"status":"[^"]+"' | head -n 1 | cut -d'"' -f4 || true)"

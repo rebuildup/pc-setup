@@ -13,9 +13,10 @@ param([switch]$Quiet)
 
 $ErrorActionPreference = 'Continue'
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
-$watchdog = Join-Path $scriptDir 'watchdog.ps1'
-$config = Join-Path $scriptDir 'watchdog.psd1'
-$installer = Join-Path $scriptDir 'installWatchdog.ps1'
+$monitorDir = Join-Path (Split-Path -Parent $scriptDir) 'monitor'
+$watchdog = Join-Path $monitorDir 'watchdog.ps1'
+$config = Join-Path $monitorDir 'watchdog.psd1'
+$installer = Join-Path $monitorDir 'installWatchdog.ps1'
 
 $failures = New-Object System.Collections.ArrayList
 $warnings = New-Object System.Collections.ArrayList

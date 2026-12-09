@@ -65,14 +65,12 @@ config_state() {
 }
 
 config_state_value="$(config_state "$target_config")"
-config_adopted=0
 if [[ "$config_state_value" == "unmanaged" ]]; then
   if [[ "${PC_SETUP_ADOPT_UNMANAGED_CONFIG:-0}" != "1" ]]; then
     printf 'refusing to overwrite unmanaged mise global config: %s\n' "$target_config" >&2
     printf 'set PC_SETUP_ADOPT_UNMANAGED_CONFIG=1 to adopt it once (the unmanaged file is backed up first)\n' >&2
     exit 1
   fi
-  config_adopted=1
   # From here on the target is treated as managed: the write below installs the
   # managed marker, and the lock copy belongs to this repository again.
   config_state_value="managed"
@@ -83,6 +81,20 @@ if [[ -e "$target_config" ]] && ! cmp -s "$source_config" "$target_config"; then
   config_backup="${target_config}.pc-setup-backup-$(date +%Y%m%d-%H%M%S)"
   cp -p "$target_config" "$config_backup"
   printf 'backup  %s\n' "$config_backup"
+fi
+
+# Back up a differing existing lock before the config write below installs
+# the managed marker. Once the marker is present a rerun treats the config
+# as managed and would skip a later backup, so an interruption between the
+# config write and the lock copy would lose the original lock.
+if [[ -f "$source_lock" && -f "$target_lock" && ! -L "$target_lock" ]] \
+  && ! cmp -s "$source_lock" "$target_lock"; then
+  lock_backup="${target_lock}.pc-setup-backup-$(date +%Y%m%d-%H%M%S)"
+  if ! cp -p "$target_lock" "$lock_backup"; then
+    printf 'backup  failed for %s; leaving config untouched\n' "$target_lock" >&2
+    exit 1
+  fi
+  printf 'backup  %s\n' "$lock_backup"
 fi
 
 # Replace the target as a whole: a truncated config would leave every mise shim
@@ -149,11 +161,8 @@ if [[ -f "$source_lock" ]]; then
   # to a config this repository did not write is somebody else's and is never
   # replaced — except on the explicit first adoption above, where the unmanaged
   # lock is preserved as a timestamped backup before the managed copy lands.
-  if [[ "$config_adopted" == "1" && -f "$target_lock" && ! -L "$target_lock" ]]; then
-    lock_backup="${target_lock}.pc-setup-backup-$(date +%Y%m%d-%H%M%S)"
-    cp -p "$target_lock" "$lock_backup"
-    printf 'backup  %s\n' "$lock_backup"
-  fi
+  # The existing lock was already backed up above, before the managed marker
+  # could make a rerun skip the backup.
   if [[ -f "$target_lock" && ! -L "$target_lock" && "$config_state_value" != "managed" && "$config_state_value" != "empty" ]]; then
     printf 'refusing to overwrite unmanaged mise global lock: %s\n' "$target_lock" >&2
     exit 1
