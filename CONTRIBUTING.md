@@ -14,7 +14,7 @@
 - release PR のみが `main` を更新する
 - PR は merge commit で land する
 - squash merge / rebase merge は使用しない
-- merge は explicit human authorization がある場合だけ実行する
+- ticket-class PR（Issue 番号 branch → release branch）は readiness / quality gate 通過後に agent が自律 landing できる。release-class PR（`release-*` → `main`）の merge には explicit human authorization が必要（`github-delivery` skill の分類に従う）
 
 ## Documentation changes
 
