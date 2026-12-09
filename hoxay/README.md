@@ -35,7 +35,7 @@ of scope — the herdr TUI keeps its existing operation there.
 
 | Action | macOS/POSIX | Windows 11 |
 | --- | --- | --- |
-| install | `install.sh [--flavor electron\|native] [ref]` | `install.ps1 [-Ref <ref>]` |
+| install | `install.sh [--flavor electron\|native\|cpui] [ref]` | `install.ps1 [-Ref <ref>]` |
 | update | `update.sh [ref]` | `update.ps1 [-Ref <ref>]` |
 | launch | `launch.sh` | `launch.ps1` |
 | verify | `verify.sh [--live]` | `verify.ps1 [-Live]` |
@@ -66,7 +66,7 @@ and re-stages it.
 
 ### Build flavor (macOS)
 
-`install.sh` builds one of two backends, recorded in `$STATE_DIR/flavor`:
+`install.sh` builds one of the backends below, recorded in `$STATE_DIR/flavor`:
 
 - `electron`: `desktop:pack` bundle — the web/terminal fallback path,
   and the default for legacy installs that predate flavor recording.
@@ -75,6 +75,15 @@ and re-stages it.
   `scripts/build-native.ts`. Requires the Rust toolchain the repo
   `mise.toml` pins (rebuildup/hoxay#734); ad-hoc signed, local
   distribution only.
+- `cpui` (rebuildup/hoxay#1007, rebuildup/pc-setup#394): `native:pack
+  -- --ui cpui` — the CPUI backend (`ui-cpui`). The build ships as
+  `hoxay-cpui.app` under the internal bundle id
+  `com.github.rebuildup.herdr-t3.cpui` so backend outputs never collide;
+  at staging it is normalized to the product presentation — executable,
+  bundle name and display name become `hoxay`, staged as `hoxay.app` —
+  while the `.cpui` bundle id is kept internally
+  (rebuildup/hoxay#1117 product-name decision: the user launches one
+  `hoxay`, never a separate `hoxay-cpui` app).
 
 Selection order: `--flavor`/`--native`/`--electron` flag, `HOXAY_FLAVOR`
 env, the recorded flavor, then the fallback — `native` when no managed
@@ -82,10 +91,11 @@ install exists yet, `electron` when a `current` pointer predates flavor
 recording (never silently switch an existing install's backend). `update.sh` forwards its
 arguments to `install.sh`, so it keeps whichever flavor is recorded —
 passing `--flavor`/`--native`/`--electron` to `update.sh` switches
-backend deliberately. Both flavors produce the same bundle id
-(`com.github.rebuildup.herdr-t3`), so a flavor switch upgrades the same
-app identity in place; `verify` reports the recorded flavor and warns
-when the release checkout only carries the other flavor's build output.
+backend deliberately. Every flavor stages the same `hoxay.app` product;
+the CPUI backend alone carries the internal `.cpui` bundle id, which the
+lifecycle helpers treat as the same managed product. `verify` reports
+the recorded flavor, checks the flavor's expected bundle id, and warns
+when the release checkout only carries another flavor's build output.
 Windows stays Electron-only until GPUI packaging exists there.
 
 `verify --live` additionally checks that the app process is running, the

@@ -30,10 +30,10 @@ if [[ -z "$built" ]]; then
 fi
 [[ -n "$built" ]] || die "previous release $prev has no built .app"
 
-dst="$APPS_DIR/$(basename "$built")"
+dst="$APPS_DIR/$(staged_app_name "$built")"
 if [[ -e "$dst" ]]; then
   existing_id="$(bundle_id_of "$dst")"
-  [[ "$existing_id" == "$BUNDLE_ID" ]] || die "refusing to overwrite unrelated app at $dst"
+  is_managed_bundle_id "$existing_id" || die "refusing to overwrite unrelated app at $dst"
 fi
 quit_running_apps
 

@@ -20,6 +20,7 @@ APPS_DIR="$(apps_dir)"
 CURRENT_FILE="$STATE_DIR/current"
 APP_FILE="$STATE_DIR/current_app"
 INSTALLED_FILE="$STATE_DIR/installed"
+flavor="$(current_flavor "$STATE_DIR")"
 LIVE=0; [[ "${1:-}" == "--live" ]] && LIVE=1
 
 fail() { echo "[hoxay] FAIL: $*" >&2; exit 1; }
@@ -37,9 +38,9 @@ if [[ -f "$APP_FILE" ]]; then
   fi
 fi
 if [[ -z "$app" ]]; then
-  built="$(built_app_of "$release")"
+  built="$(built_app_of "$release" "$flavor")"
   if [[ -n "$built" ]]; then
-    candidate="$APPS_DIR/$(basename "$built")"
+    candidate="$APPS_DIR/$(staged_app_name "$built")"
     if [[ -d "$candidate" ]]; then
       app="$candidate"
     fi
@@ -47,8 +48,9 @@ if [[ -z "$app" ]]; then
 fi
 [[ -n "$app" ]] || fail "installed app missing for $name (no current_app pointer, no staged app)"
 [[ -x "$(app_executable_path "$app")" ]] || fail "app executable missing: $app"
+expected_bid="$(bundle_id_for_flavor "$flavor")"
 bid="$(bundle_id_of "$app")"
-[[ "$bid" == "$BUNDLE_ID" ]] || fail "bundle id mismatch: ${bid:-none} != $BUNDLE_ID"
+[[ "$bid" == "$expected_bid" ]] || fail "bundle id mismatch: ${bid:-none} != $expected_bid (flavor=$flavor)"
 version="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist" 2>/dev/null || echo unknown)"
 
 commit="$(git -C "$release" rev-parse HEAD)"
@@ -56,7 +58,6 @@ if [[ -f "$INSTALLED_FILE" ]]; then
   recorded_commit="$(sed -n 2p "$INSTALLED_FILE")"
   [[ "$recorded_commit" == "$commit" ]] || fail "installed commit $recorded_commit != release HEAD $commit"
 fi
-flavor="$(current_flavor "$STATE_DIR")"
 echo "[hoxay] installed: $name @ ${commit:0:12} -> $app (v$version, $bid, $flavor)"
 
 # The recorded flavor must match a build artifact in the release checkout;
