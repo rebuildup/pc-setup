@@ -159,6 +159,44 @@ if ! grep -Fxq 'user = true' "$config_target"; then
 fi
 printf 'ok      an unmanaged config is refused and left untouched\n'
 
+# Explicit first adoption (rebuildup/pc-setup#459): the opt-in flag backs up
+# the unmanaged config and lock, installs the managed copies, and later runs
+# need no flag because the managed marker is in place.
+printf 'user = true\n' > "$config_target"
+printf 'old-lock = true\n' > "$lock_target"
+PC_SETUP_ADOPT_UNMANAGED_CONFIG=1 "$apply_script" > "$root/apply-adopt.log" 2>&1 || {
+  cat "$root/apply-adopt.log" >&2
+  printf 'the explicit adoption must succeed\n' >&2
+  exit 1
+}
+if ! cmp -s "$source_config" "$config_target"; then
+  printf 'the adopted config does not match the repository config\n' >&2
+  exit 1
+fi
+if ! cmp -s "$source_lock" "$lock_target"; then
+  printf 'the adopted lock does not match the repository lock\n' >&2
+  exit 1
+fi
+config_backup_file="$(find "$(dirname "$config_target")" -maxdepth 1 -name 'config.toml.pc-setup-backup-*' -type f | sort | tail -n 1)"
+if [[ -z "$config_backup_file" ]] || ! grep -Fxq 'user = true' "$config_backup_file"; then
+  printf 'the unmanaged config was not preserved in a backup\n' >&2
+  exit 1
+fi
+lock_backup_file="$(find "$(dirname "$lock_target")" -maxdepth 1 -name 'mise.lock.pc-setup-backup-*' -type f | sort | tail -n 1)"
+if [[ -z "$lock_backup_file" ]] || ! grep -Fxq 'old-lock = true' "$lock_backup_file"; then
+  printf 'the unmanaged lock was not preserved in a backup\n' >&2
+  exit 1
+fi
+printf 'ok      explicit adoption replaces config and lock with backups\n'
+
+# After adoption the machine is managed: a plain apply succeeds unaided.
+"$apply_script" > "$root/apply-adopted.log" 2>&1 || {
+  cat "$root/apply-adopted.log" >&2
+  printf 'the post-adoption apply must succeed without the flag\n' >&2
+  exit 1
+}
+printf 'ok      post-adoption applies need no flag\n'
+
 # A zero-length config is the residue of an interrupted write. It has to be
 # adopted, otherwise the machine cannot repair itself.
 : > "$config_target"
