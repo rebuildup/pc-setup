@@ -11,20 +11,28 @@ source_dir="$repo_root/platforms/macos/keyboard"
 install_dir="/usr/local/libexec/pc-setup/macos-keyboard"
 launch_daemons_dir="/Library/LaunchDaemons"
 label="dev.rebuildup.pc-setup.onishi-keymap"
-plist_name="$label.plist"
+plist_name="dev.rebuildup.pc-setup.onishiKeymap.plist"
+legacy_plist_name="$label.plist"
 target_plist="$launch_daemons_dir/$plist_name"
 
 # Remove the old per-user LaunchAgent from the first macOS implementation.
 old_user_plist="$HOME/Library/LaunchAgents/$plist_name"
+old_user_legacy_plist="$HOME/Library/LaunchAgents/$legacy_plist_name"
 old_user_dir="$HOME/.local/libexec/pc-setup/macos-keyboard"
 /bin/launchctl bootout "gui/$(id -u)" "$old_user_plist" >/dev/null 2>&1 || true
-rm -f "$old_user_plist"
+/bin/launchctl bootout "gui/$(id -u)" "$old_user_legacy_plist" >/dev/null 2>&1 || true
+rm -f "$old_user_plist" "$old_user_legacy_plist"
 rm -rf "$old_user_dir"
 
 sudo mkdir -p "$install_dir" "$launch_daemons_dir"
 sudo install -o root -g wheel -m 0755 "$source_dir/apply-onishi.sh" "$install_dir/apply-onishi.sh"
 sudo install -o root -g wheel -m 0644 "$source_dir/onishi.json" "$install_dir/onishi.json"
 sudo install -o root -g wheel -m 0644 "$source_dir/$plist_name" "$target_plist"
+# Drop the pre-rename LaunchDaemon file so the deployed name matches the
+# canonical plist_name; the running job is booted out below by label.
+if [[ "$legacy_plist_name" != "$plist_name" ]]; then
+  sudo rm -f "$launch_daemons_dir/$legacy_plist_name"
+fi
 
 # Bootout has to follow the install. Bootout first would stop the running job, but
 # the job that bootstrap then starts is whichever helper was on disk at that moment,
