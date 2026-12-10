@@ -541,6 +541,8 @@ grep -Fq 'platforms/macos/install-cuavisor.sh' scripts/apply-platform.sh
 grep -Fq '"route": "cua-driver-observe"' platforms/macos/cuavisor.py
 grep -Fq 'OBSERVE_CALL_TOOLS' platforms/macos/cuavisor.py
 grep -Fq 'killpg' platforms/macos/cuavisor.py
+grep -Fq '"--direct"' platforms/macos/cuavisor.py
+grep -Fq 'cua-driver-owned-mcp' platforms/macos/cuavisor.py
 grep -Fq 'local/bin/cuavisor' platforms/macos/verify.sh
 python3 -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' platforms/macos/cuavisor.py
 

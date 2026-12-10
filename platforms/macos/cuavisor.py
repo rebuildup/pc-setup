@@ -24,6 +24,7 @@ bounded read-only calls until a stronger boundary is demonstrated.
 
 import json
 import os
+import select
 import signal
 import subprocess
 import sys
@@ -42,6 +43,7 @@ KILL_GRACE = 5.0
 # Run records are qualification evidence, not an archive: keep the state dir
 # bounded by dropping records older than this many days on every emit.
 RUN_RETENTION_DAYS = 14
+MCP_PROTOCOL_VERSION = "2025-06-18"
 
 # Read-only `call` tools: observation and diagnostics only. Anything that
 # injects input, mutates app/window/clipboard/session state, records,
@@ -95,7 +97,7 @@ FORBIDDEN_TOKENS = (
 ROUTE = {
     "route": "cua-driver-observe",
     "enforcer": "cuavisor",
-    "enforcer_version": "0.1.0",
+    "enforcer_version": "0.2.0",
     "backend": "cua-driver",
     "platform": "macos",
     "qualified_capabilities": ["observe"],
@@ -174,6 +176,201 @@ def classify(argv):
         if prefix in OBSERVE_SUBCOMMANDS:
             return None
     return f"subcommand not in observe allowlist: {argv[0]}"
+
+
+def terminate_group(proc):
+    """SIGKILL the child's process group and verify it is empty."""
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        pass
+    try:
+        proc.wait(timeout=KILL_GRACE)
+    except subprocess.TimeoutExpired:
+        pass
+    residual = False
+    try:
+        os.killpg(proc.pid, 0)
+        residual = True
+    except ProcessLookupError:
+        residual = False
+    except PermissionError:
+        residual = True
+    return residual
+
+
+def finish_record(record, outcome, started, **extra):
+    record.update({
+        "outcome": outcome,
+        "elapsed_seconds": round(time.monotonic() - started, 3),
+        "containment_gap": ROUTE["containment"],
+    })
+    record.update(extra)
+    emit_record(record)
+
+
+def owned_mcp_exec(tool, arguments, timeout):
+    """Run one observe tool on an owned `mcp --direct` runtime.
+
+    The runtime lives inside the child's process group, so the monotonic
+    deadline and SIGKILL contain the whole backend — unlike the shared
+    daemon route. The runtime is always terminated after the exchange:
+    owned means owned, including on success.
+    """
+    record = base_record(["mcp", "--direct", "tools/call", tool])
+    record.update({
+        "route": "cua-driver-owned-mcp",
+        "mode": "owned-mcp",
+        "tool": tool,
+        "deadline_seconds": timeout,
+    })
+    started = time.monotonic()
+    deadline = started + timeout
+    try:
+        proc = subprocess.Popen(
+            [DRIVER, "mcp", "--direct"],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            start_new_session=True,
+        )
+    except OSError as exc:
+        finish_record(record, "error", started,
+                      error=f"spawn failed: {exc}")
+        print(f"cuavisor: spawn failed: {exc}", file=sys.stderr)
+        return 127
+
+    def send(obj):
+        proc.stdin.write(json.dumps(obj).encode() + b"\n")
+        proc.stdin.flush()
+
+    def read_response(rid):
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return "timeout"
+            ready, _, _ = select.select([proc.stdout], [], [], remaining)
+            if not ready:
+                return "timeout"
+            line = proc.stdout.readline()
+            if not line:
+                return "eof"
+            try:
+                msg = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(msg, dict) and msg.get("id") == rid:
+                return msg
+
+    outcome = "error"
+    result_text = None
+    rpc_error = None
+    try:
+        send({
+            "jsonrpc": "2.0", "id": 1, "method": "initialize",
+            "params": {
+                "protocolVersion": MCP_PROTOCOL_VERSION,
+                "capabilities": {},
+                "clientInfo": {"name": "cuavisor", "version": ROUTE["enforcer_version"]},
+            },
+        })
+        init = read_response(1)
+        if init == "timeout":
+            outcome = "timeout"
+        elif init in ("eof", None) or not isinstance(init, dict):
+            outcome = "eof" if init == "eof" else "error"
+        elif "error" in init:
+            rpc_error = init["error"]
+            outcome = "mcp_error"
+        else:
+            send({"jsonrpc": "2.0", "method": "notifications/initialized"})
+            send({
+                "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                "params": {"name": tool, "arguments": arguments},
+            })
+            resp = read_response(2)
+            if resp == "timeout":
+                outcome = "timeout"
+            elif resp == "eof" or not isinstance(resp, dict):
+                outcome = "eof" if resp == "eof" else "error"
+            elif "error" in resp:
+                rpc_error = resp["error"]
+                outcome = "mcp_error"
+            else:
+                result = resp.get("result") or {}
+                content = result.get("content") or []
+                texts = [c.get("text", "") for c in content
+                         if isinstance(c, dict) and c.get("type") == "text"]
+                result_text = "\n".join(texts)
+                outcome = "tool_error" if result.get("isError") else "completed"
+    except (BrokenPipeError, OSError) as exc:
+        outcome = "error"
+        rpc_error = {"message": f"transport failed: {exc}"}
+    finally:
+        # Owned runtime: always terminate, success or failure.
+        residual = terminate_group(proc)
+
+    timed_out = outcome == "timeout"
+    if timed_out:
+        final = "cleanup_pending" if residual else "timeout_terminated"
+    elif outcome == "eof":
+        final = "cleanup_pending" if residual else "error"
+    elif residual:
+        final = "cleanup_pending"
+    else:
+        final = outcome
+    finish_record(record, final, started,
+                  exit_code=None, timed_out=timed_out,
+                  residual_process_group=residual,
+                  rpc_error=rpc_error)
+
+    if final == "cleanup_pending":
+        print("cuavisor: CLEANUP_PENDING: owned process group not verifiably empty",
+              file=sys.stderr)
+        return 3
+    if timed_out:
+        print(f"cuavisor: TIMEOUT_TERMINATED after {timeout}s", file=sys.stderr)
+        return 124
+    if outcome in ("mcp_error", "tool_error", "error", "eof"):
+        if outcome == "eof":
+            detail = "runtime closed stdout before responding"
+        else:
+            detail = rpc_error or result_text or outcome
+        print(f"cuavisor: {outcome}: {detail}", file=sys.stderr)
+        return 1
+    try:
+        parsed = json.loads(result_text)
+        print(json.dumps(parsed, indent=2, sort_keys=True))
+    except (ValueError, TypeError):
+        print(result_text)
+    return 0
+
+
+def owned_main(argv, timeout):
+    if not argv:
+        print(
+            "usage: cuavisor [--timeout SECONDS] owned <observe-tool> [json-arguments]\n"
+            "Runs one OBSERVE_CALL_TOOLS entry on an owned `mcp --direct` runtime; "
+            "the runtime is terminated when the call returns.",
+            file=sys.stderr,
+        )
+        return 64
+    tool = argv[0]
+    if tool not in OBSERVE_CALL_TOOLS:
+        return denied(f"owned tool not in observe allowlist: {tool}", ["owned", *argv])
+    arguments = {}
+    if len(argv) > 1:
+        try:
+            arguments = json.loads(argv[1])
+        except ValueError:
+            print("cuavisor: owned arguments must be a JSON object", file=sys.stderr)
+            return 64
+        if not isinstance(arguments, dict):
+            print("cuavisor: owned arguments must be a JSON object", file=sys.stderr)
+            return 64
+    if len(argv) > 2:
+        print("cuavisor: owned accepts at most one JSON arguments object", file=sys.stderr)
+        return 64
+    return owned_mcp_exec(tool, arguments, timeout)
 
 
 def bounded_exec(argv, timeout):
@@ -287,8 +484,10 @@ def main(argv):
             "usage: cuavisor [--timeout SECONDS] [--print-route] [--version] "
             "-- <cua-driver args>\n"
             "       cuavisor [--timeout SECONDS] <cua-driver args>\n"
+            "       cuavisor [--timeout SECONDS] owned <observe-tool> [json-arguments]\n"
             "Only the read-only observe allowlist is admitted; use `--` before "
-            "driver flags such as --version.",
+            "driver flags such as --version. `owned` runs one observe tool on an "
+            "owned `mcp --direct` runtime that is always terminated afterwards.",
             file=sys.stderr,
         )
         return 64
@@ -296,6 +495,8 @@ def main(argv):
         print(f"cuavisor: driver not found at {DRIVER}", file=sys.stderr)
         return 127
     timeout = min(max(timeout, 1.0), MAX_TIMEOUT)
+    if args[0] == "owned":
+        return owned_main(args[1:], timeout)
     reason = classify(args)
     if reason is not None:
         return denied(reason, args)
