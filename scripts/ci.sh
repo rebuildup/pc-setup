@@ -544,6 +544,19 @@ grep -Fq 'killpg' platforms/macos/cuavisor.py
 grep -Fq 'local/bin/cuavisor' platforms/macos/verify.sh
 python3 -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' platforms/macos/cuavisor.py
 
+printf 'Checking the hoxay launch-candidate sweep contract...\n'
+# The hourly converge sweep re-asserts the #479 single-candidate contract
+# between lifecycle runs: it must run before verify, stay Darwin-only, map
+# the script exit codes onto step statuses, and never delete dev build files.
+grep -Fq 'hoxay_launch_sweep' scripts/converge.sh
+grep -Fq 'hoxay/lifecycle/sweep.sh' scripts/converge.sh
+grep -Fq 'register_active_app' hoxay/lifecycle/sweep.sh
+grep -Fq 'is_managed_bundle_id' hoxay/lifecycle/sweep.sh
+if grep -Eq 'rm |unlink|delete' hoxay/lifecycle/sweep.sh; then
+  printf 'sweep.sh must reconcile registrations, not delete files\n' >&2
+  exit 1
+fi
+
 
 printf 'Checking continuous update train invariants...\n'
 grep -Fq 'lock --global --bump' .github/workflows/update-train.yml

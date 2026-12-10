@@ -438,6 +438,31 @@ sync_devices() {
   fi
 }
 
+# hoxay-launch-sweep: re-assert the single launch-candidate contract between
+# lifecycle runs (rebuildup/pc-setup#479). A dev or verification launch
+# re-registers build outputs in Launch Services; the hourly sweep unregisters
+# every non-canonical managed record again while keeping the files themselves,
+# so dev builds stay launchable by path. Exit 10 from the script means hoxay
+# is not installed on this machine and is recorded as a skip.
+hoxay_launch_sweep() {
+  if [[ "$(uname -s)" != "Darwin" ]]; then
+    return 0
+  fi
+  local script="$deploy_dir/hoxay/lifecycle/sweep.sh"
+  if [[ ! -f "$script" ]]; then
+    record hoxay-ls-sweep skipped "sweep.sh not in deploy checkout"
+    return 0
+  fi
+
+  local rc=0 out
+  out="$(bash "$script" 2>&1)" || rc=$?
+  case "$rc" in
+    0) record hoxay-ls-sweep ok "$out" ;;
+    10) record hoxay-ls-sweep skipped "$out" ;;
+    *) record hoxay-ls-sweep error "sweep exited $rc; see $log_file" ;;
+  esac
+}
+
 is_wsl() {
   [[ -n "${WSL_DISTRO_NAME:-}" || -n "${WSL_INTEROP:-}" ]] \
     || grep -qiE '(microsoft|wsl)' /proc/sys/kernel/osrelease 2>/dev/null
@@ -617,6 +642,7 @@ main() {
   sync_dotfiles
   adopt_guard
   sync_devices
+  hoxay_launch_sweep
   run_verify
   install_ci_hygiene
   install_runner_services
