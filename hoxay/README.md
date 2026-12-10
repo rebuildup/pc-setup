@@ -66,6 +66,13 @@ for deleted paths — is an artifact, never a launch candidate:
 - `install`/`update`/`rollback` unregister every other Launch Services
   record with a managed id — including stale records whose files no
   longer exist — and keep the in-checkout build output unregistered.
+- `lifecycle/sweep.sh`, run by converge on every tick, repeats the same
+  Launch Services reconcile between lifecycle events. Launching a dev or
+  verification build re-registers it in Launch Services; the hourly sweep
+  unregisters it again while leaving the file itself untouched, so dev
+  builds stay launchable by path but never stay launch candidates. The
+  exposure window is bounded by the converge interval rather than the
+  next install/update/rollback.
 - A non-canonical managed app still sitting in the apps dir is moved to
   `$STATE_DIR/apps-archive/` (kept on disk; rollback re-stages from the
   release checkout, never from the archive) instead of staying next to
