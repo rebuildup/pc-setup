@@ -238,7 +238,7 @@ bootstrap は `--no-connect --no-test --no-modify-path` で実行する。つま
 
 ### Admitted debug route: cuavisor
 
-native GUI の debug/検証で Cua Driver を使う場合、raw `cua-driver` を直接呼ばず `cuavisor`(`platforms/macos/install-cuavisor.sh` が `~/.local/bin/cuavisor` へ導入)を経由する。cuavisor は debug-execution の hard-timeout admission contract を実装した executor で、observe 系 read-only コマンドだけを allowlist し、action 系(`call` の click/type/run_*/launch/recording、`serve`/`mcp`/`connect`、権限・更新・設定変更)を実行前に拒否する。全実行に monotonic deadline(既定30s、上限300s)を課し、超過時は process group へ SIGKILL して残留を検証した上で `~/.local/state/pc-setup/cuavisor/runs/` へ JSON record を残す。
+native GUI の debug/検証で Cua Driver を使う場合、raw `cua-driver` を直接呼ばず `cuavisor`(`platforms/macos/install-cuavisor.sh` が `~/.local/bin/cuavisor` へ導入)を経由する。cuavisor は debug-execution の hard-timeout admission contract を実装した executor で、observe 系 read-only コマンドと fixture 束縛の最小 action class だけを allowlist し、それ以外(`call` の type/run_*/launch/recording、`serve`/`mcp`/`connect`、権限・更新・設定変更、pixel 座標・キーボード注入・foreground fallback)を実行前に拒否する。全実行に monotonic deadline(既定30s、上限300s)を課し、超過時は process group へ SIGKILL して残留を検証した上で `~/.local/state/pc-setup/cuavisor/runs/` へ JSON record を残す。
 
 ```bash
 cuavisor call list_apps
@@ -247,9 +247,11 @@ cuavisor owned list_apps '{"...": ...}'   # owned mcp --direct runtime 上で1�
 cuavisor --print-route   # 機械可読 route record
 ```
 
-2 つの route がある。`call`/subcommand 系は共有 daemon 経由の CLI route で、CLI client は process group で kill できるが daemon は per-run containment の外にある(macOS に非特権の Job Object/cgroup 相当がない)。`owned` は `cua-driver mcp --direct` を spawn して runtime 全体を process group 内に収め、応答後に必ず terminate する owned-runtime route で、hard-timeout 契約の「独立所有・bounded service route」に構造的に適合する。どちらも allowlist は observe 系 read-only のみで、action 系(`click`/`type`/`launch`/`run_*` 等)は TCC grant と route 認定が済むまで構造的に deny のままにする。raw `cua-driver` の直接実行を技術的に禁止する機構はまだないため、admission は entrypoint 規約として運用する。
+2 つの route がある。`call`/subcommand 系は共有 daemon 経由の CLI route で、CLI client は process group で kill できるが daemon は per-run containment の外にある(macOS に非特権の Job Object/cgroup 相当がない)。`owned` は `cua-driver mcp --direct` を spawn して runtime 全体を process group 内に収め、応答後に必ず terminate する owned-runtime route で、hard-timeout 契約の「独立所有・bounded service route」に構造的に適合する。
 
-observe route の再現可能な認定 check として `platforms/macos/cuavisor-qualify.sh` がある。accessory policy の fixture(focus を奪わない window)を `.tmp/` に build・起動し、owned runtime 経由で window 列挙と AX tree 取得を検証した後、process/window の residual zero を確認して PASS を返す。fixture は実ユーザー app に触れず、input も注入しない。
+**action class(fixture 束縛のみ)**: `owned` mode では `click` と `run_steps` を、環境変数 `CUAVISOR_ACTION_PID` / `CUAVISOR_ACTION_COMM`(任意で `CUAVISOR_ACTION_WINDOW`)で起動中 fixture process に束縛した場合に限り admit する。束縛は live `ps` の comm 一致まで検証し、引数は tool 毎の allowlist(`x`/`y` 座標、`delivery_mode`、`foreground_fallback`、`app`/`window` 名指し targeting、その他の action tool は全て拒否)に制限する。`run_steps` は batch 全 step が `click` のみ・最大8 step・各 step が同じ fixture binding を満たす場合だけ admit する — observe→act を同一 owned session で行うための bounded batch であり、opaque script 実行ではない。binding 無し・不一致の action は全て deny。raw `cua-driver` の直接実行を技術的に禁止する機構はまだないため、admission は entrypoint 規約として運用する。
+
+observe+action route の再現可能な認定 check として `platforms/macos/cuavisor-qualify.sh` がある。accessory policy の fixture(focus を奪わない window)を `.tmp/` に build・起動し、owned runtime 経由で window 列挙・AX tree 取得・binding なし action の deny・`run_steps` による fixture button click と同一 session の事後条件確認を検証した後、process/window の residual zero を確認して PASS を返す。fixture は実ユーザー app に触れない。
 
 ## Verification
 
