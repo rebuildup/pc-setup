@@ -98,6 +98,13 @@ kept_kib=0
 # minutes. "unknown" means the scan failed and the caller must not delete.
 freshness() {
   local out rc
+  # A non-positive window can never be satisfied: `find -mmin -0` still
+  # matches future-dated files, which made freshly written checkouts
+  # flake between fresh and stale (pc-setup#490).
+  if [ "$2" -le 0 ] 2>/dev/null; then
+    echo stale
+    return
+  fi
   out=$(find "$1" -xdev -mmin "-$2" -print -quit 2>/dev/null)
   rc=$?
   if [ "$rc" -ne 0 ]; then
@@ -118,6 +125,10 @@ dir_size_kib() {
 # directory timestamps, so only files count when a worktree is judged quiet.
 worktree_freshness() {
   local out rc
+  if [ "$2" -le 0 ] 2>/dev/null; then
+    echo stale
+    return
+  fi
   out=$(find "$1" -xdev -type f -mmin "-$2" -print -quit 2>/dev/null)
   rc=$?
   if [ "$rc" -ne 0 ]; then
