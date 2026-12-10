@@ -13,6 +13,8 @@ Herdr固有のworkspace / pane / agent stateをorganizational truthへ昇格さ�
 
 Supervisor actorがOpenClaw Gateway上のbotの場合も同じである。OpenClawはSupervisorのlifecycle/schedulingを提供するruntime adapterにすぎず、Worker attemptのmaterialize・監督・収集はこのSkillと`agent` launcherの経路を使う。OpenClawのautomation/session/会話履歴をdurable task identityやevidenceの代替にしない。
 
+Opt-in時のruntime観測同期は [activity sharing](https://github.com/rebuildup/aude-skills/blob/main/skills/parallel-orchestration/references/activity-sharing.md) に従う。
+
 ## When to use
 
 Herdrは次の場合に有効:

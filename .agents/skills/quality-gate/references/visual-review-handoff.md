@@ -52,7 +52,7 @@ The reviewer-facing summary should lead with changed/failed/unverified items and
 
 ## Review sequence
 
-1. Implementation/verification actor builds the candidate and captures evidence on an applicable environment. Never invent screenshots, procedures, model observations or platform identity.
+1. Implementation/verification actor builds the candidate and captures evidence on an applicable environment using the admitted route in [debug-execution](https://github.com/rebuildup/aude-skills/blob/main/skills/debug-execution/SKILL.md). A screenshot or real-device requirement does not authorize foreground takeover or an unapproved alternative GUI method. If the designated qualified default cannot capture the required evidence, mark that property BLOCKED/NOT_RUN, not pass, and continue independent evidence collection. Never invent screenshots, procedures, model observations or platform identity.
 2. Deterministic checks (e.g., navigation, layout invariants, critical E2E, expected controls) run where tooling supports them. A similarity score alone is not proof of functional or aesthetic quality.
 3. A separate cold reviewer compares the *actual candidate* to the approved design/spec and acceptance criteria when execution profile requires independent review. Reviewer verdict must be evidence-backed; self-grading or an unsupported `APPROVED` is not enough.
 4. Automatically repair clear implementation mismatches within agreed scope, then regenerate evidence for the modified SHA/build. Do not silently change a signed-off design to make a diff green.

@@ -42,7 +42,7 @@ PR数・変更ファイル数は変更量の一部であり、それだけでrel
 
 `candidate` はpublic releaseの許可ではない。候補作成、候補Ready、green CI、閾値到達は `release-* -> main` をauthorizeしない。
 
-Decision record（既存のGitHub release PR / Linear release Projectを利用し、別SoTは作らない）:
+Decision record（指定した単一のGitHub release-tracking Issueまたはcommitted release recordを利用し、別SoTは作らない）:
 
 ```text
 checkpoint / evaluated_at:

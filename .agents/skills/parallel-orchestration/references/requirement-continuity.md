@@ -10,9 +10,13 @@ ChatGPT等の上流assistantが作る「着手指示」「再開指示」「監�
 
 生成前の照合点: (1) 目的・否定条件・scopeは維持されたか、(2) 受入条件・checkの**stage**と費用を勝手に変更していないか、(3) issue→releaseの自律landingとrelease→mainの権限を混同していないか、(4) NOT_RUN/DEFERREDをPASSと書いていないか、(5) 実行者が原文の正本を直接発見できるか。明示的なproject-specific exceptionと現行authorityを尊重する。途中の要約、孫agentへの再委譲、compaction後の再開でも同じ照合を繰り返す。
 
+## Optional activity sharing at dispatch
+
+Operator/project opt-in がある設計・監督・実行clientは [activity sharing](activity-sharing.md) に従い、実際に開始・送信したsession/promptとhandoff結果を同期する。指示の下書きと実送信を区別し、公開不可の本文を共有せず、canonical requirementや承認を外部storeで置換しない。
+
 ## Before spawn
 
-複数agentへ委譲する前に、継続して守るべきscope・constraints・acceptance criteria・重要な決定をGitHub Issue / Spec / ADR等の適切な正本へ選別して反映する（[`writing-discipline`](https://github.com/rebuildup/writing-skills/blob/a11bb3b/skills/writing-discipline/SKILL.md)）。派生Issueには元の要求の出典refと必要なrevisionを引き継ぎ、上流の重要な制約を追跡できるようにする。会話全体や長文promptをそのまま永続化しない。
+複数agentへ委譲する前に、継続して守るべきscope・constraints・acceptance criteria・重要な決定をGitHub Issue / Spec / ADR等の適切な正本へ選別して反映する（[`writing-discipline`](https://github.com/rebuildup/writing-skills/blob/15b4c08/skills/writing-discipline/SKILL.md)）。派生Issueには元の要求の出典refと必要なrevisionを引き継ぎ、上流の重要な制約を追跡できるようにする。会話全体や長文promptをそのまま永続化しない。
 
 ## During spawn and unavailable sources
 

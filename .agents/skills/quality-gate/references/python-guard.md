@@ -24,8 +24,8 @@ OS 初期化時の循環依存（Bun 未導入等）で例外が不可避な場�
 ## 実行入口
 
 ```bash
-node scripts/quality/check-new-python.mts --base <base-ref> --head <head-ref> [--exceptions .config/python-exceptions.json] [--policy docs/adr/ADR-0001.md#11-tooling-conventions]
-bun run test:new-python
+node checks/gates/check-python.mts --base <base-ref> --head <head-ref> [--exceptions .config/python-exceptions.json] [--policy docs/adr/ADR-0001.md#11-tooling-conventions]
+bun run test:python
 ```
 
 ## 下流リポジトリでの opt-in 導入例
@@ -39,7 +39,7 @@ bun run test:new-python
 - name: Reject newly added Python scripts on PR diff
   if: github.event_name == 'pull_request'
   run: |
-    node scripts/quality/check-new-python.mts \
+    node checks/gates/check-python.mts \
       --base "${{ github.event.pull_request.base.sha }}" \
       --head HEAD \
       --exceptions ".config/python-exceptions.json" \
