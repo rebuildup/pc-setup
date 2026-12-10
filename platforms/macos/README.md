@@ -243,10 +243,13 @@ native GUI の debug/検証で Cua Driver を使う場合、raw `cua-driver` を
 ```bash
 cuavisor call list_apps
 cuavisor --timeout 10 call get_window_state --args '{...}'
+cuavisor owned list_apps '{"...": ...}'   # owned mcp --direct runtime 上で1回だけ observe tool を実行
 cuavisor --print-route   # 機械可読 route record
 ```
 
-既知の containment gap: CLI client は process group で kill できるが、`cua-driver` が起動・接続する共有 daemon は per-run containment の外にある(macOS に非特権の Job Object/cgroup 相当がない)。daemon lifecycle は operator 管理(`cua-driver stop`/`serve`)とし、action 系 capability は TCC grant と route 認定が済むまで構造的に deny のままにする。raw `cua-driver` の直接実行を技術的に禁止する機構はまだないため、admission は entrypoint 規約として運用する。
+2 つの route がある。`call`/subcommand 系は共有 daemon 経由の CLI route で、CLI client は process group で kill できるが daemon は per-run containment の外にある(macOS に非特権の Job Object/cgroup 相当がない)。`owned` は `cua-driver mcp --direct` を spawn して runtime 全体を process group 内に収め、応答後に必ず terminate する owned-runtime route で、hard-timeout 契約の「独立所有・bounded service route」に構造的に適合する。どちらも allowlist は observe 系 read-only のみで、action 系(`click`/`type`/`launch`/`run_*` 等)は TCC grant と route 認定が済むまで構造的に deny のままにする。raw `cua-driver` の直接実行を技術的に禁止する機構はまだないため、admission は entrypoint 規約として運用する。
+
+observe route の再現可能な認定 check として `platforms/macos/cuavisor-qualify.sh` がある。accessory policy の fixture(focus を奪わない window)を `.tmp/` に build・起動し、owned runtime 経由で window 列挙と AX tree 取得を検証した後、process/window の residual zero を確認して PASS を返す。fixture は実ユーザー app に触れず、input も注入しない。
 
 ## Verification
 

@@ -544,6 +544,9 @@ grep -Fq 'killpg' platforms/macos/cuavisor.py
 grep -Fq '"--direct"' platforms/macos/cuavisor.py
 grep -Fq 'cua-driver-owned-mcp' platforms/macos/cuavisor.py
 grep -Fq 'local/bin/cuavisor' platforms/macos/verify.sh
+grep -Fq 'cuavisor-qualify.sh' platforms/macos/README.md
+grep -Fq 'setActivationPolicy' platforms/macos/cuavisor-qualify.sh
+grep -Fq 'cuavisor-fixture' platforms/macos/cuavisor-qualify.sh
 python3 -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' platforms/macos/cuavisor.py
 
 printf 'Checking the hoxay launch-candidate sweep contract...\n'
