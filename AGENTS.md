@@ -188,6 +188,7 @@ Use progressive disclosure: load only the Skill needed for the current task.
 
 ### Runtime / security
 - `.agents/skills/sandbox-runtime/SKILL.md`
+- `.agents/skills/debug-execution/SKILL.md`
 - `.agents/skills/worktree-workflow/SKILL.md`
 - `.agents/skills/security-audit/SKILL.md`
 - `.agents/skills/security-maintenance/SKILL.md`
