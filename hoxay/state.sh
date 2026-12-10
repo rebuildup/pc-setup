@@ -276,9 +276,12 @@ spotlight_excluded() { # $1 = .app path
 
 # A .metadata_never_index marker at the state dir root excludes the
 # whole managed subtree — release checkouts with their build outputs,
-# logs and the apps archive — from the Spotlight index
-# (rebuildup/pc-setup#479). The apps dir itself must stay indexed: the
-# staged canonical app is the one allowed launch candidate.
+# logs and the apps archive — from the Spotlight index on macOS
+# versions that still honor the marker (rebuildup/pc-setup#479). On
+# current macOS the marker is ignored, so artifact containers that hold
+# .app bundles use the *.noindex suffix instead (rebuildup/pc-setup#493).
+# The apps dir itself must stay indexed: the staged canonical app is
+# the one allowed launch candidate.
 ensure_never_index() { # $1 = directory
   [[ -d "$1" ]] || return 0
   [[ -e "$1/.metadata_never_index" ]] || : > "$1/.metadata_never_index"
@@ -289,19 +292,37 @@ ensure_never_index() { # $1 = directory
 # and the Spotlight index — the staged app passed as $1. Everything else
 # is a build, rollback or test artifact and is moved out of discovery:
 #   * non-canonical apps in the apps dir are archived under
-#     $STATE_DIR/apps-archive (kept on disk for recovery; rollback
-#     re-stages from the release checkout, never from the archive),
+#     $STATE_DIR/apps-archive.noindex (kept on disk for recovery;
+#     rollback re-stages from the release checkout, never from the
+#     archive). The .noindex suffix keeps the archive out of the
+#     Spotlight index on current macOS, where the state dir's
+#     .metadata_never_index marker is ignored (rebuildup/pc-setup#493),
 #   * every other Launch Services record with a managed id is
 #     unregistered — this covers stale records whose files are already
 #     deleted (old worktrees, /tmp verification dirs) and in-checkout
 #     build outputs that were launched directly.
 # Re-registration cannot recur through this component: install, update
 # and rollback only ever stage into the apps dir and only ever open the
-# staged copy, and the state dir's .metadata_never_index keeps the
-# artifacts out of the Spotlight index.
+# staged copy, and the artifact containers stay out of the Spotlight
+# index.
 register_active_app() { # $1 = active .app path
-  local other archive dest n rec
-  archive="$(state_dir)/apps-archive"
+  local other archive legacy_archive dest n rec
+  archive="$(state_dir)/apps-archive.noindex"
+  legacy_archive="$(state_dir)/apps-archive"
+  if [[ -d "$legacy_archive" ]]; then
+    if [[ ! -e "$archive" ]]; then
+      mv "$legacy_archive" "$archive" \
+        || log "warn: could not rename legacy apps archive $legacy_archive"
+    else
+      local child
+      for child in "$legacy_archive"/* "$legacy_archive"/.[!.]*; do
+        [[ -e "$child" ]] || continue
+        mv "$child" "$archive/" 2>/dev/null \
+          || log "warn: could not merge legacy archive entry: $child"
+      done
+      rmdir "$legacy_archive" 2>/dev/null || true
+    fi
+  fi
 
   for other in "$APPS_DIR"/*.app; do
     if [[ ! -d "$other" ]]; then
