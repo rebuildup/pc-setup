@@ -95,11 +95,22 @@ ACTION_ARG_RULES = {
             "button": {"left"},
         },
     },
+    "set_value": {
+        "allowed": {
+            "element_token", "pid", "window_id", "session",
+            "post_action_wait", "ui_tree_revision", "value",
+            "role", "name", "nth", "timeout_ms",
+        },
+        "required": {"value"},
+        "values": {
+            "post_action_wait": {"default", "none"},
+        },
+    },
     "run_steps": {
         "allowed": {"steps", "pid", "window_id", "session", "observe", "delay_ms"},
         "required": {"steps", "pid"},
         "values": {},
-        "step_tools": {"click"},
+        "step_tools": {"click", "set_value"},
     },
 }
 
@@ -415,6 +426,8 @@ def validate_action_args(tool, arguments):
 
     if tool == "run_steps":
         return validate_run_steps(arguments, _bound_target())
+    if tool == "set_value":
+        return _check_set_value(arguments)
     return _check_click(arguments)
 
 
@@ -449,6 +462,14 @@ def _check_target(arguments, bound):
 def _check_click(arguments):
     if not ({"element_token", "role", "name"} & set(arguments)):
         return "click requires element_token or a role/name target"
+    return _check_target(arguments, _bound_target())
+
+
+def _check_set_value(arguments):
+    if not ({"element_token", "role", "name"} & set(arguments)):
+        return "set_value requires element_token or a role/name target"
+    if not isinstance(arguments.get("value"), str) or not arguments["value"]:
+        return "set_value requires a non-empty string value"
     return _check_target(arguments, _bound_target())
 
 

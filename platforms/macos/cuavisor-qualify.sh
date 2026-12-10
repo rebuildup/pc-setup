@@ -68,6 +68,11 @@ window.contentView?.addSubview(label)
 FixtureTarget.label = label
 FixtureTarget.window = window
 
+let field = NSTextField(string: "")
+field.placeholderString = "qualify-field"
+field.frame = NSRect(x: 16, y: 88, width: 200, height: 24)
+window.contentView?.addSubview(field)
+
 let target = FixtureTarget()
 let button = NSButton(title: "qualify-action", target: target, action: #selector(FixtureTarget.poke(_:)))
 button.frame = NSRect(x: 16, y: 16, width: 140, height: 28)
@@ -129,6 +134,22 @@ steps_out="$("$cuavisor" --timeout 30 owned run_steps "{\"pid\":$fixture_pid,\"w
 grep -q 'cuavisor action verified' <<<"$steps_out" \
   || fail "run_steps observe did not show the fixture postcondition"
 printf 'ok    owned run_steps clicked the fixture button; postcondition in same-session observe\n'
+
+# set_value rides the same fixture binding as a run_steps step tool:
+# name-targeted AX write on the fixture text field, read back by the
+# same-session observe. A batch carrying set_value must still be denied
+# without the binding.
+if env -u CUAVISOR_ACTION_PID -u CUAVISOR_ACTION_COMM \
+    "$cuavisor" --timeout 15 owned run_steps "{\"pid\":$fixture_pid,\"window_id\":$window_id,\"steps\":[{\"set_value\":{\"role\":\"textfield\",\"value\":\"denied\"}}]}" >/dev/null 2>&1; then
+  fail "run_steps set_value was admitted without a fixture binding"
+fi
+printf 'ok    run_steps set_value denied without CUAVISOR_ACTION_* binding\n'
+
+value_out="$("$cuavisor" --timeout 30 owned run_steps "{\"pid\":$fixture_pid,\"window_id\":$window_id,\"steps\":[{\"set_value\":{\"role\":\"textfield\",\"value\":\"qualified\"}}],\"observe\":{\"since\":null}}" 2>&1)" \
+  || fail "owned run_steps set_value on fixture field failed: $value_out"
+grep -q 'qualified' <<<"$value_out" \
+  || fail "run_steps observe did not show the fixture field value"
+printf 'ok    owned run_steps set_value wrote the fixture field; postcondition in same-session observe\n'
 
 after="$(frontmost)"
 [[ "$before" == "$after" ]] \
