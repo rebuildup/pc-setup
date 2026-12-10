@@ -5,8 +5,10 @@
 # The component manages exactly one product at a time; the managed artifact
 # keeps the name the build produced (hoxay.app for v0.8.0 and later,
 # herdr-t3.app for v0.7.0 and earlier), so a pre-rename and a post-rename
-# build can coexist in ~/Applications while the `current_app` pointer selects
-# the active one.
+# build can be re-staged into ~/Applications while the `current_app`
+# pointer selects the active one. Exactly one managed bundle may stay
+# reachable through Launch Services / Spotlight — the staged app; every
+# other managed bundle is archived or unregistered (rebuildup/pc-setup#479).
 
 # Upgrade identity. The bundle id is not the product name: it stays with the
 # value the herdr-t3 era used so existing installs upgrade in place
@@ -194,12 +196,90 @@ apps_with_bundle_id() { # $1 = apps dir
   done
 }
 
-# Register the active app with Launch Services and unregister every other
-# app that carries the same bundle id, so the bundle resolves to exactly one
-# app: the managed one. The unregistered app stays on disk as the rollback
-# artifact.
+# True when both arguments name the same bundle path. Launch Services
+# records carry real paths, so a symlinked apps dir still compares equal.
+same_app_path() { # $1 = path a, $2 = path b
+  [[ "$1" == "$2" ]] && return 0
+  if [[ -d "$1" && -d "$2" ]]; then
+    [[ "$(cd "$1" && pwd -P)" == "$(cd "$2" && pwd -P)" ]]
+  else
+    return 1
+  fi
+}
+
+# Print "path<TAB>bundle-id" for every Launch Services record carrying a
+# managed bundle id. The record survives its file: stale registrations
+# for deleted worktrees and /tmp verification dirs are listed too, which
+# is exactly what the single-candidate contract has to clean up
+# (rebuildup/pc-setup#479). Empty output when lsregister is unavailable.
+lsregister_managed_apps() {
+  [[ -x "$LSREGISTER" ]] || return 0
+  "$LSREGISTER" -dump 2>/dev/null | awk '
+    /^identifier:/ { id=$0; sub(/^identifier:[ \t]+/, "", id); sub(/ \(0x[0-9a-f]+\)$/, "", id); next }
+    /^path:/        { p=$0;  sub(/^path:[ \t]+/, "", p);  sub(/ \(0x[0-9a-f]+\)$/, "", p); next }
+    /^-{5,}[ \t]*$/ {
+      if (p != "" && id ~ /^com\.github\.rebuildup\.herdr-t3(\.cpui)?$/) print p "\t" id
+      p=""; id=""
+    }
+    END { if (p != "" && id ~ /^com\.github\.rebuildup\.herdr-t3(\.cpui)?$/) print p "\t" id }
+  ' | sort -u
+}
+
+# Print every .app path the Spotlight index knows under a managed bundle
+# id. Reads the index, so it lags registration and can be empty on hosts
+# whose index is disabled (rebuildup/pc-setup#245) — callers must treat
+# an empty result as UNVERIFIED, not as proof of uniqueness.
+spotlight_managed_apps() {
+  command -v mdfind >/dev/null 2>&1 || return 0
+  {
+    mdfind "kMDItemCFBundleIdentifier == '$BUNDLE_ID'" 2>/dev/null
+    mdfind "kMDItemCFBundleIdentifier == '$CPUI_BUNDLE_ID'" 2>/dev/null
+  } | sort -u
+}
+
+# True when an ancestor of $1 carries a .metadata_never_index marker, so
+# the Spotlight index must not list it. Walks to the filesystem root:
+# build outputs can live anywhere (dev worktrees, /tmp, caches).
+spotlight_excluded() { # $1 = .app path
+  local dir
+  dir="$(dirname "$1")"
+  while :; do
+    [[ -e "$dir/.metadata_never_index" ]] && return 0
+    [[ "$dir" == "/" ]] && break
+    dir="$(dirname "$dir")"
+  done
+  return 1
+}
+
+# A .metadata_never_index marker at the state dir root excludes the
+# whole managed subtree — release checkouts with their build outputs,
+# logs and the apps archive — from the Spotlight index
+# (rebuildup/pc-setup#479). The apps dir itself must stay indexed: the
+# staged canonical app is the one allowed launch candidate.
+ensure_never_index() { # $1 = directory
+  [[ -d "$1" ]] || return 0
+  [[ -e "$1/.metadata_never_index" ]] || : > "$1/.metadata_never_index"
+}
+
+# Launch candidate contract (rebuildup/pc-setup#479): exactly one app
+# carrying a managed bundle id stays reachable through Launch Services
+# and the Spotlight index — the staged app passed as $1. Everything else
+# is a build, rollback or test artifact and is moved out of discovery:
+#   * non-canonical apps in the apps dir are archived under
+#     $STATE_DIR/apps-archive (kept on disk for recovery; rollback
+#     re-stages from the release checkout, never from the archive),
+#   * every other Launch Services record with a managed id is
+#     unregistered — this covers stale records whose files are already
+#     deleted (old worktrees, /tmp verification dirs) and in-checkout
+#     build outputs that were launched directly.
+# Re-registration cannot recur through this component: install, update
+# and rollback only ever stage into the apps dir and only ever open the
+# staged copy, and the state dir's .metadata_never_index keeps the
+# artifacts out of the Spotlight index.
 register_active_app() { # $1 = active .app path
-  local other
+  local other archive dest n rec
+  archive="$(state_dir)/apps-archive"
+
   for other in "$APPS_DIR"/*.app; do
     if [[ ! -d "$other" ]]; then
       continue
@@ -213,8 +293,29 @@ register_active_app() { # $1 = active .app path
     if [[ -x "$LSREGISTER" ]]; then
       "$LSREGISTER" -u "$other" >/dev/null 2>&1 || true
     fi
-    log "legacy app kept on disk but unregistered: $other"
+    mkdir -p "$archive"
+    dest="$archive/$(basename "$other")"
+    n=2
+    while [[ -e "$dest" ]]; do
+      dest="$archive/$(basename "${other%.app}")-$n.app"
+      n=$((n + 1))
+    done
+    if mv "$other" "$dest"; then
+      log "archived non-canonical app: $other -> $dest"
+    else
+      log "warn: could not archive non-canonical app: $other"
+    fi
   done
+
+  while IFS=$'\t' read -r rec _; do
+    [[ -n "$rec" ]] || continue
+    same_app_path "$rec" "$1" && continue
+    if [[ -x "$LSREGISTER" ]]; then
+      "$LSREGISTER" -u "$rec" >/dev/null 2>&1 || true
+    fi
+    log "unregistered non-canonical launch candidate: $rec"
+  done < <(lsregister_managed_apps)
+
   if [[ -x "$LSREGISTER" ]]; then
     "$LSREGISTER" -f "$1" >/dev/null 2>&1 || true
   fi

@@ -51,12 +51,42 @@ built `win-unpacked` tree under the release dir and registers a Start Menu
 shortcut (`%APPDATA%\Microsoft\Windows\Start Menu\Programs\hoxay.lnk`)
 that tracks the selected executable.
 
+### Single launch candidate (macOS, rebuildup/pc-setup#479)
+
+The user launches exactly one hoxay. Launch Services and the Spotlight
+index must therefore expose exactly one app carrying a managed bundle id
+(`com.github.rebuildup.herdr-t3` or `…​.cpui`): the staged app in the
+apps dir. Every other bundle with a managed id — release-checkout build
+outputs, rollback generations, dev-worktree builds, stale registrations
+for deleted paths — is an artifact, never a launch candidate:
+
+- `$STATE_DIR` carries a `.metadata_never_index` marker, so release
+  checkouts (with their `native-dist/` and `release/` build outputs),
+  logs and the apps archive stay out of the Spotlight index.
+- `install`/`update`/`rollback` unregister every other Launch Services
+  record with a managed id — including stale records whose files no
+  longer exist — and keep the in-checkout build output unregistered.
+- A non-canonical managed app still sitting in the apps dir is moved to
+  `$STATE_DIR/apps-archive/` (kept on disk; rollback re-stages from the
+  release checkout, never from the archive) instead of staying next to
+  the canonical app.
+- Dev checkouts outside the managed state dir are not owned by this
+  component; their build outputs should carry their own
+  `.metadata_never_index` markers (tracked on the hoxay side). `verify`
+  reports any that Launch Services or Spotlight still exposes.
+
+`verify` enforces the contract: it fails when the state dir lacks the
+exclusion marker, when a non-canonical managed app is still staged or
+Launch Services-registered, or when the Spotlight index lists a
+non-excluded non-canonical app. An empty or lagging Spotlight index is
+reported as UNVERIFIED, never as PASS.
+
 The staged artifact keeps the name the build produced: `hoxay.app` /
 `hoxay.exe` for v0.8.0 and later, `herdr-t3.app` / `herdr-t3.exe` for
-v0.7.0 and earlier. Both may exist at the same time — on macOS the
-pre-rename `.app` stays in `~/Applications` and only the selected one
-stays registered with Launch Services, so `open -a` resolves to exactly
-one app. `verify` reports the coexisting artifacts. The Windows Start Menu
+v0.7.0 and earlier. A pre-rename rollback stages `herdr-t3.app` as the
+canonical app; the superseded `hoxay.app` is archived out of the apps
+direction, so the apps dir never holds two launch candidates. The
+Windows Start Menu
 keeps a single `hoxay.lnk` entry whose target follows the selected
 release; the pre-rename `herdr-t3.lnk` is removed as component-managed
 state.

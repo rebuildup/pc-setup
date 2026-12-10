@@ -66,22 +66,40 @@ if [[ -z "$(built_app_of "$release" "$flavor")" && -n "$(built_app_of "$release"
   echo "[hoxay] WARN: flavor=$flavor but release $name only has the other flavor's build output" >&2
 fi
 
-# Other managed artifacts may still sit in the apps dir (a pre-rename
-# herdr-t3.app next to the current hoxay.app). They are the rollback
-# artifact, not a second installation: only the current one is registered.
+# Single launch-candidate contract (rebuildup/pc-setup#479): exactly one
+# app carrying a managed bundle id may be reachable through Launch
+# Services or the Spotlight index — the staged canonical app. Non-current
+# bundles stay on disk as rollback artifacts but must sit outside every
+# discovery surface: archived under the never-indexed state dir and
+# unregistered from Launch Services.
+[[ -e "$STATE_DIR/.metadata_never_index" ]] \
+  || fail "state dir is not Spotlight-excluded ($STATE_DIR/.metadata_never_index missing); run install.sh or update.sh"
+
+# A non-canonical managed app still staged in the apps dir is discoverable
+# by Spotlight and Launchpad — lifecycle runs archive it, so its presence
+# means the contract was not applied.
 siblings=0
 while IFS= read -r other; do
   if [[ -z "$other" || "$other" == "$app" ]]; then
     continue
   fi
   siblings=$((siblings + 1))
-  echo "[hoxay] coexisting artifact kept on disk: $other"
+  echo "[hoxay] FAIL: non-canonical managed app still staged: $other" >&2
 done <<EOF
 $(apps_with_bundle_id "$APPS_DIR")
 EOF
-if [[ "$siblings" -gt 0 ]]; then
-  echo "[hoxay] coexisting artifacts: $siblings (rollback artifacts, not active installations)"
-fi
+[[ "$siblings" == "0" ]] \
+  || fail "$siblings non-canonical app(s) in $APPS_DIR; run install.sh, update.sh or rollback.sh to archive them"
+
+# Launch Services: every registered record with a managed bundle id must
+# resolve to the canonical app. Stale records for deleted paths count —
+# they still surface as launch candidates until unregistered.
+while IFS=$'\t' read -r cand _; do
+  [[ -n "$cand" ]] || continue
+  same_app_path "$cand" "$app" && continue
+  fail "Launch Services registers non-canonical app: $cand"
+done < <(lsregister_managed_apps)
+echo "[hoxay] launch candidates: unique ($app)"
 
 # Launch Services discovery (not just file existence).
 # `lsregister -f` re-registers the app, then poll the LaunchServices
@@ -118,12 +136,31 @@ else
     || fail "Launch Services does not resolve $expected_bid to $app after 60s"
   echo "[hoxay] launch services: $app"
 
-  # Informational only: whether the Spotlight index currently knows the app.
-  # Index health is machine state outside this component's control.
-  if grep -Fqx "$app" < <(mdfind "kMDItemCFBundleIdentifier == '$expected_bid'" 2>/dev/null); then
-    echo "[hoxay] spotlight index: resolved"
+  # Spotlight uniqueness (rebuildup/pc-setup#479): the index must expose
+  # exactly the canonical app. Index lag or a disabled index is
+  # UNVERIFIED, never PASS — but a visible non-canonical entry still
+  # FAILs. Entries under a .metadata_never_index ancestor are stale
+  # index state, not launch candidates.
+  spot_canonical=0; spot_dups=0
+  while IFS= read -r cand; do
+    [[ -n "$cand" && -d "$cand" ]] || continue
+    if same_app_path "$cand" "$app"; then
+      spot_canonical=1
+      continue
+    fi
+    if spotlight_excluded "$cand"; then
+      echo "[hoxay] note: Spotlight index still lists excluded artifact: $cand" >&2
+      continue
+    fi
+    echo "[hoxay] FAIL: Spotlight lists non-canonical app: $cand" >&2
+    spot_dups=$((spot_dups + 1))
+  done < <(spotlight_managed_apps)
+  [[ "$spot_dups" == "0" ]] \
+    || fail "Spotlight exposes $spot_dups non-canonical hoxay app(s)"
+  if [[ "$spot_canonical" == "1" ]]; then
+    echo "[hoxay] spotlight index: unique ($app)"
   else
-    echo "[hoxay] note: Spotlight index does not list $expected_bid (non-fatal; index may be read-only or still catching up)" >&2
+    echo "[hoxay] spotlight uniqueness: UNVERIFIED (canonical app not in the index yet; lag or disabled index, #245)" >&2
   fi
 fi
 
