@@ -102,4 +102,17 @@ if grep -q '❌' <<<"$cua_permissions"; then
     "$cua_cli" >&2
 fi
 
+# cuavisor (pc-setup#480): the admitted executor for the observe route must be
+# installed and able to print its route record. Admission enforcement itself
+# is exercised by running `cuavisor`, not by verify.
+cuavisor="$HOME/.local/bin/cuavisor"
+if [[ ! -x "$cuavisor" ]]; then
+  printf 'cuavisor missing; run platforms/macos/install-cuavisor.sh\n' >&2
+  exit 1
+fi
+if ! grep -q '"route": "cua-driver-observe"' < <("$cuavisor" --print-route 2>/dev/null); then
+  printf 'cuavisor route record is not readable\n' >&2
+  exit 1
+fi
+
 printf 'macOS keyboard verification passed.\n'

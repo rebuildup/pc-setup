@@ -236,6 +236,18 @@ macOS app は自身の local Rex server を内包するため追加の server �
 
 bootstrap は `--no-connect --no-test --no-modify-path` で実行する。つまり agent への skill link / MCP 登録(`cua-driver connect` / `skills install`)と macOS TCC grant(Accessibility / Screen Recording)は bootstrap では行わない。これらは harness ごとの明示的な判断と owner 承認が必要な操作であり、`verify.sh` は version の一致を検査した上で permission 状態を報告するだけで、未付与を失敗とはしない。SSH の非対話 shell でも CLI を解決できるよう、`~/.zshenv` が `~/.local/bin` を PATH に含める(.zprofile は login shell にしか効かない)。
 
+### Admitted debug route: cuavisor
+
+native GUI の debug/検証で Cua Driver を使う場合、raw `cua-driver` を直接呼ばず `cuavisor`(`platforms/macos/install-cuavisor.sh` が `~/.local/bin/cuavisor` へ導入)を経由する。cuavisor は debug-execution の hard-timeout admission contract を実装した executor で、observe 系 read-only コマンドだけを allowlist し、action 系(`call` の click/type/run_*/launch/recording、`serve`/`mcp`/`connect`、権限・更新・設定変更)を実行前に拒否する。全実行に monotonic deadline(既定30s、上限300s)を課し、超過時は process group へ SIGKILL して残留を検証した上で `~/.local/state/pc-setup/cuavisor/runs/` へ JSON record を残す。
+
+```bash
+cuavisor call list_apps
+cuavisor --timeout 10 call get_window_state --args '{...}'
+cuavisor --print-route   # 機械可読 route record
+```
+
+既知の containment gap: CLI client は process group で kill できるが、`cua-driver` が起動・接続する共有 daemon は per-run containment の外にある(macOS に非特権の Job Object/cgroup 相当がない)。daemon lifecycle は operator 管理(`cua-driver stop`/`serve`)とし、action 系 capability は TCC grant と route 認定が済むまで構造的に deny のままにする。raw `cua-driver` の直接実行を技術的に禁止する機構はまだないため、admission は entrypoint 規約として運用する。
+
 ## Verification
 
 ```bash

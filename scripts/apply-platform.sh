@@ -10,6 +10,7 @@ case "$(uname -s)" in
     bash "$repo_root/platforms/macos/containers/install.sh"
     bash "$repo_root/platforms/macos/install-rex.sh"
     bash "$repo_root/platforms/macos/install-cuadriver.sh"
+    bash "$repo_root/platforms/macos/install-cuavisor.sh"
     ;;
   Linux)
     bash "$repo_root/platforms/ubuntu-wsl/rex/install.sh"
