@@ -39,6 +39,9 @@ STATE_DIR = Path(os.environ.get(
 DEFAULT_TIMEOUT = 30.0
 MAX_TIMEOUT = 300.0
 KILL_GRACE = 5.0
+# Run records are qualification evidence, not an archive: keep the state dir
+# bounded by dropping records older than this many days on every emit.
+RUN_RETENTION_DAYS = 14
 
 # Read-only `call` tools: observation and diagnostics only. Anything that
 # injects input, mutates app/window/clipboard/session state, records,
@@ -112,9 +115,20 @@ ROUTE = {
 }
 
 
+def prune_run_records(runs, now):
+    cutoff = now - RUN_RETENTION_DAYS * 86400
+    for path in runs.glob("*.json"):
+        try:
+            if path.stat().st_mtime < cutoff:
+                path.unlink()
+        except OSError:
+            pass
+
+
 def emit_record(record):
     runs = STATE_DIR / "runs"
     runs.mkdir(parents=True, exist_ok=True)
+    prune_run_records(runs, time.time())
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     path = runs / f"{stamp}-{os.getpid()}.json"
     path.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
@@ -169,6 +183,7 @@ def bounded_exec(argv, timeout):
     try:
         proc = subprocess.Popen(
             [DRIVER, *argv],
+            stdin=subprocess.DEVNULL,  # observe calls never read operator input
             start_new_session=True,  # own process group == own pgid
         )
     except OSError as exc:
