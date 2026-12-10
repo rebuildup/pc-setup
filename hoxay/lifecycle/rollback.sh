@@ -46,6 +46,11 @@ stage_app "$built" "$dst"
 register_active_app "$dst"
 
 commit="$(git -C "$STATE_DIR/releases/$prev" rev-parse HEAD)"
+# The release we are leaving becomes the new rollback target, so a second
+# rollback returns to it instead of re-staging the same release.
+if [[ -f "$CURRENT_FILE" ]]; then
+  printf '%s\n' "$(cat "$CURRENT_FILE")" > "$PREV_FILE"
+fi
 printf '%s\n' "$prev" > "$CURRENT_FILE"
 printf '%s\n' "$dst" > "$APP_FILE"
 printf '%s\n%s\n' "$prev" "$commit" > "$INSTALLED_FILE"
