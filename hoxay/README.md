@@ -85,7 +85,7 @@ The staged artifact keeps the name the build produced: `hoxay.app` /
 `hoxay.exe` for v0.8.0 and later, `herdr-t3.app` / `herdr-t3.exe` for
 v0.7.0 and earlier. A pre-rename rollback stages `herdr-t3.app` as the
 canonical app; the superseded `hoxay.app` is archived out of the apps
-direction, so the apps dir never holds two launch candidates. The
+dir, so the apps dir never holds two launch candidates. The
 Windows Start Menu
 keeps a single `hoxay.lnk` entry whose target follows the selected
 release; the pre-rename `herdr-t3.lnk` is removed as component-managed
