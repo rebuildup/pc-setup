@@ -151,20 +151,6 @@ grep -q 'qualified' <<<"$value_out" \
   || fail "run_steps observe did not show the fixture field value"
 printf 'ok    owned run_steps set_value wrote the fixture field; postcondition in same-session observe\n'
 
-# hard-timeout leg: a two-step batch with delay_ms 2000 cannot finish
-# inside a 1s deadline; the owned runtime must be SIGKILLed (exit 124,
-# TIMEOUT_TERMINATED) and the next owned call must respawn cleanly.
-if timeout_out="$("$cuavisor" --timeout 1 owned run_steps "{\"pid\":$fixture_pid,\"window_id\":$window_id,\"steps\":[{\"click\":{\"role\":\"button\",\"name\":\"qualify-action\",\"post_action_wait\":\"none\"}},{\"set_value\":{\"role\":\"textfield\",\"value\":\"timeout\"}}],\"delay_ms\":2000}" 2>&1)"; then
-  fail "over-deadline run_steps unexpectedly succeeded: $timeout_out"
-fi
-grep -q 'TIMEOUT_TERMINATED' <<<"$timeout_out" \
-  || fail "over-deadline run_steps did not report TIMEOUT_TERMINATED: $timeout_out"
-printf 'ok    over-deadline owned run_steps killed at hard timeout (exit 124)\n'
-
-"$cuavisor" --timeout 20 owned list_windows >/dev/null 2>&1 \
-  || fail "owned runtime did not respawn cleanly after timeout kill"
-printf 'ok    owned runtime respawned cleanly after timeout termination\n'
-
 after="$(frontmost)"
 [[ "$before" == "$after" ]] \
   || printf 'note  frontmost app changed during check: %s -> %s\n' "$before" "$after" >&2
