@@ -77,7 +77,7 @@ for deleted paths — is an artifact, never a launch candidate:
   exposure window is bounded by the converge interval rather than the
   next install/update/rollback.
 - A non-canonical managed app still sitting in the apps dir is moved to
-  `$STATE_DIR/apps-archive/` (kept on disk; rollback re-stages from the
+  `$STATE_DIR/apps-archive.noindex/` (kept on disk; rollback re-stages from the
   release checkout, never from the archive) instead of staying next to
   the canonical app.
 - Dev checkouts outside the managed state dir are not owned by this
