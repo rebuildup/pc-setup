@@ -139,8 +139,9 @@ else
   # Spotlight uniqueness (rebuildup/pc-setup#479): the index must expose
   # exactly the canonical app. Index lag or a disabled index is
   # UNVERIFIED, never PASS — but a visible non-canonical entry still
-  # FAILs. Entries under a .metadata_never_index ancestor are stale
-  # index state, not launch candidates.
+  # FAILs. Entries under a .noindex/dot-directory ancestor or a
+  # .metadata_never_index marker are stale index state, not launch
+  # candidates.
   spot_canonical=0; spot_dups=0
   while IFS= read -r cand; do
     [[ -n "$cand" && -d "$cand" ]] || continue

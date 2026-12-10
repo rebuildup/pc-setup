@@ -146,8 +146,10 @@ MISE_ISOLATED_ENV=(
 
 if [[ "$flavor" == "native" || "$flavor" == "cpui" ]]; then
   # Native shells: scripts/build/native.ts builds herdr-ui (GPUI) or
-  # ui-cpui (--ui cpui, hoxay#1007) and stages native-dist/hoxay.app or
-  # native-dist/hoxay-cpui.app (ad-hoc signed). Requires the Rust toolchain
+  # ui-cpui (--ui cpui, hoxay#1007) and stages native-dist.noindex/
+  # hoxay.app or hoxay-cpui.app (ad-hoc signed; .noindex keeps build
+  # output out of the Spotlight index, hoxay#1145). Requires the Rust
+  # toolchain
   # the repo mise.toml pins (hoxay #734).
   pack_args=()
   [[ "$flavor" == "cpui" ]] && pack_args=(-- --ui cpui)

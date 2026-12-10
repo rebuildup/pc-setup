@@ -60,9 +60,12 @@ apps dir. Every other bundle with a managed id — release-checkout build
 outputs, rollback generations, dev-worktree builds, stale registrations
 for deleted paths — is an artifact, never a launch candidate:
 
-- `$STATE_DIR` carries a `.metadata_never_index` marker, so release
-  checkouts (with their `native-dist/` and `release/` build outputs),
-  logs and the apps archive stay out of the Spotlight index.
+- Build outputs never enter the Spotlight index at the source: hoxay
+  writes electron-builder output to `release.noindex/` and native
+  bundles to `native-dist.noindex/` (hoxay#1145; `.metadata_never_index`
+  is ignored by current macOS, pc-setup#493). `$STATE_DIR` also carries
+  a `.metadata_never_index` marker for older macOS, keeping release
+  checkouts, logs and the apps archive out of the index there.
 - `install`/`update`/`rollback` unregister every other Launch Services
   record with a managed id — including stale records whose files no
   longer exist — and keep the in-checkout build output unregistered.
@@ -78,9 +81,9 @@ for deleted paths — is an artifact, never a launch candidate:
   release checkout, never from the archive) instead of staying next to
   the canonical app.
 - Dev checkouts outside the managed state dir are not owned by this
-  component; their build outputs should carry their own
-  `.metadata_never_index` markers (tracked on the hoxay side). `verify`
-  reports any that Launch Services or Spotlight still exposes.
+  component; their build outputs rely on the same `*.noindex` output
+  roots (tracked on the hoxay side). `verify` reports any that Launch
+  Services or Spotlight still exposes.
 
 `verify` enforces the contract: it fails when the state dir lacks the
 exclusion marker, when a non-canonical managed app is still staged or

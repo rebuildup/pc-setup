@@ -136,46 +136,64 @@ current_flavor() { # $1 = state dir
 # Print the built app of a release checkout (empty when the release has no
 # build output). electron-builder writes `release/<platform>/<product>.app`;
 # the native bundles land in `native-dist/hoxay.app` (GPUI) and
-# `native-dist/hoxay-cpui.app` (CPUI backend, hoxay#1007). An optional
-# flavor argument restricts the lookup so a checkout carrying both outputs
-# cannot pick the wrong artifact. The lookup is deterministic: a checkout
-# can hold electron, GPUI and CPUI outputs at once, and `find|head -1`
-# would resolve them in readdir order (rebuildup/pc-setup#394, hoxay#1085).
+# `native-dist/hoxay-cpui.app` (CPUI backend, hoxay#1007). hoxay#1145 /
+# pc-setup#493 renamed the output roots to `release.noindex` /
+# `native-dist.noindex` so the Spotlight index never lists build
+# artifacts; both spellings are accepted so checkouts on either side of
+# that change still resolve. An optional flavor argument restricts the
+# lookup so a checkout carrying both outputs cannot pick the wrong
+# artifact. The lookup is deterministic: a checkout can hold electron,
+# GPUI and CPUI outputs at once, and `find|head -1` would resolve them
+# in readdir order (rebuildup/pc-setup#394, hoxay#1085).
 electron_app_of() { # $1 = release checkout dir
-  local app arch_dir=""
+  local app arch_dir="" outdir
   case "$(uname -m)" in
     arm64) arch_dir="mac-arm64" ;;
     x86_64) arch_dir="mac" ;;
   esac
-  # electron-builder can leave both mac/ and mac-arm64/ outputs; prefer the
-  # directory matching this machine's arch, then a stable sorted order.
-  if [[ -n "$arch_dir" && -d "$1/release/$arch_dir" ]]; then
-    for app in "$1/release/$arch_dir"/*.app; do
-      if [[ -d "$app" ]]; then
-        printf '%s' "$app"
-        return 0
-      fi
-    done
-  fi
-  find "$1/release" -maxdepth 2 -name '*.app' -type d 2>/dev/null | sort | head -1
+  for outdir in "$1/release.noindex" "$1/release"; do
+    # electron-builder can leave both mac/ and mac-arm64/ outputs; prefer
+    # the directory matching this machine's arch, then a stable sorted
+    # order.
+    if [[ -n "$arch_dir" && -d "$outdir/$arch_dir" ]]; then
+      for app in "$outdir/$arch_dir"/*.app; do
+        if [[ -d "$app" ]]; then
+          printf '%s' "$app"
+          return 0
+        fi
+      done
+    fi
+    app="$(find "$outdir" -maxdepth 2 -name '*.app' -type d 2>/dev/null | sort | head -1)"
+    if [[ -n "$app" ]]; then
+      printf '%s' "$app"
+      return 0
+    fi
+  done
 }
 
 built_app_of() { # $1 = release checkout dir, $2 = flavor (optional)
-  local app=""
+  local app="" distdir
   case "${2:-}" in
     electron)
       app="$(electron_app_of "$1")" ;;
-    native)
-      app="$1/native-dist/hoxay.app"
-      [[ -d "$app" ]] || app="" ;;
-    cpui)
-      app="$1/native-dist/hoxay-cpui.app"
-      [[ -d "$app" ]] || app="" ;;
+    native|cpui)
+      for distdir in "$1/native-dist.noindex" "$1/native-dist"; do
+        if [[ "${2:-}" == "cpui" ]]; then
+          app="$distdir/hoxay-cpui.app"
+        else
+          app="$distdir/hoxay.app"
+        fi
+        [[ -d "$app" ]] && break
+        app=""
+      done ;;
     *)
       app="$(electron_app_of "$1")"
       if [[ -z "$app" ]]; then
-        app="$1/native-dist/hoxay.app"
-        [[ -d "$app" ]] || app=""
+        for distdir in "$1/native-dist.noindex" "$1/native-dist"; do
+          app="$distdir/hoxay.app"
+          [[ -d "$app" ]] && break
+          app=""
+        done
       fi ;;
   esac
   printf '%s' "$app"
@@ -237,14 +255,19 @@ spotlight_managed_apps() {
   } | sort -u
 }
 
-# True when an ancestor of $1 carries a .metadata_never_index marker, so
-# the Spotlight index must not list it. Walks to the filesystem root:
-# build outputs can live anywhere (dev worktrees, /tmp, caches).
+# True when an ancestor of $1 keeps it out of the Spotlight index, so the
+# index must not list it. Walks to the filesystem root: build outputs can
+# live anywhere (dev worktrees, /tmp, caches). `.metadata_never_index` is
+# honored for older macOS; on current releases the index ignores that
+# marker, so `*.noindex` directory suffixes and dot-directories are the
+# reliable exclusions (rebuildup/pc-setup#479, #493; hoxay#1145).
 spotlight_excluded() { # $1 = .app path
-  local dir
+  local dir base
   dir="$(dirname "$1")"
   while :; do
+    base="${dir##*/}"
     [[ -e "$dir/.metadata_never_index" ]] && return 0
+    [[ "$base" == *.noindex || "$base" == .* && "$base" != "." && "$base" != ".." ]] && return 0
     [[ "$dir" == "/" ]] && break
     dir="$(dirname "$dir")"
   done
