@@ -547,6 +547,10 @@ grep -Fq 'local/bin/cuavisor' platforms/macos/verify.sh
 grep -Fq 'cuavisor-qualify.sh' platforms/macos/README.md
 grep -Fq 'setActivationPolicy' platforms/macos/cuavisor-qualify.sh
 grep -Fq 'cuavisor-fixture' platforms/macos/cuavisor-qualify.sh
+grep -Fq 'ACTION_CALL_TOOLS' platforms/macos/cuavisor.py
+grep -Fq 'CUAVISOR_ACTION_PID' platforms/macos/cuavisor.py
+grep -Fq 'validate_run_steps' platforms/macos/cuavisor.py
+grep -Fq 'run_steps' platforms/macos/cuavisor-qualify.sh
 python3 -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' platforms/macos/cuavisor.py
 
 printf 'Checking the hoxay launch-candidate sweep contract...\n'

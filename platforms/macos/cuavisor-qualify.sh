@@ -38,9 +38,18 @@ mkdir -p "$build_dir"
 cat >"$fixture_src" <<'SWIFT'
 import AppKit
 
-// cuavisor observe-route qualification fixture (pc-setup#480).
+// cuavisor observe/action-route qualification fixture (pc-setup#480).
 // Accessory activation policy: the window is visible on the current space but
-// never activates, so observing it cannot disturb the user's foreground app.
+// never activates, so acting on it cannot disturb the user's foreground app.
+
+final class FixtureTarget: NSObject {
+    static var label: NSTextField?
+    static var window: NSWindow?
+    @objc func poke(_ sender: Any?) {
+        FixtureTarget.label?.stringValue = "cuavisor action verified"
+        FixtureTarget.window?.title = "cuavisor-fixture-clicked"
+    }
+}
 
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
@@ -56,6 +65,13 @@ window.title = "cuavisor-fixture"
 let label = NSTextField(labelWithString: "cuavisor owned-runtime fixture")
 label.frame = NSRect(x: 16, y: 56, width: 288, height: 24)
 window.contentView?.addSubview(label)
+FixtureTarget.label = label
+FixtureTarget.window = window
+
+let target = FixtureTarget()
+let button = NSButton(title: "qualify-action", target: target, action: #selector(FixtureTarget.poke(_:)))
+button.frame = NSRect(x: 16, y: 16, width: 140, height: 28)
+window.contentView?.addSubview(button)
 
 window.orderFront(nil)
 print("fixture-ready")
@@ -94,6 +110,25 @@ grep -q 'AXStaticText = "cuavisor owned-runtime fixture"' <<<"$state" \
 grep -q 'AXWindow "cuavisor-fixture"' <<<"$state" \
   || fail "AX tree did not contain the fixture window"
 printf 'ok    owned get_window_state returned the fixture AX tree\n'
+
+# --- action leg: fixture-scoped click admission -------------------------
+# Deny paths first: no binding and out-of-contract arguments must refuse.
+if env -u CUAVISOR_ACTION_PID -u CUAVISOR_ACTION_COMM \
+    "$cuavisor" --timeout 15 owned click '{"pid":1,"element_token":"s00000000:0"}' >/dev/null 2>&1; then
+  fail "action click was admitted without a fixture binding"
+fi
+printf 'ok    action click denied without CUAVISOR_ACTION_* binding\n'
+
+fixture_comm="$(ps -p "$fixture_pid" -o comm= | tr -d '[:space:]')"
+export CUAVISOR_ACTION_PID="$fixture_pid" CUAVISOR_ACTION_COMM="$fixture_comm" CUAVISOR_ACTION_WINDOW="$window_id"
+
+# run_steps name-targeting resolves the button inside the bound fixture
+# window in the same owned session — no cross-call snapshot token needed.
+steps_out="$("$cuavisor" --timeout 30 owned run_steps "{\"pid\":$fixture_pid,\"window_id\":$window_id,\"steps\":[{\"click\":{\"role\":\"button\",\"name\":\"qualify-action\",\"post_action_wait\":\"none\"}}],\"observe\":{\"since\":null}}" 2>&1)" \
+  || fail "owned run_steps click on fixture button failed: $steps_out"
+grep -q 'cuavisor action verified' <<<"$steps_out" \
+  || fail "run_steps observe did not show the fixture postcondition"
+printf 'ok    owned run_steps clicked the fixture button; postcondition in same-session observe\n'
 
 after="$(frontmost)"
 [[ "$before" == "$after" ]] \

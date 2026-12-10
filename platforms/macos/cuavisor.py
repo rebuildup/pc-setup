@@ -70,6 +70,39 @@ OBSERVE_CALL_TOOLS = {
     "parse_visual_regions",
 }
 
+# Action-class tools admitted only through `owned` mode AND only against a
+# fixture target bound by CUAVISOR_ACTION_PID / CUAVISOR_ACTION_COMM (see
+# validate_action_args). The initial set is deliberately minimal: semantic
+# AX actions on snapshot element tokens — no pixel/coordinate input, no
+# keyboard injection, no launch/kill/clipboard/batch surfaces.
+ACTION_CALL_TOOLS = {"click", "run_steps"}
+
+# Per-tool argument contract for action admission. Anything outside `allowed`
+# (notably x/y pixel paths, delivery_mode, capture_id, debug_image_out,
+# modifier, count, foreground_fallback, app/window name-targeting) is refused
+# before exec.
+ACTION_ARG_RULES = {
+    "click": {
+        "allowed": {
+            "element_token", "pid", "window_id", "session",
+            "post_action_wait", "action", "button", "ui_tree_revision",
+            "role", "name", "nth", "timeout_ms",
+        },
+        "required": {"pid"},
+        "values": {
+            "post_action_wait": {"default", "none"},
+            "action": {"press"},
+            "button": {"left"},
+        },
+    },
+    "run_steps": {
+        "allowed": {"steps", "pid", "window_id", "session", "observe", "delay_ms"},
+        "required": {"steps", "pid"},
+        "values": {},
+        "step_tools": {"click"},
+    },
+}
+
 # Top-level subcommands admitted without `call`. Each entry is an exact argv
 # prefix; the first element is the subcommand. Anything else is denied.
 OBSERVE_SUBCOMMANDS = {
@@ -345,17 +378,143 @@ def owned_mcp_exec(tool, arguments, timeout):
     return 0
 
 
+def fixture_target_comm(pid):
+    """Executable path of pid, or None when the process is gone."""
+    try:
+        out = subprocess.run(
+            ["ps", "-p", str(pid), "-o", "comm="],
+            capture_output=True, text=True, timeout=5,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    comm = out.stdout.strip()
+    return comm or None
+
+
+def validate_action_args(tool, arguments):
+    """Fixture-scoped admission for action tools. Returns a denial reason or
+    None. The target must be bound by CUAVISOR_ACTION_PID/COMM to a live
+    process whose executable path matches — qualification fixtures only,
+    never arbitrary user apps."""
+    rules = ACTION_ARG_RULES.get(tool)
+    if rules is None:
+        return f"no argument contract for action tool: {tool}"
+    unknown = set(arguments) - rules["allowed"]
+    if unknown:
+        return f"action arguments outside allowlist: {sorted(unknown)}"
+    missing = rules["required"] - set(arguments)
+    if missing:
+        return f"action arguments missing required keys: {sorted(missing)}"
+    for key, choices in rules["values"].items():
+        if key in arguments and arguments[key] not in choices:
+            return f"action argument {key}={arguments[key]!r} not in {sorted(choices)}"
+    serialized = json.dumps(arguments).lower()
+    for bad in FORBIDDEN_TOKENS:
+        if bad in serialized:
+            return f"forbidden token in action arguments: {bad!r}"
+
+    if tool == "run_steps":
+        return validate_run_steps(arguments, _bound_target())
+    return _check_click(arguments)
+
+
+def _bound_target():
+    target_pid = os.environ.get("CUAVISOR_ACTION_PID", "")
+    target_comm = os.environ.get("CUAVISOR_ACTION_COMM", "")
+    bound_window = os.environ.get("CUAVISOR_ACTION_WINDOW", "")
+    return target_pid, target_comm, bound_window
+
+
+def _check_target(arguments, bound):
+    """Shared pid/window/comm binding for action arguments."""
+    target_pid, target_comm, bound_window = bound
+    if not target_pid or not target_comm:
+        return "action tool requires CUAVISOR_ACTION_PID and CUAVISOR_ACTION_COMM fixture binding"
+    try:
+        bound_pid = int(target_pid)
+    except ValueError:
+        return "CUAVISOR_ACTION_PID is not an integer"
+    if arguments.get("pid") != bound_pid:
+        return f"action target pid {arguments.get('pid')} does not match bound fixture pid {bound_pid}"
+    if bound_window and str(arguments.get("window_id")) != bound_window:
+        return f"action target window_id does not match bound fixture window {bound_window}"
+    comm = fixture_target_comm(bound_pid)
+    if comm is None:
+        return f"bound fixture pid {bound_pid} is not running"
+    if comm != target_comm:
+        return f"bound fixture pid {bound_pid} comm {comm!r} does not match {target_comm!r}"
+    return None
+
+
+def _check_click(arguments):
+    if not ({"element_token", "role", "name"} & set(arguments)):
+        return "click requires element_token or a role/name target"
+    return _check_target(arguments, _bound_target())
+
+
+def validate_run_steps(arguments, bound):
+    """Bounded batch admission: every step must be a whitelisted action tool
+    whose own arguments satisfy the same fixture binding as a direct call."""
+    steps = arguments.get("steps")
+    if not isinstance(steps, list) or not steps:
+        return "run_steps requires a non-empty steps array"
+    if len(steps) > 8:
+        return "run_steps batch too large for qualification (max 8)"
+    target_pid, _, _ = bound
+    try:
+        bound_pid = int(target_pid) if target_pid else None
+    except ValueError:
+        return "CUAVISOR_ACTION_PID is not an integer"
+    if bound_pid is None:
+        return "run_steps requires CUAVISOR_ACTION_PID fixture binding"
+    if arguments.get("pid") != bound_pid:
+        return f"run_steps pid {arguments.get('pid')} does not match bound fixture pid {bound_pid}"
+    observe = arguments.get("observe")
+    if observe is not None and not isinstance(observe, dict):
+        return "run_steps observe must be an object"
+    for i, step in enumerate(steps):
+        if not isinstance(step, dict):
+            return f"run_steps step {i} is not an object"
+        tool_names = [k for k in step if k in ACTION_ARG_RULES]
+        if "tool" in step:
+            inner_tool = step["tool"]
+            inner_args = step.get("args")
+        elif len(step) == 1 and tool_names:
+            inner_tool = tool_names[0]
+            inner_args = step[inner_tool]
+        else:
+            return f"run_steps step {i} has no admitted action tool"
+        if inner_tool not in ACTION_ARG_RULES.get("run_steps", {}).get("step_tools", set()):
+            return f"run_steps step {i} tool not admitted: {inner_tool}"
+        if inner_args is None:
+            inner_args = {k: v for k, v in step.items() if k != "tool"}
+        if not isinstance(inner_args, dict):
+            return f"run_steps step {i} args are not an object"
+        inner_args = dict(inner_args)
+        inner_args.setdefault("pid", bound_pid)
+        if "window_id" not in inner_args and "window_id" in arguments:
+            inner_args["window_id"] = arguments["window_id"]
+        reason = validate_action_args(inner_tool, inner_args)
+        if reason is not None:
+            return f"run_steps step {i}: {reason}"
+    return _check_target({"pid": bound_pid, "window_id": arguments.get("window_id")}, bound)
+
+
 def owned_main(argv, timeout):
     if not argv:
         print(
             "usage: cuavisor [--timeout SECONDS] owned <observe-tool> [json-arguments]\n"
-            "Runs one OBSERVE_CALL_TOOLS entry on an owned `mcp --direct` runtime; "
-            "the runtime is terminated when the call returns.",
+            "       cuavisor [--timeout SECONDS] owned <action-tool> <json-arguments>\n"
+            "Runs one tool on an owned `mcp --direct` runtime; the runtime is "
+            "terminated when the call returns. Action tools additionally require "
+            "CUAVISOR_ACTION_PID/COMM (and optionally CUAVISOR_ACTION_WINDOW) "
+            "binding the call to a live fixture process.",
             file=sys.stderr,
         )
         return 64
     tool = argv[0]
-    if tool not in OBSERVE_CALL_TOOLS:
+    is_action = tool in ACTION_CALL_TOOLS
+    if tool not in OBSERVE_CALL_TOOLS and not is_action:
         return denied(f"owned tool not in observe allowlist: {tool}", ["owned", *argv])
     arguments = {}
     if len(argv) > 1:
@@ -370,6 +529,14 @@ def owned_main(argv, timeout):
     if len(argv) > 2:
         print("cuavisor: owned accepts at most one JSON arguments object", file=sys.stderr)
         return 64
+    serialized = json.dumps(arguments).lower()
+    for bad in FORBIDDEN_TOKENS:
+        if bad in serialized:
+            return denied(f"forbidden token in owned arguments: {bad!r}", ["owned", *argv])
+    if is_action:
+        reason = validate_action_args(tool, arguments)
+        if reason is not None:
+            return denied(reason, ["owned", *argv])
     return owned_mcp_exec(tool, arguments, timeout)
 
 
