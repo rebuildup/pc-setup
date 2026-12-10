@@ -32,7 +32,7 @@ metadata:
 - relevant existing implementationを複数箇所
 - tests / fixtures / schemas / contracts
 - Git history / PR discussion when current codeだけではdecision intentが分からない場合
-- framework/runtime/API/toolのcurrent official documentation when version-sensitive
+- version-matched official documentation when version-sensitive
 - domain vocabulary / glossary when存在する場合
 
 最初に見つけたfile、会話上の印象、一般的なbest practiceだけでproject intentを補完しない。
@@ -85,7 +85,7 @@ implementationを成立させるために必要だがevidenceで確定してい�
 - performance / cost budget
 - release / rollout behavior
 
-「おそらくこうだろう」でimplementationへ進まず、factなら調査し、decisionならdecision graphへ入れる。
+Factは調査、decisionはgraphへ入れる。重大な手戻り・不可逆損失を招く前提を実装前に反証する。移行は外部挙動、互換性、切替・撤去条件と安全策を検証に対応付ける。局所変更に追加reviewを強制しない。
 
 ## 4. Decision dependency graph
 
@@ -173,15 +173,3 @@ domain vocabularyが複雑で複数contributor/agentの共通理解に価値が�
 - `design-refinement`: implementation前にunknown / assumption / decision dependencyを発見し、質問対象を絞る
 - [`engineering-decisions`](https://github.com/rebuildup/aude-skills/blob/main/skills/engineering-decisions/SKILL.md): 発見されたdecisionをproject evidenceのprecedenceで自律決定するかuser escalationするか判定する
 
-原則:
-
-```text
-inspect evidence
-  -> classify facts / decisions
-  -> investigate facts
-  -> resolve determined decisions
-  -> build unresolved decision graph
-  -> ask only consequential frontier
-  -> persist significant results
-  -> plan / implement
-```

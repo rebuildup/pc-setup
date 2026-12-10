@@ -9,9 +9,9 @@
 # installed stable app.
 #
 # The staged bundle keeps the name the build produced: v0.8.0 and later
-# install `hoxay.app`, a pre-rename v0.7.0 installs `herdr-t3.app`. Both may
-# exist side by side; the `current_app` pointer selects the active one and
-# only the active one stays registered with Launch Services.
+# install `hoxay.app`, a pre-rename v0.7.0 installs `herdr-t3.app`. The
+# `current_app` pointer selects the active one; any other managed app in
+# the apps dir is archived out of discovery (rebuildup/pc-setup#479).
 #
 # Usage: install.sh [--flavor electron|native|cpui|--native|--electron] [ref]
 #   ref: a v* tag or a full commit SHA (default: newest v* tag on origin).
@@ -38,6 +38,10 @@ APP_FILE="$STATE_DIR/current_app"
 INSTALLED_FILE="$STATE_DIR/installed"
 LOG_DIR="$STATE_DIR/logs"
 mkdir -p "$RELEASES_DIR" "$LOG_DIR" "$APPS_DIR"
+# Release checkouts carry built .app bundles under the state dir; keep the
+# whole managed subtree out of the Spotlight index so only the staged app
+# in the apps dir is a launch candidate (rebuildup/pc-setup#479).
+ensure_never_index "$STATE_DIR"
 
 # Product flavor: electron (web fallback), native (GPUI shell, the
 # canonical desktop path per hoxay ADR-0040) or cpui (the CPUI backend,
@@ -170,6 +174,11 @@ dst="$APPS_DIR/$(staged_app_name "$built")"
 quit_running_apps
 stage_app "$built" "$dst"
 register_active_app "$dst"
+# The in-checkout build output is an artifact, never a launch candidate:
+# keep it unregistered even if a previous flow opened it directly.
+if [[ -x "$LSREGISTER" ]]; then
+  "$LSREGISTER" -u "$built" >/dev/null 2>&1 || true
+fi
 
 prev_current=""
 [[ -f "$CURRENT_FILE" ]] && prev_current="$(cat "$CURRENT_FILE")"

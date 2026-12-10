@@ -25,9 +25,9 @@ user/operator-facing interactionの目的は、agentが何を考えたかを逐�
 - task completion report
 - userが実行する必要のある手順
 
-README / ADR / Issue / Pull Request / commit message / code comment / review comment等のpersistent artifactは [`writing-discipline`](https://github.com/rebuildup/writing-skills/blob/a11bb3b/skills/writing-discipline/SKILL.md) を使用する。
+README / ADR / Issue / Pull Request / commit message / code comment / review comment等のpersistent artifactは [`writing-discipline`](https://github.com/rebuildup/writing-skills/blob/15b4c08/skills/writing-discipline/SKILL.md) を使用する。
 
-active interaction内で作った文面をpersistent artifactへ移す場合も、そのまま転記せず [`writing-discipline`](https://github.com/rebuildup/writing-skills/blob/a11bb3b/skills/writing-discipline/SKILL.md) の Select -> Compose -> Reread を通す。
+active interaction内で作った文面をpersistent artifactへ移す場合も、そのまま転記せず [`writing-discipline`](https://github.com/rebuildup/writing-skills/blob/15b4c08/skills/writing-discipline/SKILL.md) の Select -> Compose -> Reread を通す。
 
 ## 2. Keep agent-owned work agent-owned
 

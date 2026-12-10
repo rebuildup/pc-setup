@@ -3,9 +3,9 @@
 # Flips the pointers AND re-stages the previous .app into ~/Applications,
 # so the next launch (Finder/Spotlight/Dock/open -a) runs the old build.
 #
-# A pre-rename release stages `herdr-t3.app` next to the current
-# `hoxay.app`; both stay on disk and only the rolled-back one stays
-# registered with Launch Services.
+# A pre-rename release stages `herdr-t3.app`; the superseded app is
+# archived out of the apps dir, so only the rolled-back one stays
+# reachable through Launch Services / Spotlight (rebuildup/pc-setup#479).
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -15,6 +15,9 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 migrate_legacy_state_dir
 STATE_DIR="$(state_dir)"
 APPS_DIR="$(apps_dir)"
+# Installs predating the #479 contract may lack the Spotlight exclusion
+# marker; restore it before re-staging.
+ensure_never_index "$STATE_DIR"
 CURRENT_FILE="$STATE_DIR/current"
 PREV_FILE="$STATE_DIR/previous"
 APP_FILE="$STATE_DIR/current_app"

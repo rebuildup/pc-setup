@@ -176,7 +176,7 @@ evidence_artifacts
 source_mutation_observed
 ```
 
-Windows-native、macOS-native、GUI application、physical device、installed build、CI runner等のsingleton environmentは、必要ならexclusive lease / serializationで安全に使用する。worktreeを作れないこと自体をverification skip理由にしない。
+Windows-native、macOS-native、GUI application、physical device、installed build、CI runner等のsingleton environmentは、必要ならexclusive lease / serializationで安全に使用する。worktreeを作れないこと自体をverification skip理由にしない。実機確認・lease・release gateは前面操作や代替GUI手段の承認ではない。[debug-execution](https://github.com/rebuildup/aude-skills/blob/main/skills/debug-execution/SKILL.md) に従い、許可経路がなければBLOCKED/NOT_RUN。
 
 unexpectedなtracked source/config mutationが確認されたvalidationは、current candidateのclean evidenceとして扱わずreconcile/re-runする。
 
@@ -216,7 +216,7 @@ unexpectedなtracked source/config mutationが確認されたvalidationは、cur
 
 通常taskで毎回再調査しなくて済むよう、**再現可能なcanonical quality profileをrepository-controlled stateとして必ず保存する。**
 
-profileはproject conventionsに合う場所へ置く。標準候補は `quality/profile.yaml`、`quality/profile.json`、または同等のmachine-readable project-local configとし、既存のcanonical configがある場合はそれを再利用する。
+profileはnative canonical configを再利用し、独立設定が必要な場合は `.config/quality.json` に限定する。test種別は実行条件でありdirectory分類ではない。[配置契約](https://github.com/rebuildup/aude-skills/blob/main/skills/onboarding/SKILL.md#2-mandatory-artifact-placement) に従う。
 
 profileには最低限:
 
@@ -452,7 +452,7 @@ hung process / deadlock / unavailable serviceで数十分〜数時間runnerを�
 
 PR verificationの一時artifactとrelease artifactを同じretention policyにしない。
 
-- CI evidence / debug artifact: 必要な期間だけ短く保持
+- CI evidence / debug artifact: 必要な期間だけ短く保持。生データは [project-local .tmp contract](https://github.com/rebuildup/aude-skills/blob/main/skills/onboarding/references/temporary-artifacts.md) に集約し、永続証跡は必要なものだけ昇格
 - release deliverable: release policyに従う
 - artifactが不要ならuploadしない
 - cacheは実測でbuild/test時間を改善する場合に使う
@@ -498,7 +498,7 @@ quality profileに対象check、入力・環境の識別、最大間隔、強制
 
 新規実装・追加時はformatter・lint・型検査とは別に、[code-naming](https://github.com/rebuildup/aude-skills/blob/main/skills/code-naming/SKILL.md) と [system-quality](https://github.com/rebuildup/aude-skills/blob/main/skills/system-quality/SKILL.md) に基づき、影響範囲の新旧ファイル・兄弟entry・責務の所有者・import・利用側をコードで評価する。今回の変更が生んだ重複・曖昧な命名・階層不整合は、同じticketで解消する。後日のリファクタリングは受入の代わりにならない。
 
-機械判定可能な違反は低コストのproject-local検査で拒否する。新規Pythonスクリプト導入のPR差分検査とADR例外境界は [new-python-guard](references/new-python-guard.md)（実装: [check-new-python.mts](https://github.com/rebuildup/aude-skills/blob/main/scripts/quality/check-new-python.mts) / 根拠: [ADR-0001](https://github.com/rebuildup/aude-skills/blob/main/docs/adr/ADR-0001.md) §11）に従う。ファイル数や共通prefixだけで意味の良否を決めず、残る意味判断は実コードの差分と周辺構造で確認する。自己申告を独立強制と呼ばず、通常ticketへrelease候補のGUI・full E2Eを追加しない。
+機械判定可能な違反は低コストのproject-local検査で拒否する。新規Pythonスクリプト導入のPR差分検査とADR例外境界は [python-guard](references/python-guard.md)（実装: [check-python.mts](https://github.com/rebuildup/aude-skills/blob/main/checks/gates/check-python.mts) / 根拠: [ADR-0001](https://github.com/rebuildup/aude-skills/blob/main/docs/adr/ADR-0001.md) §11）に従う。ファイル数や共通prefixだけで意味の良否を決めず、残る意味判断は実コードの差分と周辺構造で確認する。自己申告を独立強制と呼ばず、通常ticketへrelease候補のGUI・full E2Eを追加しない。
 
 ## 9. Worker gate
 
