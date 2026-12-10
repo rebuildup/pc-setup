@@ -526,6 +526,17 @@ grep -Fq 'config_ref="0c02df504029d84bdaa145a70b2ac9719f5e9956"' platforms/macos
 grep -Fq '"brew:kanata" = { os = "macos" }' mise.toml
 grep -Fq 'platforms/macos/kanata/install.sh' scripts/apply-platform.sh
 
+printf 'Checking the Cua Driver contract...\n'
+# Cua Driver is managed by a pinned wrapper around the official installer
+# (pc-setup#480): the pin lives in the install script, agent wiring and TCC
+# grants stay out of bootstrap, and verify checks the resolved version plus
+# reports permission state without requiring it.
+grep -Fq 'cua_driver_version="0.73.7"' platforms/macos/install-cuadriver.sh
+grep -Fq 'CUA_DRIVER_NO_CONNECT=1' platforms/macos/install-cuadriver.sh
+grep -Fq 'CUA_DRIVER_NO_MODIFY_PATH=1' platforms/macos/install-cuadriver.sh
+grep -Fq 'platforms/macos/install-cuadriver.sh' scripts/apply-platform.sh
+grep -Fq 'local/bin/cua-driver' platforms/macos/verify.sh
+
 
 printf 'Checking continuous update train invariants...\n'
 grep -Fq 'lock --global --bump' .github/workflows/update-train.yml
