@@ -77,4 +77,29 @@ if [[ -e "$HOME/Library/LaunchAgents/$label.plist" ]]; then
   exit 1
 fi
 
+# Cua Driver (pc-setup#480): the managed install must resolve to the adopted
+# pin. TCC grants (Accessibility / Screen Recording) are owner-approved and
+# reported below, but their absence is a warning, not a verify failure.
+cua_cli="$HOME/.local/bin/cua-driver"
+if [[ ! -x "$cua_cli" ]]; then
+  printf 'cua-driver CLI missing; run platforms/macos/install-cuadriver.sh\n' >&2
+  exit 1
+fi
+
+cua_expected="$(sed -n 's/^cua_driver_version="\(.*\)"$/\1/p' \
+  "$repo_root/platforms/macos/install-cuadriver.sh")"
+cua_actual="$("$cua_cli" --version 2>/dev/null | awk '{print $NF}' || true)"
+if [[ -z "$cua_expected" || "$cua_actual" != "$cua_expected" ]]; then
+  printf 'cua-driver version is %s, expected %s\n' \
+    "${cua_actual:-unknown}" "${cua_expected:-unreadable}" >&2
+  exit 1
+fi
+
+cua_permissions="$("$cua_cli" permissions status 2>&1 || true)"
+printf '%s\n' "$cua_permissions"
+if grep -q '❌' <<<"$cua_permissions"; then
+  printf 'WARN  cua-driver macOS permissions are not granted; grants need explicit owner approval (run: %s permissions grant)\n' \
+    "$cua_cli" >&2
+fi
+
 printf 'macOS keyboard verification passed.\n'

@@ -224,6 +224,18 @@ ls -d /Applications/Rex*.app "$HOME"/Applications/Rex*.app
 
 macOS app は自身の local Rex server を内包するため追加の server 設定は不要。agent連携は app 内コマンドパレットまたは `rex skill setup` で行う(手動)。channel / pin 判断は [`ADR-0026`](../../docs/adr/ADR-0026.md) を参照。
 
+## Cua Driver
+
+[Cua Driver](https://cua.ai/docs/cua-driver) は native GUI の非干渉デバッグ経路として採用する唯一の driver(pc-setup#480、aude-skills#263 の境界に従う)。mise registry に backend はないため、`platforms/macos/install-cuadriver.sh`(`scripts/apply-platform.sh` から bootstrap 時に実行)が公式 standalone installer を `cua_driver_version` pin で呼ぶ。installer は GitHub release を SHA256SUMS(cosign があれば Sigstore bundle も)で検証し、`CuaDriver.app` を `/Applications` へ配置して `~/.local/bin/cua-driver` を app bundle 内 binary へ symlink する。version は installer 側で atomic に stage され、直近5世代が `~/.cua-driver` に残る。
+
+```bash
+./platforms/macos/install-cuadriver.sh
+~/.local/bin/cua-driver --version
+~/.local/bin/cua-driver doctor
+```
+
+bootstrap は `--no-connect --no-test --no-modify-path` で実行する。つまり agent への skill link / MCP 登録(`cua-driver connect` / `skills install`)と macOS TCC grant(Accessibility / Screen Recording)は bootstrap では行わない。これらは harness ごとの明示的な判断と owner 承認が必要な操作であり、`verify.sh` は version の一致を検査した上で permission 状態を報告するだけで、未付与を失敗とはしない。SSH の非対話 shell でも CLI を解決できるよう、`~/.zshenv` が `~/.local/bin` を PATH に含める(.zprofile は login shell にしか効かない)。
+
 ## Verification
 
 ```bash
