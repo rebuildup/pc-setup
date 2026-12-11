@@ -22,12 +22,23 @@ if (-not (Test-Path $CurrentFile)) { Fail "not installed ($CurrentFile missing)"
 $name = (Get-Content $CurrentFile -Raw).Trim()
 $release = Join-Path $StateDir "releases\$name"
 if (-not (Test-Path (Join-Path $release ".git"))) { Fail "release dir missing: $release" }
+$Flavor = Resolve-HoxayFlavor -Fallback "electron"
 $exe = ""
 if (Test-Path $AppFile) { $exe = (Get-Content $AppFile -Raw).Trim() }
-if (-not $exe -or -not (Test-Path $exe)) { $exe = Get-BuiltExecutable $release }
-if (-not $exe) { Fail "no built app for $name ($release\release\win-unpacked)" }
+if (-not $exe -or -not (Test-Path $exe)) { $exe = Get-BuiltExecutable $release -Flavor $Flavor }
+if (-not $exe) { Fail "no built $Flavor app for $name ($release)" }
 $commit = (git -C $release rev-parse HEAD).Trim()
-Write-Host "[hoxay] installed: $name @ $($commit.Substring(0,12)) -> $exe"
+Write-Host "[hoxay] installed: $name @ $($commit.Substring(0,12)) [$Flavor] -> $exe"
+
+# Native bundles carry a VERSION.txt `ui=` marker; a mismatch means the
+# selected executable belongs to a different backend than recorded.
+if ($Flavor -ne "electron") {
+  $versionFile = Join-Path (Split-Path -Parent $exe) "VERSION.txt"
+  $uiLine = if (Test-Path $versionFile) {
+    Get-Content $versionFile | Where-Object { $_ -like "ui=*" } | Select-Object -First 1
+  }
+  if ($uiLine -ne "ui=$Flavor") { Fail "flavor marker mismatch: recorded $Flavor, bundle says '$uiLine'" }
+}
 
 $lnk = Get-HoxayShortcutTarget
 if (-not $lnk) { Fail "Start Menu shortcut missing ($script:HoxayShortcutPath)" }

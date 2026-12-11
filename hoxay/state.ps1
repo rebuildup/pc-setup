@@ -42,12 +42,60 @@ function Move-LegacyHoxayStateDir {
     Write-Host "[hoxay] state dir renamed: $legacy -> $current"
 }
 
+# Product flavor: electron (web fallback, the Windows canonical path per
+# hoxay ADR-0040 §4 / #744), native (GPUI shell) or cpui (the CPUI backend,
+# rebuildup/hoxay#1007, rebuildup/pc-setup#394). Resolution order mirrors
+# install.sh: explicit request, HOXAY_FLAVOR env, the recorded
+# $STATE_DIR/flavor, then the fallback. Unlike macOS there is no fresh-
+# install native default on Windows — the GPUI Windows leg is unverified
+# (hoxay#744) and Electron stays canonical until it lands.
+function Resolve-HoxayFlavor {
+    param(
+        [string]$Requested = "",
+        [string]$Fallback = "electron"
+    )
+    $flavor = $Requested
+    if (-not $flavor) { $flavor = $env:HOXAY_FLAVOR }
+    if (-not $flavor) {
+        $flavorFile = Join-Path (Resolve-HoxayStateDir) "flavor"
+        if (Test-Path $flavorFile) { $flavor = (Get-Content $flavorFile -Raw).Trim() }
+    }
+    if (-not $flavor) { $flavor = $Fallback }
+    if ($flavor -notin @("electron", "native", "cpui")) {
+        throw "unknown hoxay flavor: $flavor (expected electron, native or cpui)"
+    }
+    return $flavor
+}
+
 # Print the built executable of a release checkout (nothing when the release
 # has no build output). electron-builder writes
 # `release/win-unpacked/<product>.exe`; the product name comes from the
 # release's package.json, so a pre-rename release resolves to herdr-t3.exe.
+# Native flavors write `native-dist.noindex/<bundle>/`: `hoxay-windows-x64`
+# (GPUI) ships `hoxay.exe`, `hoxay-cpui-windows-x64` (CPUI) ships
+# `hoxay-cpui.exe` which install.ps1 normalizes to the product name
+# `hoxay.exe` (rebuildup/hoxay#1117).
 function Get-BuiltExecutable {
-    param([Parameter(Mandatory = $true)][string]$ReleaseDir)
+    param(
+        [Parameter(Mandatory = $true)][string]$ReleaseDir,
+        [string]$Flavor = "electron"
+    )
+
+    if ($Flavor -eq "native" -or $Flavor -eq "cpui") {
+        $bundle = if ($Flavor -eq "cpui") { "hoxay-cpui-windows-x64" } else { "hoxay-windows-x64" }
+        $dist = Join-Path $ReleaseDir "native-dist.noindex\$bundle"
+        if (-not (Test-Path $dist)) { return $null }
+        # Prefer the normalized product exe; fall back to the raw cargo
+        # output name so an unnormalized tree still resolves.
+        foreach ($name in @("hoxay.exe", "hoxay-cpui.exe", "herdr-ui.exe")) {
+            $candidate = Join-Path $dist $name
+            if (Test-Path $candidate) { return $candidate }
+        }
+        $fallback = Get-ChildItem -Path $dist -Filter "*.exe" -File |
+            Select-Object -First 1
+        if ($fallback) { return $fallback.FullName }
+        return $null
+    }
 
     $unpacked = Join-Path $ReleaseDir "release\win-unpacked"
     if (-not (Test-Path $unpacked)) { return $null }

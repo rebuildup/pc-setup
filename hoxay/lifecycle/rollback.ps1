@@ -13,9 +13,10 @@ $PrevFile = Join-Path $StateDir "previous"
 $AppFile = Join-Path $StateDir "current_app"
 
 if (-not (Test-Path $PrevFile)) { Write-Host "[hoxay] no previous release recorded" -ForegroundColor Red; exit 1 }
+$Flavor = Resolve-HoxayFlavor -Fallback "electron"
 $prev = (Get-Content $PrevFile -Raw).Trim()
-$prevExe = Get-BuiltExecutable (Join-Path $StateDir "releases\$prev")
-if (-not $prevExe) { Write-Host "[hoxay] previous release $prev has no built app" -ForegroundColor Red; exit 1 }
+$prevExe = Get-BuiltExecutable (Join-Path $StateDir "releases\$prev") -Flavor $Flavor
+if (-not $prevExe) { Write-Host "[hoxay] previous release $prev has no built $Flavor app" -ForegroundColor Red; exit 1 }
 $prevCurrent = if (Test-Path $CurrentFile) { (Get-Content $CurrentFile -Raw).Trim() } else { $null }
 $prevApp = if (Test-Path $AppFile) { (Get-Content $AppFile -Raw).Trim() } else { $null }
 $prevShortcut = Get-HoxayShortcutTarget

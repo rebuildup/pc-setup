@@ -1,12 +1,18 @@
-# hoxay stable install — native Electron app (Windows 11).
+# hoxay stable install — desktop app (Windows 11).
 #
 # Installs a verified release of rebuildup/hoxay into the managed state dir
-# as an independent per-ref checkout, builds the app once with
-# electron-builder (win-unpacked + NSIS installer), and only then selects
-# it. A failed install or update never disturbs the selected release.
+# as an independent per-ref checkout, builds the app once (electron-builder
+# win-unpacked for `electron`, `native:pack` for `native`/`cpui`), and only
+# then selects it. A failed install or update never disturbs the selected
+# release.
 #
-# Usage: install.ps1 [-Ref <ref>]
-param([string]$Ref = "")
+# Usage: install.ps1 [-Ref <ref>] [-Flavor electron|native|cpui] [-Native|-Electron]
+param(
+    [string]$Ref = "",
+    [string]$Flavor = "",
+    [switch]$Native,
+    [switch]$Electron
+)
 
 $ErrorActionPreference = "Stop"
 
@@ -17,6 +23,14 @@ $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $RepoUrl = "https://github.com/rebuildup/hoxay.git"
 Move-LegacyHoxayStateDir
 $StateDir = Resolve-HoxayStateDir
+
+# Flavor selection mirrors install.sh: -Flavor/HOXAY_FLAVOR/the recorded
+# $STATE_DIR/flavor, then the fallback. The Windows fallback stays electron
+# — the GPUI Windows leg is unverified (hoxay#744) and CPUI is an explicit
+# choice (rebuildup/pc-setup#394, rebuildup/hoxay#1202).
+if ($Native) { $Flavor = "native" }
+if ($Electron) { $Flavor = "electron" }
+$Flavor = Resolve-HoxayFlavor -Requested $Flavor -Fallback "electron"
 $ReleasesDir = Join-Path $StateDir "releases"
 $CurrentFile = Join-Path $StateDir "current"
 $AppFile = Join-Path $StateDir "current_app"
@@ -29,7 +43,7 @@ function Die($msg) { Write-Host "[hoxay] ERROR: $msg" -ForegroundColor Red; exit
 # Stop a managed app that is running from a release directory. The build
 # replaces the executable in place, so a running instance has to go first.
 function Stop-ManagedApp {
-    $names = @("hoxay", "herdr-t3")
+    $names = @("hoxay", "herdr-t3", "hoxay-cpui")
     $running = Get-Process -Name $names -ErrorAction SilentlyContinue
     if (-not $running) { return }
     foreach ($p in $running) {
@@ -122,9 +136,22 @@ try {
   if ($LASTEXITCODE -ne 0) { Die "mise install failed" }
   bun install --frozen-lockfile 2>&1 | Out-Null
   if ($LASTEXITCODE -ne 0) { Die "bun install failed" }
-  $env:CSC_IDENTITY_AUTO_DISCOVERY = "false"
-  bun run desktop:pack 2>&1 | Out-Null
-  if ($LASTEXITCODE -ne 0) { Die "electron-builder failed" }
+  if ($Flavor -eq "electron") {
+    $env:CSC_IDENTITY_AUTO_DISCOVERY = "false"
+    bun run desktop:pack 2>&1 | Out-Null
+    if ($LASTEXITCODE -ne 0) { Die "electron-builder failed" }
+  } else {
+    # Native shells: scripts/build/native.ts builds herdr-ui (GPUI) or
+    # ui-cpui (--ui cpui, hoxay#1007) into native-dist.noindex/. Requires
+    # the Rust toolchain the repo mise.toml pins and Git Bash for the
+    # libghostty-vt ensure step.
+    if ($Flavor -eq "cpui") {
+      bun run native:pack -- --ui cpui 2>&1 | Out-Null
+    } else {
+      bun run native:pack 2>&1 | Out-Null
+    }
+    if ($LASTEXITCODE -ne 0) { Die "$Flavor build failed" }
+  }
 } finally {
   Pop-Location
   if ($null -eq $prevMiseGlobal) { Remove-Item Env:MISE_GLOBAL_CONFIG_FILE -ErrorAction SilentlyContinue }
@@ -133,8 +160,30 @@ try {
   else { $env:MISE_IGNORED_CONFIG_PATHS = $prevMiseIgnored }
 }
 
-$exe = Get-BuiltExecutable $target
-if (-not $exe) { Die "no built app under $target\release\win-unpacked" }
+$exe = Get-BuiltExecutable $target -Flavor $Flavor
+if (-not $exe) { Die "no built $Flavor app under $target" }
+
+# The CPUI bundle ships `hoxay-cpui.exe`; the product presents a single
+# name (rebuildup/hoxay#1117), so normalize the executable to `hoxay.exe`
+# inside its bundle dir — same contract as the macOS hoxay.app staging.
+if ($Flavor -eq "cpui" -and (Split-Path -Leaf $exe) -eq "hoxay-cpui.exe") {
+  $normalized = Join-Path (Split-Path -Parent $exe) "hoxay.exe"
+  if (-not (Test-Path -LiteralPath $normalized)) {
+    Rename-Item -LiteralPath $exe -NewName "hoxay.exe"
+    $exe = $normalized
+    Log "normalized cpui executable to $exe"
+  }
+}
+
+# Native bundles carry a VERSION.txt `ui=` marker; a mismatch means the
+# build resolved a different backend than requested.
+if ($Flavor -ne "electron") {
+  $versionFile = Join-Path (Split-Path -Parent $exe) "VERSION.txt"
+  $uiLine = if (Test-Path $versionFile) {
+    Get-Content $versionFile | Where-Object { $_ -like "ui=*" } | Select-Object -First 1
+  }
+  if ($uiLine -ne "ui=$Flavor") { Die "built app flavor marker mismatch: expected ui=$Flavor, got '$uiLine'" }
+}
 
 $prevCurrent = if (Test-Path $CurrentFile) { (Get-Content $CurrentFile -Raw).Trim() } else { $null }
 $prevApp = if (Test-Path $AppFile) { (Get-Content $AppFile -Raw).Trim() } else { $null }
@@ -143,6 +192,7 @@ $prevShortcut = Get-HoxayShortcutTarget
 try {
   Set-Content $CurrentFile $name
   Set-Content $AppFile $exe
+  Set-Content (Join-Path $StateDir "flavor") $Flavor
   Set-HoxayShortcut -ExePath $exe
   Remove-LegacyHoxayShortcut -ExePath $exe
 } catch {
@@ -151,7 +201,7 @@ try {
   if ($prevShortcut) { try { Set-HoxayShortcut -ExePath $prevShortcut } catch { } }
   Die "shortcut registration failed; previous selection restored"
 }
-Log "installed $name ($commit); current -> $name ($exe)"
+Log "installed $name ($commit, $flavor) -> $exe"
 
 # Record the superseded release for rollback and prune stale generations.
 # update.ps1 delegates here and repeats both steps idempotently; direct

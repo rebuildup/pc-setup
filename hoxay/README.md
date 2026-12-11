@@ -38,8 +38,8 @@ Commands run from the `hoxay/` directory; lifecycle scripts live under
 
 | Action | macOS/POSIX | Windows 11 |
 | --- | --- | --- |
-| install | `lifecycle/install.sh [--flavor electron\|native\|cpui] [ref]` | `lifecycle/install.ps1 [-Ref <ref>]` |
-| update | `lifecycle/update.sh [ref]` | `lifecycle/update.ps1 [-Ref <ref>]` |
+| install | `lifecycle/install.sh [--flavor electron\|native\|cpui] [ref]` | `lifecycle/install.ps1 [-Ref <ref>] [-Flavor electron\|native\|cpui]` |
+| update | `lifecycle/update.sh [ref]` | `lifecycle/update.ps1 [-Ref <ref>] [-Flavor <flavor>]` |
 | launch | `runtime/launch.sh` | `runtime/launch.ps1` |
 | verify | `verify.sh [--live]` | `verify.ps1 [-Live]` |
 | rollback | `lifecycle/rollback.sh` | `lifecycle/rollback.ps1` |
@@ -47,9 +47,10 @@ Commands run from the `hoxay/` directory; lifecycle scripts live under
 
 macOS stages the built `.app` into `~/Applications` so it behaves like a
 normal app (Finder, Spotlight, Launch Services, Dock). Windows keeps the
-built `win-unpacked` tree under the release dir and registers a Start Menu
-shortcut (`%APPDATA%\Microsoft\Windows\Start Menu\Programs\hoxay.lnk`)
-that tracks the selected executable.
+built `win-unpacked` (electron) or `native-dist.noindex` (native/cpui)
+tree under the release dir and registers a Start Menu shortcut
+(`%APPDATA%\Microsoft\Windows\Start Menu\Programs\hoxay.lnk`) that
+tracks the selected executable.
 
 ### Single launch candidate (macOS, rebuildup/pc-setup#479)
 
@@ -107,39 +108,42 @@ leaves `current` (and the installed app / shortcut) untouched; `rollback`
 flips the pointer back to the previous release dir, which is kept on disk,
 and re-stages it.
 
-### Build flavor (macOS)
+### Build flavor
 
-`install.sh` builds one of the backends below, recorded in `$STATE_DIR/flavor`:
+`install` builds one of the backends below, recorded in
+`$STATE_DIR/flavor`:
 
 - `electron`: `desktop:pack` bundle — the web/terminal fallback path,
   and the default for legacy installs that predate flavor recording.
-- `native` (default for fresh installs, hoxay ADR-0040): `native:pack`
+- `native` (default for fresh macOS installs, hoxay ADR-0040): `native:pack`
   bundle — the GPUI shell (`herdr-ui`) staged as `hoxay.app` by hoxay's
-  `scripts/build-native.ts`. Requires the Rust toolchain the repo
+  `scripts/build/native.ts`. Requires the Rust toolchain the repo
   `mise.toml` pins (rebuildup/hoxay#734); ad-hoc signed, local
-  distribution only.
+  distribution only. On Windows the GPUI leg is unverified
+  (rebuildup/hoxay#744), so `native` is selectable but not a default.
 - `cpui` (rebuildup/hoxay#1007, rebuildup/pc-setup#394): `native:pack
   -- --ui cpui` — the CPUI backend (`ui-cpui`). The build ships as
-  `hoxay-cpui.app` under the internal bundle id
+  `hoxay-cpui.app` / `hoxay-cpui-windows-x64` under the internal bundle id
   `com.github.rebuildup.herdr-t3.cpui` so backend outputs never collide;
-  at staging it is normalized to the product presentation — executable,
-  bundle name and display name become `hoxay`, staged as `hoxay.app` —
-  while the `.cpui` bundle id is kept internally
-  (rebuildup/hoxay#1117 product-name decision: the user launches one
-  `hoxay`, never a separate `hoxay-cpui` app).
+  it is normalized to the product presentation — on macOS the staged app
+  is `hoxay.app`, on Windows the executable is renamed to `hoxay.exe` —
+  while the `.cpui` bundle id / `ui=cpui` VERSION.txt marker is kept
+  internally (rebuildup/hoxay#1117 product-name decision: the user
+  launches one `hoxay`, never a separate `hoxay-cpui` app).
 
-Selection order: `--flavor`/`--native`/`--electron` flag, `HOXAY_FLAVOR`
-env, the recorded flavor, then the fallback — `native` when no managed
-install exists yet, `electron` when a `current` pointer predates flavor
-recording (never silently switch an existing install's backend). `update.sh` forwards its
-arguments to `install.sh`, so it keeps whichever flavor is recorded —
-passing `--flavor`/`--native`/`--electron` to `update.sh` switches
-backend deliberately. Every flavor stages the same `hoxay.app` product;
-the CPUI backend alone carries the internal `.cpui` bundle id, which the
-lifecycle helpers treat as the same managed product. `verify` reports
-the recorded flavor, checks the flavor's expected bundle id, and warns
-when the release checkout only carries another flavor's build output.
-Windows stays Electron-only until GPUI packaging exists there.
+Selection order: `--flavor`/`--native`/`--electron` flag (POSIX) or
+`-Flavor`/`-Native`/`-Electron` (Windows), `HOXAY_FLAVOR` env, the
+recorded flavor, then the fallback — `native` for a fresh macOS install,
+`electron` for a legacy managed install that predates flavor recording
+and for every Windows install without a recorded flavor (never silently
+switch an existing install's backend; ADR-0040 §4 keeps Electron
+canonical on Windows until the GPUI leg lands, hoxay#744). `update`
+forwards its arguments to `install`, so it keeps whichever flavor is
+recorded — passing a flavor flag to `update` switches backend
+deliberately. Every flavor presents the same `hoxay` product; the CPUI
+backend alone carries the internal `.cpui` identity, which the lifecycle
+helpers treat as the same managed product. `verify` reports the recorded
+flavor and checks the native bundles' `ui=` marker against it.
 
 `verify --live` additionally checks that the app process is running, the
 herdr endpoint is reachable (macOS: `~/.config/herdr/herdr.sock`; Windows:

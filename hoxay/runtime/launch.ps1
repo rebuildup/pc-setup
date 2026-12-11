@@ -22,7 +22,10 @@ $name = (Get-Content $CurrentFile -Raw).Trim()
 $release = Join-Path $StateDir "releases\$name"
 $exe = ""
 if (Test-Path $AppFile) { $exe = (Get-Content $AppFile -Raw).Trim() }
-if (-not $exe -or -not (Test-Path $exe)) { $exe = Get-BuiltExecutable $release }
+if (-not $exe -or -not (Test-Path $exe)) {
+  $Flavor = Resolve-HoxayFlavor -Fallback "electron"
+  $exe = Get-BuiltExecutable $release -Flavor $Flavor
+}
 if (-not $exe) { Die "release $name has no built app; reinstall" }
 
 $processName = Get-ProcessName $exe
