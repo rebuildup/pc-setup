@@ -66,33 +66,33 @@ url = "https://github.com/google-antigravity/antigravity-cli/releases/download/1
 url_api = "https://api.github.com/repos/google-antigravity/antigravity-cli/releases/assets/774858003"
 
 [[tools.agy]]
-version = "1.5.27"
+version = "1.5.28"
 backend = "aqua:google-antigravity/antigravity-cli"
 specifiers = ["latest"]
 
 [tools.agy."platforms.linux-x64"]
-checksum = "sha256:7265b9b1ce68fce4e5b29e12bcfbb2c67a04c675d5b1f7698ed6d693e93422d2"
+checksum = "sha256:b648a39bbab6d15c9b8516395cc59a14e39ae6c3ead23dc7f9d98cfe37371613"
 checksum_source = "mise-versions"
-url = "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.27/agy_cli_linux_x64.tar.gz"
-url_api = "https://api.github.com/repos/google-antigravity/antigravity-cli/releases/assets/852896997"
+url = "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.28/agy_cli_linux_x64.tar.gz"
+url_api = "https://api.github.com/repos/google-antigravity/antigravity-cli/releases/assets/859219671"
 
 [tools.agy."platforms.macos-arm64"]
-checksum = "sha256:911dbc2c047cda9bf7fd70e383fe4d6f6ca57d051d17104a1b357ed70ba4ac18"
+checksum = "sha256:ea9343acb68580aa320251fc4d9573fcea11d88871b7f0fb55e42037650941ca"
 checksum_source = "mise-versions"
-url = "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.27/agy_cli_mac_arm64.tar.gz"
-url_api = "https://api.github.com/repos/google-antigravity/antigravity-cli/releases/assets/852897295"
+url = "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.28/agy_cli_mac_arm64.tar.gz"
+url_api = "https://api.github.com/repos/google-antigravity/antigravity-cli/releases/assets/859220363"
 
 [tools.agy."platforms.macos-x64"]
-checksum = "sha256:b6f9534b1cf31b9c9bb9c342c6171fecbf319c789ef21ae8518325cfaf29e3f9"
+checksum = "sha256:ef2d68f91b503eef46546019098a23e657caf8156b714ae30d49d30b055a9271"
 checksum_source = "mise-versions"
-url = "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.27/agy_cli_mac_x64.tar.gz"
-url_api = "https://api.github.com/repos/google-antigravity/antigravity-cli/releases/assets/852897005"
+url = "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.28/agy_cli_mac_x64.tar.gz"
+url_api = "https://api.github.com/repos/google-antigravity/antigravity-cli/releases/assets/859219662"
 
 [tools.agy."platforms.windows-x64"]
-checksum = "sha256:594a332fc9cc3925c0f4ef2fde72e1a2f7503522cf79ae0afc135273353f2bd4"
+checksum = "sha256:bba6ae9aca8b98f09f683b0357d9819a16136c62b1a4953000ff18a27a71d5f4"
 checksum_source = "mise-versions"
-url = "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.27/agy_cli_windows_x64.zip"
-url_api = "https://api.github.com/repos/google-antigravity/antigravity-cli/releases/assets/852897311"
+url = "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.28/agy_cli_windows_x64.zip"
+url_api = "https://api.github.com/repos/google-antigravity/antigravity-cli/releases/assets/859220377"
 
 [[tools.ast-grep]]
 version = "0.51.3"
@@ -397,7 +397,7 @@ url_api = "https://api.github.com/repos/cli/cli/releases/assets/829691011"
 provenance = "github-attestations"
 
 [[tools."github:alibaba/open-code-review"]]
-version = "1.14.10"
+version = "1.14.11"
 backend = "github:alibaba/open-code-review"
 specifiers = ["latest"]
 
@@ -405,13 +405,13 @@ specifiers = ["latest"]
 asset_pattern = "opencodereview-linux-amd64"
 
 [tools."github:alibaba/open-code-review"."platforms.linux-x64"]
-checksum = "sha256:f9f94d264a238ab76b8034393cfb649dcab5f5cf1f0a9b2a75fbe2e41fd5c00f"
-url = "https://github.com/alibaba/open-code-review/releases/download/v1.14.10/opencodereview-linux-amd64"
-url_api = "https://api.github.com/repos/alibaba/open-code-review/releases/assets/854817694"
+checksum = "sha256:e8548a703915a0cb71411984a252e500b71c4d6713899fc6356b94043f7aec0b"
+url = "https://github.com/alibaba/open-code-review/releases/download/v1.14.11/opencodereview-linux-amd64"
+url_api = "https://api.github.com/repos/alibaba/open-code-review/releases/assets/860225857"
 provenance = "github-attestations"
 
 [[tools."github:alibaba/open-code-review"]]
-version = "1.14.10"
+version = "1.14.11"
 backend = "github:alibaba/open-code-review"
 specifiers = ["latest"]
 
@@ -419,13 +419,13 @@ specifiers = ["latest"]
 asset_pattern = "opencodereview-darwin-arm64"
 
 [tools."github:alibaba/open-code-review"."platforms.macos-arm64"]
-checksum = "sha256:46b1ede86557eec930968765a87ea6c82c9de86c0a8659823845d2f9fdad40da"
-url = "https://github.com/alibaba/open-code-review/releases/download/v1.14.10/opencodereview-darwin-arm64"
-url_api = "https://api.github.com/repos/alibaba/open-code-review/releases/assets/854817693"
+checksum = "sha256:9a52dc02b60cce48667041a8cb45326b3acbb20b6a8e73f19d4e5fee722bf3fa"
+url = "https://github.com/alibaba/open-code-review/releases/download/v1.14.11/opencodereview-darwin-arm64"
+url_api = "https://api.github.com/repos/alibaba/open-code-review/releases/assets/860225846"
 provenance = "github-attestations"
 
 [[tools."github:alibaba/open-code-review"]]
-version = "1.14.10"
+version = "1.14.11"
 backend = "github:alibaba/open-code-review"
 specifiers = ["latest"]
 
@@ -433,13 +433,13 @@ specifiers = ["latest"]
 asset_pattern = "opencodereview-darwin-amd64"
 
 [tools."github:alibaba/open-code-review"."platforms.macos-x64"]
-checksum = "sha256:fa8bc1c498ff8db56037f6aac3d8b70959b5eb9829cf102eb82f338aba22945a"
-url = "https://github.com/alibaba/open-code-review/releases/download/v1.14.10/opencodereview-darwin-amd64"
-url_api = "https://api.github.com/repos/alibaba/open-code-review/releases/assets/854817698"
+checksum = "sha256:a571a43e689915d2f113776e621063108d3333cde932291a0631f16810db8480"
+url = "https://github.com/alibaba/open-code-review/releases/download/v1.14.11/opencodereview-darwin-amd64"
+url_api = "https://api.github.com/repos/alibaba/open-code-review/releases/assets/860225849"
 provenance = "github-attestations"
 
 [[tools."github:alibaba/open-code-review"]]
-version = "1.14.10"
+version = "1.14.11"
 backend = "github:alibaba/open-code-review"
 specifiers = ["latest"]
 
@@ -447,9 +447,9 @@ specifiers = ["latest"]
 asset_pattern = "opencodereview-windows-amd64.exe"
 
 [tools."github:alibaba/open-code-review"."platforms.windows-x64"]
-checksum = "sha256:01e4ee0e3e1da0829177edf8f6ddb42411692ffb3e00a2f1badaaa125823b6b3"
-url = "https://github.com/alibaba/open-code-review/releases/download/v1.14.10/opencodereview-windows-amd64.exe"
-url_api = "https://api.github.com/repos/alibaba/open-code-review/releases/assets/854817696"
+checksum = "sha256:935637562c6bceac21d8d922287cbed5207fff3d05dbd9e9c1a18c0a6b250390"
+url = "https://github.com/alibaba/open-code-review/releases/download/v1.14.11/opencodereview-windows-amd64.exe"
+url_api = "https://api.github.com/repos/alibaba/open-code-review/releases/assets/860225844"
 provenance = "github-attestations"
 
 [[tools."github:anomalyco/opencode"]]
@@ -934,7 +934,7 @@ url = "https://nodejs.org/dist/v26.15.0/node-v26.15.0-win-x64.zip"
 
 [[tools."npm:@deepseek-ai/dsh"]]
 version = "0.2.0-rc.2"
-aube = { path = ".mise/locks/mise.global/npm-deepseek-ai-dsh/0.2.0-rc.2", digest = "sha256:d7706e58c01a85fb78d52d695e197b72ebac2a710524bc597d32b138b283f6ca" }
+aube = { path = ".mise/locks/mise.global/npm-deepseek-ai-dsh/0.2.0-rc.2", digest = "sha256:4082e4ee07e7862e0e3f412a5baeb8800da852463668d1e2b1e4f6dbfc56c160" }
 backend = "npm:@deepseek-ai/dsh"
 specifiers = ["0.2.0-rc.2"]
 
@@ -951,33 +951,33 @@ backend = "npm:knip"
 specifiers = ["latest"]
 
 [[tools.oh-my-pi]]
-version = "19.4.10"
+version = "19.4.11"
 backend = "github:can1357/oh-my-pi"
 specifiers = ["latest"]
 
 [tools.oh-my-pi."platforms.linux-x64"]
-checksum = "sha256:1c96e9e542a88e4aa71af4b4c2c74066956b96b348a951199bbb437f94c41c18"
+checksum = "sha256:677e13a5741fbb7b5485799f90e2c5493d3aec9cc22ccb98bd8fe81cdac344e7"
 checksum_source = "mise-versions"
-url = "https://github.com/can1357/oh-my-pi/releases/download/v19.4.10/omp-linux-x64"
-url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/857167270"
+url = "https://github.com/can1357/oh-my-pi/releases/download/v19.4.11/omp-linux-x64"
+url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/858993867"
 
 [tools.oh-my-pi."platforms.macos-arm64"]
-checksum = "sha256:d958bb3fa8719de2a32f58a62eb5403ac5a05fd77f90eb9dc14cb6d17bfd3539"
+checksum = "sha256:b2cb2aed409ab30401184704272f90d4d924cc0b0f8f51867a182d90df60c5a5"
 checksum_source = "mise-versions"
-url = "https://github.com/can1357/oh-my-pi/releases/download/v19.4.10/omp-darwin-arm64"
-url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/857167259"
+url = "https://github.com/can1357/oh-my-pi/releases/download/v19.4.11/omp-darwin-arm64"
+url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/858993876"
 
 [tools.oh-my-pi."platforms.macos-x64"]
-checksum = "sha256:1f290e3e1e8193a0ff2abd4f66722a8a6ed5ff11c9e8526a9b3b59680caae17e"
+checksum = "sha256:dcc0dad42eb01df9704f6ba697c2cc56d15b1e439d492ff77d3df7eaa3aae07d"
 checksum_source = "mise-versions"
-url = "https://github.com/can1357/oh-my-pi/releases/download/v19.4.10/omp-darwin-x64"
-url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/857167262"
+url = "https://github.com/can1357/oh-my-pi/releases/download/v19.4.11/omp-darwin-x64"
+url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/858993873"
 
 [tools.oh-my-pi."platforms.windows-x64"]
-checksum = "sha256:27b0b67841472c92d8708149e4e0e64f800035ad2ecb2d7f15bd581d3f3d5b42"
+checksum = "sha256:04b28ce6f7dc97d632b3bd88fff588d56250c4a6b37df0d926ce934ef809c016"
 checksum_source = "mise-versions"
-url = "https://github.com/can1357/oh-my-pi/releases/download/v19.4.10/omp-windows-x64.exe"
-url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/857167272"
+url = "https://github.com/can1357/oh-my-pi/releases/download/v19.4.11/omp-windows-x64.exe"
+url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/858993861"
 
 [[tools.oxlint]]
 version = "1.97.0"
