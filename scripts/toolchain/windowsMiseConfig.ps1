@@ -14,6 +14,18 @@
 #     lookup fails there. Rewriting it to the `%MISE_CREDENTIAL_HOST%` form is
 #     the only difference the two platforms need.
 #
+#   * mise installs `npm:` tools with its embedded aube package manager, whose
+#     default isolated linker links every dependency through a junction under
+#     `node_modules`. Windows RedirectionGuard refuses to traverse user-created
+#     junctions ("the path cannot be traversed because it contains an untrusted
+#     mount point"), so the installed CLI starts and then fails to resolve its
+#     own optional dependency (devin, dsh). aube's `nodeLinker = "hoisted"`
+#     writes real directories instead, and it keeps aube's supply-chain checks
+#     active, unlike switching `npm.package_manager` to npm. The companion
+#     `~/.config/aube/config.toml` is rendered by
+#     Set-WindowsAubeNodeLinker below and written by
+#     scripts/toolchain/applyGlobalMise.ps1.
+#
 # History: this renderer used to inject `disable_tools = ["rust"]` so Windows
 # never let mise touch the (assumed) standalone rustup installation. That machine
 # had no standalone rustup, so the guard only hid mise's own rustup + stable
@@ -62,6 +74,95 @@ function Set-WindowsCredentialCommand {
     # No credential_command in the source means no policy to apply here; the
     # renderer must not invent one.
     if (-not $rewritten) { return $Text }
+
+    return ($lines -join $newline)
+}
+
+# aube reads its user config from a fixed place: XDG_CONFIG_HOME wins when it
+# is set, otherwise the Windows default is the user profile's `.config`
+# directory, the same resolution the sibling tools of this family use
+# (dotfiles script/guard-sync.ts). The apply script and the verify script must
+# resolve the same path, or the apply writes a file the verify never reads and
+# the machine reports the breakage forever.
+# PC_SETUP_AUBE_CONFIG_FILE lets the contract tests address a temp file
+# instead of the runner's own user config.
+function Get-AubeConfigPath {
+    [CmdletBinding()]
+    param()
+
+    if ($env:PC_SETUP_AUBE_CONFIG_FILE) { return $env:PC_SETUP_AUBE_CONFIG_FILE }
+    if ($env:XDG_CONFIG_HOME) {
+        return (Join-Path (Join-Path $env:XDG_CONFIG_HOME 'aube') 'config.toml')
+    }
+    # The user profile on Windows, the home directory elsewhere: the same
+    # default the sibling tools of this family use (dotfiles
+    # script/guard-sync.ts).
+    $profile = if ($env:USERPROFILE) { $env:USERPROFILE } elseif ($env:HOME) { $env:HOME } else { $HOME }
+    return (Join-Path (Join-Path (Join-Path $profile '.config') 'aube') 'config.toml')
+}
+
+# The npm: tools this repository declares. A mise key is `npm:<package>` and
+# the package may carry a scope (`npm:@scope/name`), so the keys are read from
+# the `[tools]` section of the shared config instead of being guessed. Only
+# the top-level `[tools]` table holds them; a `[tools."..."]` table names a
+# single tool and is not a declaration list.
+function Get-MiseNpmToolKeys {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [string]$Path
+    )
+
+    $keys = [System.Collections.Generic.List[string]]::new()
+    $inTools = $false
+    foreach ($line in [System.IO.File]::ReadAllLines($Path)) {
+        $trimmed = $line.Trim()
+        if ($trimmed.StartsWith('[')) {
+            $inTools = ($trimmed -eq '[tools]')
+            continue
+        }
+        if (-not $inTools) { continue }
+        if ($trimmed -match '^"?(npm:[^"]+?)"?\s*=') { $keys.Add($Matches[1]) }
+    }
+    return $keys
+}
+
+# aube reads user settings from `~/.config/aube/config.toml`; the embedded
+# installer mise uses honours that file. Only a top-level key is meaningful:
+# once a `[table]` header has appeared, later keys belong to that table, so a
+# table-scoped `nodeLinker` is left alone. Windows needs `hoisted` because
+# RedirectionGuard blocks traversal of the junctions the isolated linker
+# creates (see the header). The function is idempotent and preserves every
+# unrelated line.
+function Set-WindowsAubeNodeLinker {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [AllowEmptyString()]
+        [string]$Text
+    )
+
+    $newline = if ($Text.Contains("`r`n")) { "`r`n" } else { "`n" }
+    $setting = 'nodeLinker = "hoisted"'
+    $lines = [System.Collections.Generic.List[string]]($Text -split "`r?`n")
+
+    $inTable = $false
+    $replaced = $false
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        if ($lines[$i] -match '^\s*\[') {
+            $inTable = $true
+            continue
+        }
+        if (-not $inTable -and $lines[$i] -match '^\s*node[-_]?linker\s*=') {
+            $lines[$i] = $setting
+            $replaced = $true
+        }
+    }
+
+    if (-not $replaced) {
+        # A top-level key must precede the first table header, so prepend.
+        $lines.Insert(0, $setting)
+    }
 
     return ($lines -join $newline)
 }

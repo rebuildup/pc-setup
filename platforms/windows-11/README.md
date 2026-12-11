@@ -209,9 +209,7 @@ pwsh -NoProfile -File platforms/windows-11/tests/testWatchdogContract.ps1
 
 `~/.dotfiles` のcheckout自体はmiseが用意する。
 
-Windows nativeのsymlink adapterはまだcanonical化していないため、root mise taskはWindowsではmachine tool/app setupまでで止める。
-
-現時点のuser-level agent/dotfiles設定はWSL側をcanonicalとし、Windows native adapter完成後に同じsource of truthを接続する。
+`platforms/windows-11/converge.ps1` は `~/.dotfiles` をfast-forwardした後、`script/link.ps1 -Apply` でuser-level configをlinkする。adapterはadoption-firstで、既存のfile/directoryや異なるsymlinkを置き換えず、未作成のentryだけをlinkする。`link.ps1` の失敗 (missing script / real anomaly) はconvergeの `dotfiles-link` errorとして記録する。WSL側をcanonicalとはしない。
 
 例外として、統一 `agent` ランチャー（rebuildup/dotfiles PR #46）はBun + TypeScriptの単一実装（`script/agent.ts`）でWindows nativeを直接サポートする。symlink不要で、以下で起動できる:
 
@@ -318,7 +316,7 @@ portable secretはInfisicalがsource of truth。Tailscale provisioning の provi
   - `Program Files` の `node` (=`corepack` を含む)、`chocolatey\bin` (=`choco` / `sops` / `terraform` を含む)、`coreutils\bin` は保持。
   - `Program Files` の `gh` / `nvim` は mise が全コマンドを提供するため除去対象。
   - `%APPDATA%\npm` の `claude.cmd`、`%USERPROFILE%\.local\bin` の `claude.exe`、`%USERPROFILE%\.bun\bin`: ほかの npm / bun global package と同じディレクトリにあるため、PATH entry の削除では解消できない。個別に uninstall する場合は各 package manager の操作として別途行う。
-  - `WindowsApps` (App execution alias) と `WinGet\Links`: GUI アプリや vendor updater が使う。`mise` 本体は `WinGet\Links` から解決される。
+  - `WindowsApps` (App execution alias) と `WinGet\Links`: GUI アプリや vendor updater が使う。WinGet の mise は `WinGet\Links\mise.exe` が symlink であり、ここから解決すると Windows の reparse point trust check に拒否されて `os error 448: untrusted mount point` で mise 管理 tool 全体が落ちる (SSH session で観測)。実体への hardlink (`%USERPROFILE%\.local\bin\mise.exe`) を `WinGet\Links` より前の PATH に置き、`mise` 本体を hardlink 経由で解決させる。`verify.ps1` は PATH で勝った mise が reparse point でないことを確認する。
 - `verify.ps1` の "Tool ownership" は、activation 済み shell で mise が勝つこと (FAIL)、非 activation で mise の外に解決されるもの (FAIL、名前と解決先を列挙し `mise-path-ownership.ps1` を案内)、`mise which` が実在する binary を指すこと、version を確認する。shim だけが残って tool が宣言されていない orphan shim も WARN にする。
 
 ### PATH の一本化 (`mise-path-ownership.ps1`)
@@ -361,6 +359,17 @@ pwsh -NoProfile -File platforms/windows-11/paths/userPath.ps1 -Restore <backup-f
 - 同じ壊れ方は devin 固有ではない。別ツールで内部依存ディレクトリを削除すると同じ失敗が再現し、`playwright` でも確認した。
 - `mise install <tool>` はこれを修復しない ("already installed" と判断する)。修復は `mise install <key> --force` で行う。
 - 失敗時は mise key と実行したコマンド、終了コード、出力の先頭を表示する。
+
+### npm backend の linker (`~/.config/aube/config.toml`)
+
+mise の `npm:` backend は embedded aube でinstallし、aubeの既定 (`nodeLinker = "isolated"`) は `node_modules` の依存をjunctionでlinkする。Windows RedirectionGuardはuserが作成したjunctionのtraversalを拒否するため、install自体は成功しても起動時にoptional dependencyを解決できず、次の形で壊れる。
+
+- `devin --version` → `the devin-win32-x64 package is not installed`
+- `dsh --version` → `Cannot find package '@deepseek-ai/dsh-app-boot'`
+
+`scripts/toolchain/applyGlobalMise.ps1` はinstall前に `~/.config/aube/config.toml` のtop-level `nodeLinker` を `"hoisted"` に揃える (他settingは保持する)。hoisted linkerは実directoryを使うためjunctionを作らず、`npm.package_manager` をnpmへ切り替える場合と違ってaubeのsupply-chain checkを無効化しない。既存installは設定変更だけでは再linkされない (`mise install` は導入済みtoolを "already installed" と判定する) ため、applyはlinkerを書き換えたときだけ宣言済み `npm:` tool を `mise install --force` で作り直す。個別toolの修復だけが必要なら `mise install <key> --force` を実行する。
+
+`~/.config/aube/config.toml` のpath解決は apply と verify が同じ helper (`Get-AubeConfigPath`) を使う。XDG_CONFIG_HOME があればそれを、無ければ user profile の `.config` を使う。
 
 ### Legacy `%USERPROFILE%\.rustup` / `%USERPROFILE%\.cargo` (removed; historical migration evidence)
 

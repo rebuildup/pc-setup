@@ -227,6 +227,39 @@ function Test-ManagedGlobalMiseConfig {
         Write-Ok 'machine-global mise config matches the rendered repository config'
     }
 
+    # mise's npm backend installs through aube, and aube's isolated linker
+    # creates junctions that Windows RedirectionGuard refuses to traverse, so
+    # `devin` and `dsh` install successfully and then fail to resolve their own
+    # dependencies (ADR-0025). The key lives outside this repository, so its
+    # drift is checked here instead of comparing repository files. The path is
+    # resolved by the same helper the apply script uses, so the two can never
+    # address different files.
+    $aubeConfig = Get-AubeConfigPath
+    if (-not (Test-Path -LiteralPath $aubeConfig)) {
+        $aubeDetail = "aube config missing at $aubeConfig; npm: tools will install with the isolated linker and fail at run time"
+        if ($isAdopted) {
+            Write-Fail ($aubeDetail + ' Run scripts/toolchain/applyGlobalMise.ps1.')
+        }
+        else {
+            Write-WarnLocal ($aubeDetail + " Not treated as a failure because $why.")
+        }
+    }
+    else {
+        $aubeActual = [System.IO.File]::ReadAllText($aubeConfig)
+        if ((Set-WindowsAubeNodeLinker -Text $aubeActual) -cne $aubeActual) {
+            $aubeDetail = "aube config at $aubeConfig does not select the hoisted linker; npm: tools such as devin and dsh will fail at run time"
+            if ($isAdopted) {
+                Write-Fail ($aubeDetail + ' Run scripts/toolchain/applyGlobalMise.ps1.')
+            }
+            else {
+                Write-WarnLocal ($aubeDetail + " Not treated as a failure because $why.")
+            }
+        }
+        else {
+            Write-Ok 'aube config selects the hoisted linker'
+        }
+    }
+
     # The lock is what `mise install --locked` resolves from. A stale copy pins
     # versions the repository no longer declares.
     $lockSource = Join-Path $RepoRoot 'mise.global.lock'
@@ -249,6 +282,41 @@ function Test-ManagedGlobalMiseConfig {
     }
     else {
         Write-Ok 'machine-global mise lock matches the repository lock'
+    }
+
+    # `mise install --locked` resolves every tool from the committed lock. A
+    # machine-local config (config.local.toml) that pins a tool version the
+    # lock does not carry makes that install fail, and the machine then cannot
+    # converge at all: the local pin resolves under the tool's backend key
+    # (`aqua:ast-grep/ast-grep`), which the lock does not have. The dry run
+    # reports the same failure without touching the machine.
+    #
+    # It runs from the home directory on purpose: this repository declares
+    # project-scoped tools of its own, and those are resolved from the
+    # project's config, not from the machine-global lock.
+    $previousPreference = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    Push-Location $HOME
+    try {
+        $lockedResolve = @(& mise install --locked --dry-run 2>&1)
+        $lockedExit = $LASTEXITCODE
+    }
+    finally {
+        Pop-Location
+        $ErrorActionPreference = $previousPreference
+    }
+    if ($lockedExit -ne 0) {
+        $reason = (@($lockedResolve | Select-Object -First 3) -join ' ') -replace '\s+', ' '
+        $detail = "the committed lock does not resolve the declared tools: $reason."
+        if ($isAdopted) {
+            Write-Fail ($detail + ' A machine-local mise config (for example config.local.toml) that pins a tool version the committed lock does not carry breaks `mise install --locked`; drop the local pin or make it match the lock.')
+        }
+        else {
+            Write-WarnLocal ($detail + " Not treated as a failure because $why.")
+        }
+    }
+    else {
+        Write-Ok 'the committed lock resolves every declared tool'
     }
 }
 
@@ -349,6 +417,28 @@ elseif (-not $pwshIsCanonical) {
 }
 else {
     Write-Ok "pwsh -> $pwshResolved"
+}
+
+Write-Host "`nmise binary resolution (no reparse point on the winning copy)"
+# The WinGet package installs mise as a symlink under WinGet\Links. Windows
+# applies a trust check to reparse points, and a context that refuses to
+# traverse an untrusted mount point then fails with "os error 448: untrusted
+# mount point" (the redirection trust mitigation), which takes down every
+# mise-managed tool at once, most visibly in an SSH session. The maintained
+# machine therefore keeps a hardlink to the real mise.exe earlier on PATH
+# (%USERPROFILE%\.local\bin\mise.exe), and a hardlink is not a reparse point.
+$miseCommand = Get-Command mise -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+if (-not $miseCommand) {
+    Write-Fail 'mise does not resolve on PATH'
+}
+else {
+    $miseItem = Get-Item -LiteralPath $miseCommand.Source -Force -ErrorAction SilentlyContinue
+    if ($miseItem -and $miseItem.LinkType) {
+        Write-Fail "mise resolves through a $($miseItem.LinkType) at $($miseCommand.Source); a reparse point Windows refuses to traverse fails with 'os error 448: untrusted mount point' and takes every mise-managed tool down in SSH sessions. Keep a hardlink to the real mise.exe earlier on PATH (for example %USERPROFILE%\.local\bin\mise.exe)."
+    }
+    else {
+        Write-Ok "mise -> $($miseCommand.Source) (not a reparse point)"
+    }
 }
 
 Write-Host "`nUser PATH (ADR-0021: mise shims only, no legacy Rust proxy home)"
@@ -677,6 +767,7 @@ foreach ($n in $Names) {
             @{ key = 'codex';       command = 'codex';    args = @('--version') },
             @{ key = 'github:anomalyco/opencode'; command = 'opencode'; args = @('--version') },
             @{ key = 'npm:devin';   command = 'devin';    args = @('--version') },
+            @{ key = 'npm:knip';    command = 'knip';     args = @('--version') },
             @{ key = 'github:earendil-works/pi'; command = 'pi'; args = @('--version') },
             @{ key = 'npm:@deepseek-ai/dsh'; command = 'dsh'; args = @('--version') },
             @{ key = 'worktrunk';   command = 'wt';       args = @('--version') },
