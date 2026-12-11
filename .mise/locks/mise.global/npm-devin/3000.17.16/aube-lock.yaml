@@ -1,0 +1,85 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .:
+    dependencies:
+      devin:
+        specifier: 3000.17.16
+        version: 3000.17.16
+
+packages:
+
+  devin-darwin-arm64@3000.17.16-darwin-arm64:
+    resolution: {integrity: sha512-tLAdkIKJRWouWu+AZNlJ2pIEyZrrWgAbp1Xh1+m2tutxAgJStlMMdnxc1l0bWTKg6OOzU4fNrEU0laIVo2JF6A==}
+    cpu: [arm64]
+    os: [darwin]
+    aliasOf: devin
+
+  devin-darwin-x64@3000.17.16-darwin-x64:
+    resolution: {integrity: sha512-MI6bBla/y0C7CY+quYWu8i7FYTB9qD22xi6g2XkO9alONicBQkd8BoikGPfnefCgwJxR/8Aa2Xh8dQmJbKvgoA==}
+    cpu: [x64]
+    os: [darwin]
+    aliasOf: devin
+
+  devin-linux-arm64@3000.17.16-linux-arm64:
+    resolution: {integrity: sha512-Uzr0m+FV8/rQ3QcM/bzSd/tu8bND08s4z2/hgYJCeDUJ/YQqA1Srno+0x6Nup8MQ0hH/84KhySK2zaaw4J+lAw==}
+    cpu: [arm64]
+    os: [linux]
+    aliasOf: devin
+
+  devin-linux-x64@3000.17.16-linux-x64:
+    resolution: {integrity: sha512-03oBeZkKYXB27ybP/EusVAwyGgylMXePzN79h2IWyknL15oKIfg56QpJK7z+MLx/Qbh5qGAA2yJFWXg58nnfjg==}
+    cpu: [x64]
+    os: [linux]
+    aliasOf: devin
+
+  devin-win32-arm64@3000.17.16-win32-arm64:
+    resolution: {integrity: sha512-CvoTmg3Tj5F3N17faueiVAcPPlZ6pEXOlZgEOljhYKw9SuUmQDuide2Dn2MQZIcNJ2/n+wK5OxsNMDh9uGU8gw==}
+    cpu: [arm64]
+    os: [win32]
+    aliasOf: devin
+
+  devin-win32-x64@3000.17.16-win32-x64:
+    resolution: {integrity: sha512-trr8KtnnXnaUMR38sZTUfrFrf83zmFaAYkzz5qGsT7tszpKJ61Cvf+1yfJbVIWjIE3cU21NAS5OWunXCnuNR1A==}
+    cpu: [x64]
+    os: [win32]
+    aliasOf: devin
+
+  devin@3000.17.16:
+    resolution: {integrity: sha512-RUxdTMDlOYVwZhLXra0LNTeNTyaj6Fu/HA4zJ3Lf0NjbjgV+mMb2DKr2V00uLE8gS02+mRQJpwCmsyvBr/kZww==}
+    engines: {node: '>=16'}
+    hasBin: true
+
+snapshots:
+
+  devin-darwin-arm64@3000.17.16-darwin-arm64:
+    optional: true
+
+  devin-darwin-x64@3000.17.16-darwin-x64:
+    optional: true
+
+  devin-linux-arm64@3000.17.16-linux-arm64:
+    optional: true
+
+  devin-linux-x64@3000.17.16-linux-x64:
+    optional: true
+
+  devin-win32-arm64@3000.17.16-win32-arm64:
+    optional: true
+
+  devin-win32-x64@3000.17.16-win32-x64:
+    optional: true
+
+  devin@3000.17.16:
+    optionalDependencies:
+      devin-darwin-arm64: 3000.17.16-darwin-arm64
+      devin-darwin-x64: 3000.17.16-darwin-x64
+      devin-linux-arm64: 3000.17.16-linux-arm64
+      devin-linux-x64: 3000.17.16-linux-x64
+      devin-win32-arm64: 3000.17.16-win32-arm64
+      devin-win32-x64: 3000.17.16-win32-x64

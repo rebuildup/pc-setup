@@ -223,33 +223,33 @@ checksum = "sha256:3c081c73865e7a3453a9d514cc2ba3d699880621bcf67bb17241ff5194cb1
 url = "https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/bun-windows-x64-baseline.zip"
 
 [[tools.claude]]
-version = "2.1.340"
+version = "2.1.341"
 backend = "aqua:anthropics/claude-code"
 specifiers = ["latest"]
 
 [tools.claude."platforms.linux-x64"]
-checksum = "sha256:78d0fe2d0c5ce23278fff9b14e3cb1e907f3bbc4026d3538c41d6e12c099aecd"
+checksum = "sha256:524fc7cbeff59b7a862634f3aabe953f3597c8c381fab92e1ffaf06e149c483f"
 checksum_source = "mise-versions"
-url = "https://github.com/anthropics/claude-code/releases/download/v2.1.340/claude-linux-x64.tar.gz"
-url_api = "https://api.github.com/repos/anthropics/claude-code/releases/assets/852097835"
+url = "https://github.com/anthropics/claude-code/releases/download/v2.1.341/claude-linux-x64.tar.gz"
+url_api = "https://api.github.com/repos/anthropics/claude-code/releases/assets/856635621"
 
 [tools.claude."platforms.macos-arm64"]
-checksum = "sha256:96fda964ffca41146d3e370ea55be15e773c1f4654587abd6122a9bc686b6a22"
+checksum = "sha256:9a5058c7230d88e2fcfa19626412f52a3b678d59d8fbeff67a7b0984739544ee"
 checksum_source = "mise-versions"
-url = "https://github.com/anthropics/claude-code/releases/download/v2.1.340/claude-darwin-arm64.tar.gz"
-url_api = "https://api.github.com/repos/anthropics/claude-code/releases/assets/852097227"
+url = "https://github.com/anthropics/claude-code/releases/download/v2.1.341/claude-darwin-arm64.tar.gz"
+url_api = "https://api.github.com/repos/anthropics/claude-code/releases/assets/856634957"
 
 [tools.claude."platforms.macos-x64"]
-checksum = "sha256:3b1f02f03eff678b5b7b03ffff5dda18cab9eba0dd75029395e6807dcc0922a5"
+checksum = "sha256:1765e36a90c770114ea359c1f1a3a90e6796ffe57e00b11653494c3e6393b8ac"
 checksum_source = "mise-versions"
-url = "https://github.com/anthropics/claude-code/releases/download/v2.1.340/claude-darwin-x64.tar.gz"
-url_api = "https://api.github.com/repos/anthropics/claude-code/releases/assets/852097216"
+url = "https://github.com/anthropics/claude-code/releases/download/v2.1.341/claude-darwin-x64.tar.gz"
+url_api = "https://api.github.com/repos/anthropics/claude-code/releases/assets/856634961"
 
 [tools.claude."platforms.windows-x64"]
-checksum = "sha256:1b8b1b7f29a5552214b573c20f165f7e0c5abc7c49b3ab949a4327d5607cadeb"
+checksum = "sha256:0d3ac5f85b927077275390782d02f9b4e79590a6523e6d85d0386add76fbe652"
 checksum_source = "mise-versions"
-url = "https://github.com/anthropics/claude-code/releases/download/v2.1.340/claude-win32-x64.zip"
-url_api = "https://api.github.com/repos/anthropics/claude-code/releases/assets/852097869"
+url = "https://github.com/anthropics/claude-code/releases/download/v2.1.341/claude-win32-x64.zip"
+url_api = "https://api.github.com/repos/anthropics/claude-code/releases/assets/856635660"
 
 [[tools.codex]]
 version = "0.175.0"
@@ -453,7 +453,7 @@ url_api = "https://api.github.com/repos/alibaba/open-code-review/releases/assets
 provenance = "github-attestations"
 
 [[tools."github:anomalyco/opencode"]]
-version = "2.5.0"
+version = "2.5.1"
 backend = "github:anomalyco/opencode"
 specifiers = ["2"]
 
@@ -461,13 +461,13 @@ specifiers = ["2"]
 asset_pattern = "opencode-linux-x64.tar.gz"
 
 [tools."github:anomalyco/opencode"."platforms.linux-x64"]
-checksum = "sha256:2f98ccdfaeb230b02cefc2088cf550bd35bc4e25118d1e4def4da953acd3e128"
-url = "https://github.com/anomalyco/opencode/releases/download/v2.5.0/opencode-linux-x64.tar.gz"
-url_api = "https://api.github.com/repos/anomalyco/opencode/releases/assets/853853786"
+checksum = "sha256:44fb9fb3de611c98ea42a1f5b5fc016952044f69afafd392b86f867b64291def"
+url = "https://github.com/anomalyco/opencode/releases/download/v2.5.1/opencode-linux-x64.tar.gz"
+url_api = "https://api.github.com/repos/anomalyco/opencode/releases/assets/857160877"
 provenance = "github-attestations"
 
 [[tools."github:anomalyco/opencode"]]
-version = "2.5.0"
+version = "2.5.1"
 backend = "github:anomalyco/opencode"
 specifiers = ["2"]
 
@@ -475,13 +475,13 @@ specifiers = ["2"]
 asset_pattern = "opencode-darwin-arm64.zip"
 
 [tools."github:anomalyco/opencode"."platforms.macos-arm64"]
-checksum = "sha256:992307bd3be830513e7b4825865e2b73b26f246231aec5fe13f21f09297744e8"
-url = "https://github.com/anomalyco/opencode/releases/download/v2.5.0/opencode-darwin-arm64.zip"
-url_api = "https://api.github.com/repos/anomalyco/opencode/releases/assets/853849683"
+checksum = "sha256:f24bb17c7176a9064827b5098d953583aed4df89b01432ae99abfe3e6068e5ca"
+url = "https://github.com/anomalyco/opencode/releases/download/v2.5.1/opencode-darwin-arm64.zip"
+url_api = "https://api.github.com/repos/anomalyco/opencode/releases/assets/857158331"
 provenance = "github-attestations"
 
 [[tools."github:anomalyco/opencode"]]
-version = "2.5.0"
+version = "2.5.1"
 backend = "github:anomalyco/opencode"
 specifiers = ["2"]
 
@@ -489,13 +489,13 @@ specifiers = ["2"]
 asset_pattern = "opencode-darwin-x64.zip"
 
 [tools."github:anomalyco/opencode"."platforms.macos-x64"]
-checksum = "sha256:521fc6ab35719bae8a7e2713f7ad990db857b1798b324dce88e49923890cbaf6"
-url = "https://github.com/anomalyco/opencode/releases/download/v2.5.0/opencode-darwin-x64.zip"
-url_api = "https://api.github.com/repos/anomalyco/opencode/releases/assets/853849677"
+checksum = "sha256:efc0f085c91830c1de26c9022b1e0f4e620695a66f0ff4dc6070afa0236d14a2"
+url = "https://github.com/anomalyco/opencode/releases/download/v2.5.1/opencode-darwin-x64.zip"
+url_api = "https://api.github.com/repos/anomalyco/opencode/releases/assets/857158330"
 provenance = "github-attestations"
 
 [[tools."github:anomalyco/opencode"]]
-version = "2.5.0"
+version = "2.5.1"
 backend = "github:anomalyco/opencode"
 specifiers = ["2"]
 
@@ -503,13 +503,13 @@ specifiers = ["2"]
 asset_pattern = "opencode-windows-x64.zip"
 
 [tools."github:anomalyco/opencode"."platforms.windows-x64"]
-checksum = "sha256:fd11c8b03af5d443ffea1173b4e991e91aedafcc34005d2580cc51fbe1a35ed6"
-url = "https://github.com/anomalyco/opencode/releases/download/v2.5.0/opencode-windows-x64.zip"
-url_api = "https://api.github.com/repos/anomalyco/opencode/releases/assets/853854166"
+checksum = "sha256:0072544b2a8bc9c8abbd866c7989bf41e70e8ff003b077acec8edbe63e7fe430"
+url = "https://github.com/anomalyco/opencode/releases/download/v2.5.1/opencode-windows-x64.zip"
+url_api = "https://api.github.com/repos/anomalyco/opencode/releases/assets/857161350"
 provenance = "github-attestations"
 
 [[tools."github:earendil-works/pi"]]
-version = "1.8.0"
+version = "1.9.0"
 backend = "github:earendil-works/pi"
 specifiers = ["latest"]
 
@@ -517,13 +517,13 @@ specifiers = ["latest"]
 asset_pattern = "pi-linux-x64.tar.gz"
 
 [tools."github:earendil-works/pi"."platforms.linux-x64"]
-checksum = "sha256:acb943e33e71fe6f4db786f869724d3f43fa20dccac5d6b6b7e0d7461831a2f0"
+checksum = "sha256:fd0226bf0c1d11de33d7915d61fabc06f06c0549e9a5f2d4d936636a0293e842"
 checksum_source = "mise-versions"
-url = "https://github.com/earendil-works/pi/releases/download/v1.8.0/pi-linux-x64.tar.gz"
-url_api = "https://api.github.com/repos/earendil-works/pi/releases/assets/827051935"
+url = "https://github.com/earendil-works/pi/releases/download/v1.9.0/pi-linux-x64.tar.gz"
+url_api = "https://api.github.com/repos/earendil-works/pi/releases/assets/857194989"
 
 [[tools."github:earendil-works/pi"]]
-version = "1.8.0"
+version = "1.9.0"
 backend = "github:earendil-works/pi"
 specifiers = ["latest"]
 
@@ -531,13 +531,13 @@ specifiers = ["latest"]
 asset_pattern = "pi-darwin-arm64.tar.gz"
 
 [tools."github:earendil-works/pi"."platforms.macos-arm64"]
-checksum = "sha256:d5e34f47eea56ec0aad6ef1a3bebb7256dc33392cae5b642f51a35a8443604c4"
+checksum = "sha256:44f7e12c56ab2e444014dfc1ac5356be074f035d581da2b308514216aa2d38b9"
 checksum_source = "mise-versions"
-url = "https://github.com/earendil-works/pi/releases/download/v1.8.0/pi-darwin-arm64.tar.gz"
-url_api = "https://api.github.com/repos/earendil-works/pi/releases/assets/827051933"
+url = "https://github.com/earendil-works/pi/releases/download/v1.9.0/pi-darwin-arm64.tar.gz"
+url_api = "https://api.github.com/repos/earendil-works/pi/releases/assets/857194988"
 
 [[tools."github:earendil-works/pi"]]
-version = "1.8.0"
+version = "1.9.0"
 backend = "github:earendil-works/pi"
 specifiers = ["latest"]
 
@@ -545,13 +545,13 @@ specifiers = ["latest"]
 asset_pattern = "pi-darwin-x64.tar.gz"
 
 [tools."github:earendil-works/pi"."platforms.macos-x64"]
-checksum = "sha256:54f3bfabcac202c0787aa80e5948798e4d35afeed8e492dab8e11e1cad21eccb"
+checksum = "sha256:e19cb8c6e05d7278af059d715027355962b886bea9d56b5f828a77d8df7a04b5"
 checksum_source = "mise-versions"
-url = "https://github.com/earendil-works/pi/releases/download/v1.8.0/pi-darwin-x64.tar.gz"
-url_api = "https://api.github.com/repos/earendil-works/pi/releases/assets/827051929"
+url = "https://github.com/earendil-works/pi/releases/download/v1.9.0/pi-darwin-x64.tar.gz"
+url_api = "https://api.github.com/repos/earendil-works/pi/releases/assets/857194990"
 
 [[tools."github:earendil-works/pi"]]
-version = "1.8.0"
+version = "1.9.0"
 backend = "github:earendil-works/pi"
 specifiers = ["latest"]
 
@@ -559,10 +559,10 @@ specifiers = ["latest"]
 asset_pattern = "pi-windows-x64.zip"
 
 [tools."github:earendil-works/pi"."platforms.windows-x64"]
-checksum = "sha256:0281e77aa0f6f0c7d7dbdc06dd1506595641fc33668bade8ab5e319d686ed879"
+checksum = "sha256:932913987c410707e6c9f6aed63492d5ef12415ff1a07507f4d8bb913d500d2e"
 checksum_source = "mise-versions"
-url = "https://github.com/earendil-works/pi/releases/download/v1.8.0/pi-windows-x64.zip"
-url_api = "https://api.github.com/repos/earendil-works/pi/releases/assets/827052045"
+url = "https://github.com/earendil-works/pi/releases/download/v1.9.0/pi-windows-x64.zip"
+url_api = "https://api.github.com/repos/earendil-works/pi/releases/assets/857195099"
 
 [[tools."github:herdrdev/herdr"]]
 version = "0.9.5"
@@ -751,7 +751,7 @@ url = "https://github.com/rebuildup/res/releases/download/v0.1.13/res-aarch64-ap
 url_api = "https://api.github.com/repos/rebuildup/res/releases/assets/840076004"
 
 [[tools."github:rebuildup/skill-graph"]]
-version = "0.6.0"
+version = "1.0.1"
 backend = "github:rebuildup/skill-graph"
 specifiers = ["latest"]
 
@@ -759,13 +759,13 @@ specifiers = ["latest"]
 asset_pattern = "skill-graph-x86_64-unknown-linux-gnu.tar.gz"
 
 [tools."github:rebuildup/skill-graph"."platforms.linux-x64"]
-checksum = "sha256:87a6cff463fde52b26068d0b2a839bfeccf80372981a6512e2841ff1e35fe07f"
-url = "https://github.com/rebuildup/skill-graph/releases/download/v0.6.0/skill-graph-x86_64-unknown-linux-gnu.tar.gz"
-url_api = "https://api.github.com/repos/rebuildup/skill-graph/releases/assets/808547627"
+checksum = "sha256:63368d9e6898608599560fff562d1c1c7f0f8fd465180105f235cff6c929fb33"
+url = "https://github.com/rebuildup/skill-graph/releases/download/v1.0.1/skill-graph-x86_64-unknown-linux-gnu.tar.gz"
+url_api = "https://api.github.com/repos/rebuildup/skill-graph/releases/assets/857913672"
 provenance = "github-attestations"
 
 [[tools."github:rebuildup/skill-graph"]]
-version = "0.6.0"
+version = "1.0.1"
 backend = "github:rebuildup/skill-graph"
 specifiers = ["latest"]
 
@@ -773,13 +773,13 @@ specifiers = ["latest"]
 asset_pattern = "skill-graph-aarch64-apple-darwin.tar.gz"
 
 [tools."github:rebuildup/skill-graph"."platforms.macos-arm64"]
-checksum = "sha256:0bfe893902473dbad78b6ef0cff86d552959e40fcdd9846bbfef312001625730"
-url = "https://github.com/rebuildup/skill-graph/releases/download/v0.6.0/skill-graph-aarch64-apple-darwin.tar.gz"
-url_api = "https://api.github.com/repos/rebuildup/skill-graph/releases/assets/808547629"
+checksum = "sha256:e1cfcb35f56822092fdd92fd5d582b60296a4a2d957010cb0bfe525041b870c9"
+url = "https://github.com/rebuildup/skill-graph/releases/download/v1.0.1/skill-graph-aarch64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/rebuildup/skill-graph/releases/assets/857913677"
 provenance = "github-attestations"
 
 [[tools."github:rebuildup/skill-graph"]]
-version = "0.6.0"
+version = "1.0.1"
 backend = "github:rebuildup/skill-graph"
 specifiers = ["latest"]
 
@@ -787,9 +787,9 @@ specifiers = ["latest"]
 asset_pattern = "skill-graph-x86_64-apple-darwin.tar.gz"
 
 [tools."github:rebuildup/skill-graph"."platforms.macos-x64"]
-checksum = "sha256:fa8d326a2d544873f182571e1a0d306d2457f6dedb824d895743e138798b4e2a"
-url = "https://github.com/rebuildup/skill-graph/releases/download/v0.6.0/skill-graph-x86_64-apple-darwin.tar.gz"
-url_api = "https://api.github.com/repos/rebuildup/skill-graph/releases/assets/808547626"
+checksum = "sha256:016d1dec1415b3d9e632714c050a22b581fc264a4477413fa3157fafd1f22cff"
+url = "https://github.com/rebuildup/skill-graph/releases/download/v1.0.1/skill-graph-x86_64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/rebuildup/skill-graph/releases/assets/857913674"
 provenance = "github-attestations"
 
 [[tools.herdr]]
@@ -813,7 +813,7 @@ url = "https://github.com/herdrdev/herdr/releases/download/v0.9.5/herdr-macos-x8
 url_api = "https://api.github.com/repos/herdrdev/herdr/releases/assets/640898229"
 
 [[tools.infisical]]
-version = "0.45.19"
+version = "0.45.20"
 backend = "github:Infisical/cli"
 specifiers = ["latest"]
 
@@ -821,28 +821,28 @@ specifiers = ["latest"]
 asset_pattern = "cli_{{ version }}_{{ os(macos='darwin') }}_{{ arch(x64='amd64') }}.tar.gz"
 
 [tools.infisical."platforms.linux-x64"]
-checksum = "sha256:e0838b649e3cbf61a991e6eac4d9877ecadcbdbf233e4b5e988a1e9063482848"
+checksum = "sha256:ab73be1bbb9b7c5e38711f2d1bbea017dc8d3cf1205c8c3ac74a61d542b3b65a"
 checksum_source = "mise-versions"
-url = "https://github.com/Infisical/cli/releases/download/v0.45.19/cli_0.45.19_linux_amd64.tar.gz"
-url_api = "https://api.github.com/repos/Infisical/cli/releases/assets/834089687"
+url = "https://github.com/Infisical/cli/releases/download/v0.45.20/cli_0.45.20_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/Infisical/cli/releases/assets/856840033"
 
 [tools.infisical."platforms.macos-arm64"]
-checksum = "sha256:7dd4751a7a0fba1c7961b61094cdcac745d92588d93f5efc2e0648a5e475941d"
+checksum = "sha256:9bd4cdfd8baa79e0055d0b83a870ebf615042f0bd65933f122b6695cf892e64a"
 checksum_source = "mise-versions"
-url = "https://github.com/Infisical/cli/releases/download/v0.45.19/cli_0.45.19_darwin_arm64.tar.gz"
-url_api = "https://api.github.com/repos/Infisical/cli/releases/assets/834073120"
+url = "https://github.com/Infisical/cli/releases/download/v0.45.20/cli_0.45.20_darwin_arm64.tar.gz"
+url_api = "https://api.github.com/repos/Infisical/cli/releases/assets/856733669"
 
 [tools.infisical."platforms.macos-x64"]
-checksum = "sha256:d2234c99e42981cbaa5b12240595b12840a8bafb38fe0562f1ef5e2ec41b903c"
+checksum = "sha256:a1c2a72b4edd6cdb2676088d8319f5880ab41e7dff7f8432ba90a7ce812dd66d"
 checksum_source = "mise-versions"
-url = "https://github.com/Infisical/cli/releases/download/v0.45.19/cli_0.45.19_darwin_amd64.tar.gz"
-url_api = "https://api.github.com/repos/Infisical/cli/releases/assets/834073118"
+url = "https://github.com/Infisical/cli/releases/download/v0.45.20/cli_0.45.20_darwin_amd64.tar.gz"
+url_api = "https://api.github.com/repos/Infisical/cli/releases/assets/856733668"
 
 [tools.infisical."platforms.windows-x64"]
-checksum = "sha256:3958ae5dd96a2364a25aa9a9b0af8917036813a469f152651272207bd3a65366"
+checksum = "sha256:d0f3dd9883a8196a51649ff0577a62ce6f18273c7b3636aad2fe7f80c8c6b8f0"
 checksum_source = "mise-versions"
-url = "https://github.com/Infisical/cli/releases/download/v0.45.19/cli_0.45.19_windows_amd64.tar.gz"
-url_api = "https://api.github.com/repos/Infisical/cli/releases/assets/834167127"
+url = "https://github.com/Infisical/cli/releases/download/v0.45.20/cli_0.45.20_windows_amd64.tar.gz"
+url_api = "https://api.github.com/repos/Infisical/cli/releases/assets/856750687"
 
 [[tools.jq]]
 version = "1.8.2"
@@ -891,25 +891,25 @@ url = "https://github.com/mas-cli/mas/releases/download/v7.0.0/mas-7.0.0-x86_64.
 url_api = "https://api.github.com/repos/mas-cli/mas/releases/assets/411752348"
 
 [[tools.neovim]]
-version = "0.12.7"
+version = "0.13.0"
 backend = "vfox:jdx/vfox-neovim"
 specifiers = ["latest"]
 
 [tools.neovim."platforms.linux-x64"]
-checksum = "sha256:bb488a65a18b75c4bf35f128ac91b962eab845ba0e89685f33609b70f6090a12"
-url = "https://github.com/neovim/neovim/releases/download/v0.12.7/nvim-linux-x86_64.tar.gz"
+checksum = "sha256:c5729f72f4e1928b5a986237f6b9e0751471724734389c3d6110dab857a805a0"
+url = "https://github.com/neovim/neovim/releases/download/v0.13.0/nvim-linux-x86_64.tar.gz"
 
 [tools.neovim."platforms.macos-arm64"]
-checksum = "sha256:465d836c7a5bf950f026c4f2debc4764f5699a26e56f431da098bcbbfeab2c70"
-url = "https://github.com/neovim/neovim/releases/download/v0.12.7/nvim-macos-arm64.tar.gz"
+checksum = "sha256:e7370c530d093f0e3091fb49a0251f541bfa2dcadc09f39acc78521e0f011c47"
+url = "https://github.com/neovim/neovim/releases/download/v0.13.0/nvim-macos-arm64.tar.gz"
 
 [tools.neovim."platforms.macos-x64"]
-checksum = "sha256:1a50e1483158dd5a12e7ebdbdef194848950e25589e948ddfa00ec02fd49c7b5"
-url = "https://github.com/neovim/neovim/releases/download/v0.12.7/nvim-macos-x86_64.tar.gz"
+checksum = "sha256:3762e9267659514fd361f3bed754be47ac28b416c4fa83098c88ff2a286eee79"
+url = "https://github.com/neovim/neovim/releases/download/v0.13.0/nvim-macos-x86_64.tar.gz"
 
 [tools.neovim."platforms.windows-x64"]
-checksum = "sha256:c487a2c4fbbe633b62e2c981dbd775c1fd01e11312043d15ca613532565e54ab"
-url = "https://github.com/neovim/neovim/releases/download/v0.12.7/nvim-win64.zip"
+checksum = "sha256:9d740f043722c2c400d36d8ca3fd2e56b8b4438c2dc52e4070111a91194537b8"
+url = "https://github.com/neovim/neovim/releases/download/v0.13.0/nvim-win64.zip"
 
 [[tools.node]]
 version = "26.15.0"
@@ -934,50 +934,50 @@ url = "https://nodejs.org/dist/v26.15.0/node-v26.15.0-win-x64.zip"
 
 [[tools."npm:@deepseek-ai/dsh"]]
 version = "0.2.0-rc.2"
-aube = { path = ".mise/locks/mise.global/npm-deepseek-ai-dsh/0.2.0-rc.2", digest = "sha256:12676b187dafd1238b20578942df03173774636dd421f635c97eb8b262072650" }
+aube = { path = ".mise/locks/mise.global/npm-deepseek-ai-dsh/0.2.0-rc.2", digest = "sha256:d7706e58c01a85fb78d52d695e197b72ebac2a710524bc597d32b138b283f6ca" }
 backend = "npm:@deepseek-ai/dsh"
 specifiers = ["0.2.0-rc.2"]
 
 [[tools."npm:devin"]]
-version = "3000.16.16"
-aube = { path = ".mise/locks/mise.global/npm-devin/3000.16.16", digest = "sha256:290a15b1a42a6cfdf6194454d95a20719816c265a65582096ebc4e59c3a47a89" }
+version = "3000.17.16"
+aube = { path = ".mise/locks/mise.global/npm-devin/3000.17.16", digest = "sha256:4b53e1c73b9af594bbf342479595e03da6ca244f41136aa29c6ea7d501966f88" }
 backend = "npm:devin"
 specifiers = ["latest"]
 
 [[tools."npm:knip"]]
-version = "6.54.0"
-aube = { path = ".mise/locks/mise.global/npm-knip/6.54.0", digest = "sha256:cf7e8e8cab9162e35c3c56f68fa70f95a1c97522f52797d82e731dfaa4937819" }
+version = "6.55.0"
+aube = { path = ".mise/locks/mise.global/npm-knip/6.55.0", digest = "sha256:9f5d8064fad88814b5c53622033153bf2a1d54a53ba96198b7a445f7c257d423" }
 backend = "npm:knip"
 specifiers = ["latest"]
 
 [[tools.oh-my-pi]]
-version = "19.4.9"
+version = "19.4.10"
 backend = "github:can1357/oh-my-pi"
 specifiers = ["latest"]
 
 [tools.oh-my-pi."platforms.linux-x64"]
-checksum = "sha256:c75620e4733fb5d49cb2d0690c50758c2594bce64e6c30604b7adc3e9cb5c156"
+checksum = "sha256:1c96e9e542a88e4aa71af4b4c2c74066956b96b348a951199bbb437f94c41c18"
 checksum_source = "mise-versions"
-url = "https://github.com/can1357/oh-my-pi/releases/download/v19.4.9/omp-linux-x64"
-url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/848537164"
+url = "https://github.com/can1357/oh-my-pi/releases/download/v19.4.10/omp-linux-x64"
+url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/857167270"
 
 [tools.oh-my-pi."platforms.macos-arm64"]
-checksum = "sha256:ed141c10212420d54b5648db8aa6464c6e45784be8e773cace2f6db6299a2682"
+checksum = "sha256:d958bb3fa8719de2a32f58a62eb5403ac5a05fd77f90eb9dc14cb6d17bfd3539"
 checksum_source = "mise-versions"
-url = "https://github.com/can1357/oh-my-pi/releases/download/v19.4.9/omp-darwin-arm64"
-url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/848537166"
+url = "https://github.com/can1357/oh-my-pi/releases/download/v19.4.10/omp-darwin-arm64"
+url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/857167259"
 
 [tools.oh-my-pi."platforms.macos-x64"]
-checksum = "sha256:52d2b2e6d6783ab2e68f829068b47ea60c428c17bd551c698ea3ae67924d5f82"
+checksum = "sha256:1f290e3e1e8193a0ff2abd4f66722a8a6ed5ff11c9e8526a9b3b59680caae17e"
 checksum_source = "mise-versions"
-url = "https://github.com/can1357/oh-my-pi/releases/download/v19.4.9/omp-darwin-x64"
-url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/848537171"
+url = "https://github.com/can1357/oh-my-pi/releases/download/v19.4.10/omp-darwin-x64"
+url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/857167262"
 
 [tools.oh-my-pi."platforms.windows-x64"]
-checksum = "sha256:5651e9da8ddccff38579781dc08b9bcd9f8b5a9245698b3a53fd7966b4cffe2a"
+checksum = "sha256:27b0b67841472c92d8708149e4e0e64f800035ad2ecb2d7f15bd581d3f3d5b42"
 checksum_source = "mise-versions"
-url = "https://github.com/can1357/oh-my-pi/releases/download/v19.4.9/omp-windows-x64.exe"
-url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/848537168"
+url = "https://github.com/can1357/oh-my-pi/releases/download/v19.4.10/omp-windows-x64.exe"
+url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/857167272"
 
 [[tools.oxlint]]
 version = "1.97.0"
@@ -1009,32 +1009,32 @@ url = "https://github.com/oxc-project/oxc/releases/download/oxlint_v1.97.0/oxlin
 url_api = "https://api.github.com/repos/oxc-project/oxc/releases/assets/845076994"
 
 [[tools.pnpm]]
-version = "12.28.0"
+version = "12.29.0"
 backend = "aqua:pnpm/pnpm"
 specifiers = ["latest"]
 
 [tools.pnpm."platforms.linux-x64"]
-checksum = "sha256:1ff4db79e0b3d029189e7c1ae8e23e7de1ea0136f180e7e87fcbb283af1e0ee4"
-url = "https://github.com/pnpm/pnpm/releases/download/v12.28.0/pnpm-linux-x64.tar.gz"
-url_api = "https://api.github.com/repos/pnpm/pnpm/releases/assets/847341906"
+checksum = "sha256:a53b536f534d100d1b1d7e7409495910bd52b2014a73156ae1dd463db8b61eaf"
+url = "https://github.com/pnpm/pnpm/releases/download/v12.29.0/pnpm-linux-x64.tar.gz"
+url_api = "https://api.github.com/repos/pnpm/pnpm/releases/assets/857795063"
 provenance = "github-attestations"
 
 [tools.pnpm."platforms.macos-arm64"]
-checksum = "sha256:225ea13d30ad851f9a73ef71afb5b99e23516d6ec53ba53f1766d370ef0f3e1c"
-url = "https://github.com/pnpm/pnpm/releases/download/v12.28.0/pnpm-darwin-arm64.tar.gz"
-url_api = "https://api.github.com/repos/pnpm/pnpm/releases/assets/847341901"
+checksum = "sha256:4718bb2908ac21ceab16abc4d9d075d9ef4c4998982e95b334846f9386381a52"
+url = "https://github.com/pnpm/pnpm/releases/download/v12.29.0/pnpm-darwin-arm64.tar.gz"
+url_api = "https://api.github.com/repos/pnpm/pnpm/releases/assets/857795071"
 provenance = "github-attestations"
 
 [tools.pnpm."platforms.macos-x64"]
-checksum = "sha256:6b483fd36d63a64fcf59f33baa51ef780def1b195cc78f34d459328e49984a55"
-url = "https://github.com/pnpm/pnpm/releases/download/v12.28.0/pnpm-darwin-x64.tar.gz"
-url_api = "https://api.github.com/repos/pnpm/pnpm/releases/assets/847341898"
+checksum = "sha256:432c7ca3b4b4789a176dd5760d881d45dc87fad1464eed3c838be2654c95dcb9"
+url = "https://github.com/pnpm/pnpm/releases/download/v12.29.0/pnpm-darwin-x64.tar.gz"
+url_api = "https://api.github.com/repos/pnpm/pnpm/releases/assets/857795078"
 provenance = "github-attestations"
 
 [tools.pnpm."platforms.windows-x64"]
-checksum = "sha256:5082ff8539cf12b5a47e860c70e474659c9947c0ef73a57dcc8f4dd1ea85c61a"
-url = "https://github.com/pnpm/pnpm/releases/download/v12.28.0/pnpm-win32-x64.zip"
-url_api = "https://api.github.com/repos/pnpm/pnpm/releases/assets/847341893"
+checksum = "sha256:0b8b9573e705d006127853a4cc4f8214d549e112600ad07d0ac2041e2a197adb"
+url = "https://github.com/pnpm/pnpm/releases/download/v12.29.0/pnpm-win32-x64.zip"
+url_api = "https://api.github.com/repos/pnpm/pnpm/releases/assets/857795075"
 provenance = "github-attestations"
 
 [[tools.powershell]]
