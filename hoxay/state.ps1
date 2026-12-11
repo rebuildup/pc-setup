@@ -122,6 +122,16 @@ function Get-ProcessName {
     return [System.IO.Path]::GetFileNameWithoutExtension($ExePath)
 }
 
+# Print the flavor a built executable belongs to based on its location
+# (empty when the path matches no known layout).
+function Get-HoxayExeFlavor {
+    param([Parameter(Mandatory = $true)][string]$ExePath)
+    if ($ExePath -match 'native-dist\.noindex\\hoxay-cpui-windows-x64\\') { return "cpui" }
+    if ($ExePath -match 'native-dist\.noindex\\hoxay-windows-x64\\') { return "native" }
+    if ($ExePath -match 'release\\win-unpacked\\') { return "electron" }
+    return ""
+}
+
 # Releases accumulate one directory per update and rollback only ever needs
 # `current` and `previous`, so drop everything else (rebuildup/pc-setup#353).
 # Release dirs are reproducible build output, not user data. Call only after

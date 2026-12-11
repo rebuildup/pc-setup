@@ -208,16 +208,19 @@ if ($Flavor -ne "electron") {
 $prevCurrent = if (Test-Path $CurrentFile) { (Get-Content $CurrentFile -Raw).Trim() } else { $null }
 $prevApp = if (Test-Path $AppFile) { (Get-Content $AppFile -Raw).Trim() } else { $null }
 $prevShortcut = Get-HoxayShortcutTarget
+$FlavorFile = Join-Path $StateDir "flavor"
+$prevFlavorContent = if (Test-Path $FlavorFile) { (Get-Content $FlavorFile -Raw).Trim() } else { $null }
 
 try {
   Set-Content $CurrentFile $name
   Set-Content $AppFile $exe
-  Set-Content (Join-Path $StateDir "flavor") $Flavor
+  Set-Content $FlavorFile $Flavor
   Set-HoxayShortcut -ExePath $exe
   Remove-LegacyHoxayShortcut -ExePath $exe
 } catch {
   if ($null -ne $prevCurrent) { Set-Content $CurrentFile $prevCurrent } else { Remove-Item $CurrentFile -Force -ErrorAction SilentlyContinue }
   if ($null -ne $prevApp) { Set-Content $AppFile $prevApp } else { Remove-Item $AppFile -Force -ErrorAction SilentlyContinue }
+  if ($null -ne $prevFlavorContent) { Set-Content $FlavorFile $prevFlavorContent } else { Remove-Item $FlavorFile -Force -ErrorAction SilentlyContinue }
   if ($prevShortcut) { try { Set-HoxayShortcut -ExePath $prevShortcut } catch { } }
   Die "shortcut registration failed; previous selection restored"
 }
