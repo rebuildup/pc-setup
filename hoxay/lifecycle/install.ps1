@@ -119,8 +119,26 @@ $ignored = @(
 if ($env:MISE_IGNORED_CONFIG_PATHS) { $ignored = "$ignored;$env:MISE_IGNORED_CONFIG_PATHS" }
 # The isolation is for the build only: the caller's session keeps its own
 # mise configuration after the script returns.
+# `native:pack` shells out to `bash` for the libghostty-vt ensure step
+# (scripts/build/native.ts). On machines with WSL installed,
+# System32\bash.exe (WSL) wins PATH and cannot run the checkout's bash
+# script — put Git Bash first for the build instead.
+function Use-GitBash {
+    $git = Get-Command git -ErrorAction SilentlyContinue
+    if (-not $git) { return }
+    $gitRoot = Split-Path (Split-Path $git.Source -Parent) -Parent
+    $bash = Join-Path $gitRoot "bin\bash.exe"
+    if (-not (Test-Path $bash)) { return }
+    $binDir = Split-Path $bash -Parent
+    if (($env:PATH -split ';')[0] -ine $binDir) {
+        $env:PATH = "$binDir;$env:PATH"
+        Log "git bash first on PATH for native build: $binDir"
+    }
+}
+
 $prevMiseGlobal = $env:MISE_GLOBAL_CONFIG_FILE
 $prevMiseIgnored = $env:MISE_IGNORED_CONFIG_PATHS
+$prevPath = $env:PATH
 $env:MISE_GLOBAL_CONFIG_FILE = $miseEmptyGlobal
 $env:MISE_IGNORED_CONFIG_PATHS = $ignored
 
@@ -145,6 +163,7 @@ try {
     # ui-cpui (--ui cpui, hoxay#1007) into native-dist.noindex/. Requires
     # the Rust toolchain the repo mise.toml pins and Git Bash for the
     # libghostty-vt ensure step.
+    Use-GitBash
     if ($Flavor -eq "cpui") {
       bun run native:pack -- --ui cpui 2>&1 | Out-Null
     } else {
@@ -158,6 +177,7 @@ try {
   else { $env:MISE_GLOBAL_CONFIG_FILE = $prevMiseGlobal }
   if ($null -eq $prevMiseIgnored) { Remove-Item Env:MISE_IGNORED_CONFIG_PATHS -ErrorAction SilentlyContinue }
   else { $env:MISE_IGNORED_CONFIG_PATHS = $prevMiseIgnored }
+  $env:PATH = $prevPath
 }
 
 $exe = Get-BuiltExecutable $target -Flavor $Flavor
