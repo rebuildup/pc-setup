@@ -552,6 +552,10 @@ grep -Fq 'CUAVISOR_ACTION_PID' platforms/macos/cuavisor.py
 grep -Fq 'validate_run_steps' platforms/macos/cuavisor.py
 grep -Fq 'run_steps' platforms/macos/cuavisor-qualify.sh
 grep -Fq 'set_value' platforms/macos/cuavisor.py
+grep -Fq 'CUAVISOR_TARGETS' platforms/macos/cuavisor.py
+grep -Fq 'targets.json' platforms/macos/cuavisor.py
+grep -Fq 'CUAVISOR_ACTION_TARGET' platforms/macos/README.md
+grep -Fq 'fixture-config' platforms/macos/cuavisor-qualify.sh
 grep -Fq 'set_value' platforms/macos/cuavisor-qualify.sh
 python3 -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' platforms/macos/cuavisor.py
 

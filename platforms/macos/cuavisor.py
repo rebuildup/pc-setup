@@ -24,6 +24,7 @@ bounded read-only calls until a stronger boundary is demonstrated.
 
 import json
 import os
+import re
 import select
 import signal
 import subprocess
@@ -141,7 +142,7 @@ FORBIDDEN_TOKENS = (
 ROUTE = {
     "route": "cua-driver-observe",
     "enforcer": "cuavisor",
-    "enforcer_version": "0.2.0",
+    "enforcer_version": "0.3.0",
     "backend": "cua-driver",
     "platform": "macos",
     "qualified_capabilities": ["observe"],
@@ -157,7 +158,14 @@ ROUTE = {
     ),
     "deadline": {"default_seconds": DEFAULT_TIMEOUT, "max_seconds": MAX_TIMEOUT},
     "output_root": str(STATE_DIR / "runs"),
-    "qualification_stage": "pre-tcc; observe-class only; NOT_RUN for actions",
+    "qualification_stage": "observe qualified; action qualified for fixture binding and config-declared targets",
+    "action_admission": (
+        "CUAVISOR_ACTION_TARGET resolves an operator-declared entry in "
+        "targets.json (comm path required; optional pid/window_id/bundle_id "
+        "pins and per-target tool subset); CUAVISOR_ACTION_PID/COMM remains "
+        "the ephemeral fixture binding. Both are re-verified against live "
+        "processes before exec; undeclared targets are denied"
+    ),
 }
 
 
@@ -402,11 +410,165 @@ def fixture_target_comm(pid):
     return comm or None
 
 
-def validate_action_args(tool, arguments):
+def targets_path():
+    return os.environ.get(
+        "CUAVISOR_TARGETS",
+        os.path.expanduser("~/.config/cuavisor/targets.json"),
+    )
+
+
+def _valid_target_entry(entry):
+    """Schema check for one targets.json entry; returns a normalized dict or
+    None. Fail closed: any malformed entry is dropped, never partially
+    admitted."""
+    if not isinstance(entry, dict):
+        return None
+    name = entry.get("name")
+    match = entry.get("match")
+    if not isinstance(name, str) or not name.strip():
+        return None
+    if not isinstance(match, dict):
+        return None
+    comm = match.get("comm")
+    if not isinstance(comm, str) or not comm.startswith("/"):
+        return None
+    tools = entry.get("tools")
+    # ACTION_ARG_RULES (not ACTION_CALL_TOOLS): set_value is declarable so a
+    # target can admit it as a run_steps step tool without exposing it as a
+    # top-level owned tool.
+    if (not isinstance(tools, list) or not tools
+            or any(t not in ACTION_ARG_RULES for t in tools)):
+        return None
+    pid = entry.get("pid")
+    if pid is not None and (not isinstance(pid, int) or isinstance(pid, bool) or pid <= 0):
+        return None
+    window_id = entry.get("window_id")
+    if window_id is not None and (not isinstance(window_id, int) or isinstance(window_id, bool) or window_id <= 0):
+        return None
+    bundle_id = entry.get("bundle_id")
+    if bundle_id is not None and (not isinstance(bundle_id, str) or not bundle_id.strip()):
+        return None
+    return {
+        "name": name,
+        "comm": comm,
+        "pid": pid,
+        "window_id": window_id,
+        "bundle_id": bundle_id,
+        "tools": set(tools),
+    }
+
+
+def load_action_targets():
+    """Operator-declared action targets. A missing, unreadable or malformed
+    file admits nothing — config targets are opt-in per entry."""
+    try:
+        data = json.loads(Path(targets_path()).read_text())
+    except (OSError, ValueError):
+        return {}
+    entries = data.get("targets") if isinstance(data, dict) else None
+    if not isinstance(entries, list):
+        return {}
+    return {t["name"]: t for e in entries if (t := _valid_target_entry(e)) is not None}
+
+
+def processes_with_comm(comm):
+    """Live pids whose `ps -o comm=` path equals comm exactly."""
+    try:
+        out = subprocess.run(
+            ["ps", "-axo", "pid=,comm="],
+            capture_output=True, text=True, timeout=10,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    pids = []
+    for line in out.stdout.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        pid_s, _, path = line.partition(" ")
+        if path.strip() == comm and pid_s.isdigit():
+            pids.append(int(pid_s))
+    return pids
+
+
+def bundle_id_of(pid):
+    """Bundle id of pid via lsappinfo, or None when not resolvable."""
+    try:
+        out = subprocess.run(
+            ["lsappinfo", "info", "-only", "bundleid", str(pid)],
+            capture_output=True, text=True, timeout=5,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    m = re.search(r'"bundleID"\s*=\s*"([^"]+)"', out.stdout)
+    return m.group(1) if m else None
+
+
+def resolve_config_target(name):
+    """Resolve a declared target to a live admission. Returns
+    (admission, None) or (None, denial-reason). Every declared pin is
+    re-verified against the live process before admission."""
+    targets = load_action_targets()
+    entry = targets.get(name)
+    if entry is None:
+        return None, f"no admitted action target named {name!r} in {targets_path()}"
+    pid = entry["pid"]
+    if pid is not None:
+        comm = fixture_target_comm(pid)
+        if comm is None:
+            return None, f"admitted target {name!r} pid {pid} is not running"
+        if comm != entry["comm"]:
+            return None, f"admitted target {name!r} pid {pid} comm {comm!r} != declared {entry['comm']!r}"
+    else:
+        pids = processes_with_comm(entry["comm"])
+        if len(pids) != 1:
+            return None, (
+                f"admitted target {name!r} requires exactly one live process "
+                f"with comm {entry['comm']!r}; found {len(pids)}"
+            )
+        pid = pids[0]
+    if entry["bundle_id"] is not None:
+        actual = bundle_id_of(pid)
+        if actual != entry["bundle_id"]:
+            return None, f"admitted target {name!r} bundle id {actual!r} != declared {entry['bundle_id']!r}"
+    return {
+        "pid": str(pid),
+        "comm": entry["comm"],
+        "window": str(entry["window_id"]) if entry["window_id"] is not None else None,
+        "tools": entry["tools"],
+        "name": name,
+    }, None
+
+
+def _action_admission():
+    """Resolve the action binding for this call. CUAVISOR_ACTION_TARGET names
+    a config-declared target; otherwise the ephemeral fixture env binding
+    (CUAVISOR_ACTION_PID/COMM[/WINDOW]) applies. Returns (admission, reason)."""
+    target_name = os.environ.get("CUAVISOR_ACTION_TARGET", "")
+    if target_name:
+        return resolve_config_target(target_name)
+    target_pid = os.environ.get("CUAVISOR_ACTION_PID", "")
+    target_comm = os.environ.get("CUAVISOR_ACTION_COMM", "")
+    bound_window = os.environ.get("CUAVISOR_ACTION_WINDOW", "")
+    if not target_pid or not target_comm:
+        return None, (
+            "action tool requires CUAVISOR_ACTION_TARGET (config-declared "
+            "target) or CUAVISOR_ACTION_PID/COMM fixture binding"
+        )
+    return {
+        "pid": target_pid,
+        "comm": target_comm,
+        "window": bound_window or None,
+        "tools": None,  # fixture binding admits the full minimal action set
+        "name": "fixture-env",
+    }, None
+
+
+def validate_action_args(tool, arguments, admission):
     """Fixture-scoped admission for action tools. Returns a denial reason or
-    None. The target must be bound by CUAVISOR_ACTION_PID/COMM to a live
-    process whose executable path matches — qualification fixtures only,
-    never arbitrary user apps."""
+    None. The target must resolve to a live process whose executable path
+    matches the binding — qualification fixtures or operator-declared
+    config targets, never arbitrary user apps."""
     rules = ACTION_ARG_RULES.get(tool)
     if rules is None:
         return f"no argument contract for action tool: {tool}"
@@ -423,73 +585,63 @@ def validate_action_args(tool, arguments):
     for bad in FORBIDDEN_TOKENS:
         if bad in serialized:
             return f"forbidden token in action arguments: {bad!r}"
+    if admission["tools"] is not None and tool not in admission["tools"]:
+        return f"action tool {tool} is not admitted for target {admission['name']!r}"
 
     if tool == "run_steps":
-        return validate_run_steps(arguments, _bound_target())
+        return validate_run_steps(arguments, admission)
     if tool == "set_value":
-        return _check_set_value(arguments)
-    return _check_click(arguments)
+        return _check_set_value(arguments, admission)
+    return _check_click(arguments, admission)
 
 
-def _bound_target():
-    target_pid = os.environ.get("CUAVISOR_ACTION_PID", "")
-    target_comm = os.environ.get("CUAVISOR_ACTION_COMM", "")
-    bound_window = os.environ.get("CUAVISOR_ACTION_WINDOW", "")
-    return target_pid, target_comm, bound_window
-
-
-def _check_target(arguments, bound):
+def _check_target(arguments, admission):
     """Shared pid/window/comm binding for action arguments."""
-    target_pid, target_comm, bound_window = bound
-    if not target_pid or not target_comm:
-        return "action tool requires CUAVISOR_ACTION_PID and CUAVISOR_ACTION_COMM fixture binding"
     try:
-        bound_pid = int(target_pid)
-    except ValueError:
-        return "CUAVISOR_ACTION_PID is not an integer"
+        bound_pid = int(admission["pid"])
+    except (TypeError, ValueError):
+        return f"{admission['name']}: bound pid {admission['pid']!r} is not an integer"
     if arguments.get("pid") != bound_pid:
-        return f"action target pid {arguments.get('pid')} does not match bound fixture pid {bound_pid}"
-    if bound_window and str(arguments.get("window_id")) != bound_window:
-        return f"action target window_id does not match bound fixture window {bound_window}"
+        return f"action target pid {arguments.get('pid')} does not match bound pid {bound_pid} ({admission['name']})"
+    if admission["window"] and str(arguments.get("window_id")) != admission["window"]:
+        return f"action target window_id does not match bound window {admission['window']} ({admission['name']})"
     comm = fixture_target_comm(bound_pid)
     if comm is None:
-        return f"bound fixture pid {bound_pid} is not running"
-    if comm != target_comm:
-        return f"bound fixture pid {bound_pid} comm {comm!r} does not match {target_comm!r}"
+        return f"bound pid {bound_pid} ({admission['name']}) is not running"
+    if comm != admission["comm"]:
+        return f"bound pid {bound_pid} comm {comm!r} does not match {admission['comm']!r} ({admission['name']})"
     return None
 
 
-def _check_click(arguments):
+def _check_click(arguments, admission):
     if not ({"element_token", "role", "name"} & set(arguments)):
         return "click requires element_token or a role/name target"
-    return _check_target(arguments, _bound_target())
+    return _check_target(arguments, admission)
 
 
-def _check_set_value(arguments):
+def _check_set_value(arguments, admission):
     if not ({"element_token", "role", "name"} & set(arguments)):
         return "set_value requires element_token or a role/name target"
     if not isinstance(arguments.get("value"), str) or not arguments["value"]:
         return "set_value requires a non-empty string value"
-    return _check_target(arguments, _bound_target())
+    return _check_target(arguments, admission)
 
 
-def validate_run_steps(arguments, bound):
+def validate_run_steps(arguments, admission):
     """Bounded batch admission: every step must be a whitelisted action tool
-    whose own arguments satisfy the same fixture binding as a direct call."""
+    admitted for this target whose own arguments satisfy the same binding
+    as a direct call."""
     steps = arguments.get("steps")
     if not isinstance(steps, list) or not steps:
         return "run_steps requires a non-empty steps array"
     if len(steps) > 8:
         return "run_steps batch too large for qualification (max 8)"
-    target_pid, _, _ = bound
     try:
-        bound_pid = int(target_pid) if target_pid else None
-    except ValueError:
-        return "CUAVISOR_ACTION_PID is not an integer"
-    if bound_pid is None:
-        return "run_steps requires CUAVISOR_ACTION_PID fixture binding"
+        bound_pid = int(admission["pid"])
+    except (TypeError, ValueError):
+        return f"{admission['name']}: bound pid {admission['pid']!r} is not an integer"
     if arguments.get("pid") != bound_pid:
-        return f"run_steps pid {arguments.get('pid')} does not match bound fixture pid {bound_pid}"
+        return f"run_steps pid {arguments.get('pid')} does not match bound pid {bound_pid} ({admission['name']})"
     observe = arguments.get("observe")
     if observe is not None and not isinstance(observe, dict):
         return "run_steps observe must be an object"
@@ -507,6 +659,8 @@ def validate_run_steps(arguments, bound):
             return f"run_steps step {i} has no admitted action tool"
         if inner_tool not in ACTION_ARG_RULES.get("run_steps", {}).get("step_tools", set()):
             return f"run_steps step {i} tool not admitted: {inner_tool}"
+        if admission["tools"] is not None and inner_tool not in admission["tools"]:
+            return f"run_steps step {i} tool {inner_tool} is not admitted for target {admission['name']!r}"
         if inner_args is None:
             inner_args = {k: v for k, v in step.items() if k != "tool"}
         if not isinstance(inner_args, dict):
@@ -515,10 +669,10 @@ def validate_run_steps(arguments, bound):
         inner_args.setdefault("pid", bound_pid)
         if "window_id" not in inner_args and "window_id" in arguments:
             inner_args["window_id"] = arguments["window_id"]
-        reason = validate_action_args(inner_tool, inner_args)
+        reason = validate_action_args(inner_tool, inner_args, admission)
         if reason is not None:
             return f"run_steps step {i}: {reason}"
-    return _check_target({"pid": bound_pid, "window_id": arguments.get("window_id")}, bound)
+    return _check_target({"pid": bound_pid, "window_id": arguments.get("window_id")}, admission)
 
 
 def owned_main(argv, timeout):
@@ -528,8 +682,9 @@ def owned_main(argv, timeout):
             "       cuavisor [--timeout SECONDS] owned <action-tool> <json-arguments>\n"
             "Runs one tool on an owned `mcp --direct` runtime; the runtime is "
             "terminated when the call returns. Action tools additionally require "
-            "CUAVISOR_ACTION_PID/COMM (and optionally CUAVISOR_ACTION_WINDOW) "
-            "binding the call to a live fixture process.",
+            "CUAVISOR_ACTION_TARGET naming an operator-declared target in "
+            "targets.json, or CUAVISOR_ACTION_PID/COMM (and optionally "
+            "CUAVISOR_ACTION_WINDOW) binding the call to a live fixture process.",
             file=sys.stderr,
         )
         return 64
@@ -555,7 +710,10 @@ def owned_main(argv, timeout):
         if bad in serialized:
             return denied(f"forbidden token in owned arguments: {bad!r}", ["owned", *argv])
     if is_action:
-        reason = validate_action_args(tool, arguments)
+        admission, admission_reason = _action_admission()
+        if admission_reason is not None:
+            return denied(admission_reason, ["owned", *argv])
+        reason = validate_action_args(tool, arguments, admission)
         if reason is not None:
             return denied(reason, ["owned", *argv])
     return owned_mcp_exec(tool, arguments, timeout)

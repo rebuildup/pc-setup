@@ -151,6 +151,47 @@ grep -q 'qualified' <<<"$value_out" \
   || fail "run_steps observe did not show the fixture field value"
 printf 'ok    owned run_steps set_value wrote the fixture field; postcondition in same-session observe\n'
 
+# --- config-declared target leg (pc-setup#501) --------------------------
+# The same fixture admitted through an operator-declared targets.json
+# instead of the ephemeral env binding. CUAVISOR_ACTION_TARGET resolves the
+# entry and re-verifies pid/comm/window against the live process; the
+# per-target tool subset is enforced for the batch and each step.
+targets_file="$build_dir/targets.json"
+cat >"$targets_file" <<JSON
+{"version":1,"targets":[
+  {"name":"fixture-config","match":{"comm":"$fixture_comm"},"pid":$fixture_pid,"window_id":$window_id,"tools":["click","set_value","run_steps"],"approved_by":"cuavisor-qualify","approved_at":"$(date -u +%F)"},
+  {"name":"fixture-click-only","match":{"comm":"$fixture_comm"},"pid":$fixture_pid,"window_id":$window_id,"tools":["run_steps","click"]},
+  {"name":"fixture-foreign-pid","match":{"comm":"$fixture_comm"},"pid":1,"tools":["click"]}
+]}
+JSON
+
+config_deny() {
+  env CUAVISOR_TARGETS="$targets_file" CUAVISOR_ACTION_TARGET="$1" \
+    "$cuavisor" --timeout 15 owned "$2" "$3" >/dev/null 2>&1
+}
+
+if config_deny ghost run_steps "{\"pid\":$fixture_pid,\"window_id\":$window_id,\"steps\":[{\"click\":{\"role\":\"button\",\"name\":\"qualify-action\"}}]}"; then
+  fail "action run_steps was admitted for an undeclared target name"
+fi
+printf 'ok    config target denied for an undeclared name\n'
+
+if config_deny fixture-click-only run_steps "{\"pid\":$fixture_pid,\"window_id\":$window_id,\"steps\":[{\"set_value\":{\"role\":\"textfield\",\"value\":\"denied\"}}]}"; then
+  fail "run_steps set_value was admitted for a target whose tools exclude it"
+fi
+printf 'ok    config target denied a step tool outside its declared subset\n'
+
+if config_deny fixture-foreign-pid click "{\"pid\":1,\"element_token\":\"s00000000:0\"}"; then
+  fail "action click was admitted against a pid/comm mismatch"
+fi
+printf 'ok    config target denied a pid that does not match the declared comm\n'
+
+config_out="$(env CUAVISOR_TARGETS="$targets_file" CUAVISOR_ACTION_TARGET=fixture-config \
+  "$cuavisor" --timeout 30 owned run_steps "{\"pid\":$fixture_pid,\"window_id\":$window_id,\"steps\":[{\"click\":{\"role\":\"button\",\"name\":\"qualify-action\",\"post_action_wait\":\"none\"}},{\"set_value\":{\"role\":\"textfield\",\"value\":\"config-ok\"}}],\"observe\":{\"since\":null}}" 2>&1)" \
+  || fail "config-declared run_steps on fixture failed: $config_out"
+grep -q 'config-ok' <<<"$config_out" \
+  || fail "config-declared run_steps observe did not show the fixture field value"
+printf 'ok    config-declared target admitted click+set_value; postcondition in same-session observe\n'
+
 # hard-timeout leg: a two-step batch with delay_ms 2000 cannot finish
 # inside a 1s deadline; the owned runtime must be SIGKILLed (exit 124,
 # TIMEOUT_TERMINATED) and the next owned call must respawn cleanly.
