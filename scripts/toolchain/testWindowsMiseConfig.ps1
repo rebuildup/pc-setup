@@ -97,20 +97,40 @@ Write-Host 'ok      aube nodeLinker=hoisted rendered without losing other settin
 $previousOverride = $env:PC_SETUP_AUBE_CONFIG_FILE
 $previousXdg = $env:XDG_CONFIG_HOME
 $previousProfile = $env:USERPROFILE
+$previousHome = $env:HOME
 try {
-    $env:PC_SETUP_AUBE_CONFIG_FILE = 'C:\temp\aube\config.toml'
-    if ((Get-AubeConfigPath) -ne 'C:\temp\aube\config.toml') {
+    $env:PC_SETUP_AUBE_CONFIG_FILE = 'override-probe\config.toml'
+    if ((Get-AubeConfigPath) -ne 'override-probe\config.toml') {
         throw "the test override was ignored: $(Get-AubeConfigPath)"
     }
     Remove-Item Env:PC_SETUP_AUBE_CONFIG_FILE
-    $env:XDG_CONFIG_HOME = 'C:\xdg'
-    if ((Get-AubeConfigPath) -ne 'C:\xdg\aube\config.toml') {
+
+    # The paths are built from the temp directory, not from a literal: this
+    # contract test also runs on the Linux runner, where a Windows path is not
+    # a valid path at all.
+    $xdgProbe = Join-Path ([System.IO.Path]::GetTempPath()) 'xdg-probe'
+    $env:XDG_CONFIG_HOME = $xdgProbe
+    $xdgExpected = Join-Path (Join-Path $xdgProbe 'aube') 'config.toml'
+    if ((Get-AubeConfigPath) -ne $xdgExpected) {
         throw "XDG_CONFIG_HOME was not honored: $(Get-AubeConfigPath)"
     }
     Remove-Item Env:XDG_CONFIG_HOME
-    $env:USERPROFILE = 'C:\profile'
-    if ((Get-AubeConfigPath) -ne 'C:\profile\.config\aube\config.toml') {
-        throw "the user profile fallback was not used: $(Get-AubeConfigPath)"
+
+    # The fallback is the user profile on Windows and the home directory
+    # elsewhere; the helper must return the path of the platform it runs on.
+    $profileProbe = Join-Path ([System.IO.Path]::GetTempPath()) 'profile-probe'
+    $env:USERPROFILE = $profileProbe
+    $env:HOME = $profileProbe
+    $profileExpected = Join-Path (Join-Path (Join-Path $profileProbe '.config') 'aube') 'config.toml'
+    if ((Get-AubeConfigPath) -ne $profileExpected) {
+        throw "the profile fallback was not used: $(Get-AubeConfigPath)"
+    }
+
+    # Without a user profile the home directory is the fallback, which is what
+    # the platform without USERPROFILE resolves.
+    Remove-Item Env:USERPROFILE
+    if ((Get-AubeConfigPath) -ne $profileExpected) {
+        throw "the home fallback was not used: $(Get-AubeConfigPath)"
     }
 }
 finally {
@@ -120,6 +140,8 @@ finally {
     else { $env:XDG_CONFIG_HOME = $previousXdg }
     if ($null -eq $previousProfile) { Remove-Item Env:USERPROFILE -ErrorAction SilentlyContinue }
     else { $env:USERPROFILE = $previousProfile }
+    if ($null -eq $previousHome) { Remove-Item Env:HOME -ErrorAction SilentlyContinue }
+    else { $env:HOME = $previousHome }
 }
 Write-Host 'ok      aube config path resolved identically for apply and verify'
 

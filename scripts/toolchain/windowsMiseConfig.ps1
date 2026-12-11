@@ -94,7 +94,10 @@ function Get-AubeConfigPath {
     if ($env:XDG_CONFIG_HOME) {
         return (Join-Path (Join-Path $env:XDG_CONFIG_HOME 'aube') 'config.toml')
     }
-    $profile = if ($env:USERPROFILE) { $env:USERPROFILE } else { $HOME }
+    # The user profile on Windows, the home directory elsewhere: the same
+    # default the sibling tools of this family use (dotfiles
+    # script/guard-sync.ts).
+    $profile = if ($env:USERPROFILE) { $env:USERPROFILE } elseif ($env:HOME) { $env:HOME } else { $HOME }
     return (Join-Path (Join-Path (Join-Path $profile '.config') 'aube') 'config.toml')
 }
 
