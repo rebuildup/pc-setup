@@ -57,4 +57,85 @@ foreach ($required in '[bootstrap.packages]', '"brew:docker-credential-helper"',
 }
 Write-Host 'ok      unrelated sections preserved'
 
+# aube's user config selects the hoisted linker on Windows. The isolated
+# linker's junctions are refused by RedirectionGuard, which is what made
+# `devin --version` and `dsh --version` fail after a successful install.
+$emptyAube = Set-WindowsAubeNodeLinker -Text ''
+if ($emptyAube -ne "nodeLinker = `"hoisted`"`n") {
+    throw "empty aube config was not initialized, got: $emptyAube"
+}
+$existingAube = "# keep this comment`npackageImportMethod = `"copy`"`nnodeLinker = `"isolated`"`n"
+$renderedAube = Set-WindowsAubeNodeLinker -Text $existingAube
+foreach ($required in '# keep this comment', 'packageImportMethod = "copy"', 'nodeLinker = "hoisted"') {
+    if (-not $renderedAube.Contains($required)) { throw "rendered aube config lost or missed: $required" }
+}
+if ($renderedAube.Contains('"isolated"')) { throw 'aube nodeLinker was not rewritten to hoisted' }
+if ((Set-WindowsAubeNodeLinker -Text $renderedAube) -ne $renderedAube) {
+    throw 'aube renderer is not idempotent'
+}
+# A nodeLinker inside a table belongs to that table; the top-level key is still
+# required and must be inserted before the first header.
+$tableAube = "[someTool]`nnodeLinker = `"isolated`"`n"
+$renderedTableAube = Set-WindowsAubeNodeLinker -Text $tableAube
+if ($renderedTableAube -notmatch '(?m)^nodeLinker = "hoisted"\r?\n\[someTool\]') {
+    throw "top-level aube nodeLinker was not inserted before the first table: $renderedTableAube"
+}
+if (-not $renderedTableAube.Contains('nodeLinker = "isolated"')) {
+    throw 'table-scoped aube nodeLinker must be preserved'
+}
+# Windows checkouts use CRLF; the renderer must keep the file's line ending.
+$crlfAube = "nodeLinker = `"isolated`"`r`n"
+if ((Set-WindowsAubeNodeLinker -Text $crlfAube) -ne "nodeLinker = `"hoisted`"`r`n") {
+    throw 'aube renderer did not preserve CRLF'
+}
+Write-Host 'ok      aube nodeLinker=hoisted rendered without losing other settings'
+
+# The apply script and the verify script must address the same aube config, or
+# the apply writes a file the verify never reads and the machine reports the
+# breakage forever. The resolution order is the one aube itself uses:
+# XDG_CONFIG_HOME wins, otherwise the user profile's `.config` directory.
+$previousOverride = $env:PC_SETUP_AUBE_CONFIG_FILE
+$previousXdg = $env:XDG_CONFIG_HOME
+$previousProfile = $env:USERPROFILE
+try {
+    $env:PC_SETUP_AUBE_CONFIG_FILE = 'C:\temp\aube\config.toml'
+    if ((Get-AubeConfigPath) -ne 'C:\temp\aube\config.toml') {
+        throw "the test override was ignored: $(Get-AubeConfigPath)"
+    }
+    Remove-Item Env:PC_SETUP_AUBE_CONFIG_FILE
+    $env:XDG_CONFIG_HOME = 'C:\xdg'
+    if ((Get-AubeConfigPath) -ne 'C:\xdg\aube\config.toml') {
+        throw "XDG_CONFIG_HOME was not honored: $(Get-AubeConfigPath)"
+    }
+    Remove-Item Env:XDG_CONFIG_HOME
+    $env:USERPROFILE = 'C:\profile'
+    if ((Get-AubeConfigPath) -ne 'C:\profile\.config\aube\config.toml') {
+        throw "the user profile fallback was not used: $(Get-AubeConfigPath)"
+    }
+}
+finally {
+    if ($null -eq $previousOverride) { Remove-Item Env:PC_SETUP_AUBE_CONFIG_FILE -ErrorAction SilentlyContinue }
+    else { $env:PC_SETUP_AUBE_CONFIG_FILE = $previousOverride }
+    if ($null -eq $previousXdg) { Remove-Item Env:XDG_CONFIG_HOME -ErrorAction SilentlyContinue }
+    else { $env:XDG_CONFIG_HOME = $previousXdg }
+    if ($null -eq $previousProfile) { Remove-Item Env:USERPROFILE -ErrorAction SilentlyContinue }
+    else { $env:USERPROFILE = $previousProfile }
+}
+Write-Host 'ok      aube config path resolved identically for apply and verify'
+
+# The npm: tools the shared config declares are the ones a linker change has
+# to reinstall. A scoped package (`npm:@scope/name`) must survive, and a
+# non-npm tool must not be picked up.
+$npmKeys = Get-MiseNpmToolKeys -Path $source
+foreach ($required in 'npm:devin', 'npm:knip', 'npm:@deepseek-ai/dsh') {
+    if ($npmKeys -notcontains $required) { throw "declared npm tool not found: $required (got: $($npmKeys -join ', '))" }
+}
+foreach ($forbidden in 'gh', 'node', 'mas', 'ruby', 'github:rebuildup/res') {
+    if ($npmKeys -contains $forbidden) { throw "non-npm key picked up as an npm tool: $forbidden (got: $($npmKeys -join ', '))" }
+}
+if (($npmKeys | Select-Object -Unique).Count -ne $npmKeys.Count) {
+    throw "duplicate npm tool keys: $($npmKeys -join ', ')"
+}
+Write-Host 'ok      declared npm: tools read from the shared config'
+
 Write-Host "rendered $renderedPath"

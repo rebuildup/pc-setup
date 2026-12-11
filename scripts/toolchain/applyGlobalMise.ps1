@@ -63,6 +63,13 @@ Assert-MiseConfigOverwritable -Path $TargetConfig -ManagedMarker $ManagedMarker 
 # scripts/toolchain/windowsMiseConfig.ps1 so CI can exercise them directly.
 . (Join-Path $PSScriptRoot 'windowsMiseConfig.ps1')
 
+# aube reads user settings from here; the path resolution lives in
+# windowsMiseConfig.ps1 so the apply and the verify always address the same
+# file. The file is not owned by this repository: only the top-level
+# `nodeLinker` key is enforced, and every other setting is preserved.
+$AubeConfig = Get-AubeConfigPath
+$AubeConfigDir = Split-Path -Parent $AubeConfig
+
 $targetContent = ConvertTo-WindowsMiseConfig -Text ([System.IO.File]::ReadAllText($SourceConfig))
 
 # The managed marker only proves who wrote the file first. Local edits made
@@ -87,6 +94,28 @@ if (Test-Path -LiteralPath $TargetConfig) {
 # the new content, never a partial write.
 Write-MiseConfigAtomic -Path $TargetConfig -Content $targetContent
 Write-Host "synced  $TargetConfig <- $SourceConfig"
+
+# mise installs `npm:` tools with its embedded aube, whose isolated linker
+# creates junctions under node_modules. Windows RedirectionGuard refuses to
+# traverse user-created junctions, so a tool installs successfully and then
+# fails to resolve its optional dependency at startup (devin's
+# devin-win32-x64, dsh's dsh-app-boot). The hoisted linker writes real
+# directories and keeps aube's supply-chain checks active. Render this before
+# the install below so the first install already uses it.
+$existingAube = if (Test-Path -LiteralPath $AubeConfig) {
+    [System.IO.File]::ReadAllText($AubeConfig)
+}
+else {
+    ''
+}
+$aubeContent = Set-WindowsAubeNodeLinker -Text $existingAube
+$aubeLinkerChanged = $false
+if ($aubeContent -ne $existingAube) {
+    New-Item -ItemType Directory -Path $AubeConfigDir -Force | Out-Null
+    Write-MiseConfigAtomic -Path $AubeConfig -Content $aubeContent
+    Write-Host "synced  $AubeConfig"
+    $aubeLinkerChanged = $true
+}
 
 # The backup files above are kept per content change, which made the config
 # directory grow without bound (26 files in one month on the audited machine).
@@ -210,8 +239,47 @@ if ($installExitCode -ne 0) {
     exit $installExitCode
 }
 
+# A linker change only reaches an already-installed tool through a reinstall.
+# `mise install` reports a present npm: tool as installed and never re-links
+# it, so the broken isolated layout survives the config change and the tool
+# keeps failing at run time (`devin --version` -> "the devin-win32-x64
+# package is not installed"). Reinstall the declared npm: tools so the machine
+# this script converges is the machine that runs (ADR-0025).
+if ($aubeLinkerChanged) {
+    # The home directory, not the caller's: a project directory carries its
+    # own mise config, and the tool that resolves there is the project's one,
+    # not the machine-global one this script manages.
+    Push-Location $HOME
+    $previousPreference = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        foreach ($npmKey in (Get-MiseNpmToolKeys -Path $SourceConfig)) {
+            # Only a tool that is already installed needs the repair; a tool the
+            # install above has just created is already linked with the hoisted
+            # linker.
+            $installedPath = (& mise where $npmKey 2>$null)
+            if ($LASTEXITCODE -ne 0 -or -not $installedPath) { continue }
+
+            $reinstallArgs = @('install')
+            if (Test-Path -LiteralPath $TargetLock) { $reinstallArgs += '--locked' }
+            $reinstallArgs += @('--force', $npmKey)
+
+            & mise @reinstallArgs
+            $reinstallExitCode = $LASTEXITCODE
+            if ($reinstallExitCode -ne 0) {
+                throw "failed to reinstall $npmKey with the hoisted aube linker (exit $reinstallExitCode)"
+            }
+            Write-Host "reinstalled  $npmKey with the hoisted aube linker"
+        }
+    }
+    finally {
+        $ErrorActionPreference = $previousPreference
+        Pop-Location
+    }
+}
+
 Write-Host 'Machine-global mise tools are installed.'
-Write-Host 'Native Windows dotfiles linking is not canonical yet; apply dotfiles inside WSL until the Windows link adapter is enabled.'
+Write-Host 'Native Windows dotfiles linking is applied by platforms/windows-11/converge.ps1 via dotfiles script/link.ps1.'
 
 # Restore the caller's MISE_LOCKED only on a successful run; on failure the
 # script exits above and the process ends, so nothing leaks into the caller.

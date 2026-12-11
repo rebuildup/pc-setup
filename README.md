@@ -160,7 +160,7 @@ Provisioning (human step, requires Infisical admin):
 
    Persisting the client secret in a machine-local file is a deliberate exception to the no-persisted-credentials rule; the boundary and rationale are recorded in [ADR-0033](docs/adr/ADR-0033.md).
 
-Windows nativeのdotfiles symlinkはcross-platform adapterが完成するまで自動適用しない。Windows machine setup自体はmiseで進め、user-level agent configは当面WSL側をcanonicalとする。
+Windows nativeではconvergeが `~/.dotfiles/script/link.ps1 -Apply` を実行してuser-level configをlinkする。`link.ps1` はadoption-firstで、既存のfile/directoryや異なるsymlinkを置き換えず、未作成のentryだけをlinkする。WSL側をcanonicalとはしない。
 
 ## Platform state
 
@@ -168,7 +168,7 @@ Windows nativeのdotfiles symlinkはcross-platform adapterが完成するまで�
 | --- | --- | --- |
 | Ubuntu / WSL2 | mise + APT | Active |
 | NixOS / NixOS-WSL | Flake + Home Manager | Active |
-| Windows 11 | mise + WinGet | Active / native dotfiles linking pending |
+| Windows 11 | mise + WinGet | Active (dotfiles linked by script/link.ps1) |
 | macOS | mise + Homebrew backend | Active / GUI candidate reconciliation ongoing |
 
 Platform固有のmanual boundary / verificationは各directoryに残す。
