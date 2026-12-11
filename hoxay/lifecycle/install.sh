@@ -199,3 +199,17 @@ if [[ -n "$prev_current" && "$prev_current" != "$name" ]]; then
   printf '%s\n' "$prev_current" > "$STATE_DIR/previous"
 fi
 prune_hoxay_releases "$STATE_DIR"
+
+# Converge the pinned hoxay-plugins set on this host and every enabled
+# SSH machine in the local herdr registry (pc-setup#511). Plugin state
+# is per herdr installation, so this covers all sessions on each
+# target. Converge is best-effort: a plugin or remote failure must not
+# roll back a successful app install — rerun runtime/pluginSet.sh
+# --all (or --check) to inspect.
+plugin_set="$HERE/../runtime/pluginSet.sh"
+if [[ -x "$plugin_set" ]]; then
+  "$plugin_set" --all \
+    || log "WARN: plugin converge incomplete — run hoxay/runtime/pluginSet.sh --all"
+else
+  log "WARN: runtime/pluginSet.sh missing — plugins not converged"
+fi

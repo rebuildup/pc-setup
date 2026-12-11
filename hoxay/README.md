@@ -149,11 +149,11 @@ snapshot.
 
 ## rebuildup/hoxay-plugins set (pc-setup#239)
 
-`pluginSet.sh` / `pluginSet.ps1` install the fourteen plugins hoxay's
+`pluginSet.sh` / `pluginSet.ps1` install the fifteen plugins hoxay's
 plugin boundary consumes, each through the official
 `herdr plugin install rebuildup/hoxay-plugins/plugins/<name> --ref <sha>`
 path at the full commit SHA pinned by hoxay's
-`docs/migration/contracts/plugins-boundary.md` @ release-0-6-0:
+`docs/migration/contracts/boundary/plugins.md` @ release-0-9-0:
 
 | plugin | pinned commit | contract version |
 | --- | --- | --- |
@@ -165,11 +165,12 @@ path at the full commit SHA pinned by hoxay's
 | `rebuildup.conversations` | `d23205af0cd2ff7dba25f72e1f3b872762a108ee` | conversations/v1 @ 0.5.0 |
 | `rebuildup.usage` | `d23205af0cd2ff7dba25f72e1f3b872762a108ee` | usage/v1 @ 0.5.0 |
 | `rebuildup.artifacts` | `d23205af0cd2ff7dba25f72e1f3b872762a108ee` | artifacts/v1 @ 0.5.0 |
-| `rebuildup.handoff` | `d23205af0cd2ff7dba25f72e1f3b872762a108ee` | handoff/v1 @ 0.5.0 |
+| `rebuildup.handoff` | `9427010ce823ffa57047945ba1f9f4205fe184f8` | handoff/v1 @ 9427010 |
 | `rebuildup.textgen` | `d23205af0cd2ff7dba25f72e1f3b872762a108ee` | textgen/v1 @ 0.5.0 |
 | `rebuildup.controls` | `d23205af0cd2ff7dba25f72e1f3b872762a108ee` | controls/v1 @ 0.5.0 |
 | `rebuildup.secrets` | `d23205af0cd2ff7dba25f72e1f3b872762a108ee` | secrets/v1 @ 0.5.0 |
 | `rebuildup.machines` | `08f96a4d151f0edb72b61483376ff977177f92e8` | machines/v1 @ 0.1.0 |
+| `rebuildup.sessions` | `9427010ce823ffa57047945ba1f9f4205fe184f8` | sessions v0.1.0 |
 | `rebuildup.mcp` | `d23205af0cd2ff7dba25f72e1f3b872762a108ee` | mcp/v1 @ 0.5.0 |
 
 The script is idempotent: plugins already at the pinned commit are
@@ -178,6 +179,18 @@ Prerequisites are `herdr` (>= 0.9.0) and `bun` on PATH — plugin manifest
 commands run `bun run`, so the runtime must resolve in the invoking
 shell. On Windows, run it from an interactive shell: non-login ssh
 sessions may not carry the user PATH (rebuildup/hoxay#339).
+
+Plugin state lives under each herdr installation
+(`~/.config/herdr/plugins`), shared by every session on that host, so
+converging a machine covers all of its sessions. `pluginSet.sh`
+defaults to the local host; `--all` additionally converges every
+enabled SSH machine in `herdr machine list`, and `--machine <sel>`
+targets one machine by id, label, or ssh target. Remote targets are
+reached over non-interactive `ssh` (BatchMode, 10s connect bound) and
+unreachable or prerequisite-missing machines are skipped with a
+warning — `--check` reports them as drift. `install.sh`/`update.sh`
+run `pluginSet.sh --all` after a successful install; plugin converge
+failures never roll back the app install.
 
 ## Integration notes
 
