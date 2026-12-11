@@ -240,3 +240,19 @@ try {
 } catch {
   Write-Warning "hoxay release prune failed (will retry on next install/update): $($_.Exception.Message)"
 }
+
+# Converge the pinned hoxay-plugins set on this host (pc-setup#511).
+# pluginSet.ps1 is local-only; remote SSH targets are converged from the
+# POSIX lifecycle (pluginSet.sh --all). Best-effort: plugin failures must
+# not roll back a successful app install.
+$pluginSet = Join-Path (Split-Path $Here -Parent) "runtime/pluginSet.ps1"
+if (Test-Path $pluginSet) {
+  try {
+    & $pluginSet
+    if ($LASTEXITCODE -ne 0) { Write-Warning "plugin converge incomplete (exit $LASTEXITCODE) — run hoxay/runtime/pluginSet.ps1" }
+  } catch {
+    Write-Warning "plugin converge failed: $($_.Exception.Message)"
+  }
+} else {
+  Write-Warning "runtime/pluginSet.ps1 missing — plugins not converged"
+}

@@ -1,13 +1,15 @@
 # Install the pinned rebuildup/hoxay-plugins set used by hoxay
-# (pc-setup#239, rebuildup/hoxay#358).
+# (pc-setup#239, rebuildup/hoxay#358, pc-setup#511).
 #
-# The fourteen plugins and their full commit SHAs mirror the contract pins in
-# rebuildup/hoxay `docs/migration/contracts/plugins-boundary.md`
-# @ release-0-6-0 (inbox v0.1.0, git v0.2.0, projects v0.3.0,
+# The fifteen plugins and their full commit SHAs mirror the contract pins in
+# rebuildup/hoxay `docs/migration/contracts/boundary/plugins.md`
+# @ release-0-9-0 (inbox v0.1.0, git v0.2.0, projects v0.3.0,
 # checkpoints v0.4.0, automations v0.7.0, conversations/usage/artifacts/
-# handoff/textgen/controls/secrets/mcp v0.5.0 @ d23205af, machines v0.1.0
-# @ 08f96a4 — the RC pin-backport carrying the --socket/--session fix,
-# hoxay-plugins#264) — the full set shipped in v0.6.0. Each
+# textgen/controls/secrets/mcp v0.5.0 @ d23205af = tag v0.9.0,
+# handoff/session(v1) @ 9427010, sessions v0.1.0 @ 9427010,
+# machines v0.1.0 @ 08f96a4 — the RC pin-backport carrying the
+# --socket/--session fix, hoxay-plugins#264) — the full set shipped in
+# v0.6.0 plus sessions. Each
 # plugin installs independently through the official
 # `herdr plugin install --ref <sha>` path; state lives under herdr's own
 # plugin directories, so reinstalling never loses organize state.
@@ -41,11 +43,12 @@ $Plugins = @(
   @{ Name = "conversations"; Sha = "d23205af0cd2ff7dba25f72e1f3b872762a108ee" },
   @{ Name = "usage";         Sha = "d23205af0cd2ff7dba25f72e1f3b872762a108ee" },
   @{ Name = "artifacts";     Sha = "d23205af0cd2ff7dba25f72e1f3b872762a108ee" },
-  @{ Name = "handoff";       Sha = "d23205af0cd2ff7dba25f72e1f3b872762a108ee" },
+  @{ Name = "handoff";       Sha = "9427010ce823ffa57047945ba1f9f4205fe184f8" },
   @{ Name = "textgen";       Sha = "d23205af0cd2ff7dba25f72e1f3b872762a108ee" },
   @{ Name = "controls";      Sha = "d23205af0cd2ff7dba25f72e1f3b872762a108ee" },
   @{ Name = "secrets";       Sha = "d23205af0cd2ff7dba25f72e1f3b872762a108ee" },
   @{ Name = "machines";      Sha = "08f96a4d151f0edb72b61483376ff977177f92e8" },
+  @{ Name = "sessions";      Sha = "9427010ce823ffa57047945ba1f9f4205fe184f8" },
   @{ Name = "mcp";           Sha = "d23205af0cd2ff7dba25f72e1f3b872762a108ee" }
 )
 
