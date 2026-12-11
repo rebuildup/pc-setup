@@ -826,13 +826,10 @@ jobs:
             throw 'converge.ps1 must run userPath.ps1 as a named step.'
           }
 
-      # Native Windows dotfiles linking is not canonical yet: the user-level
-      # agent configuration is owned by the WSL side until the Windows link
-      # adapter is enabled. A failing link step must not fail the machine
-      # convergence.
-      # The link script is adoption-first: it reports the files it leaves alone
-      # and still succeeds. A failure is therefore a real anomaly of the
-      # adapter and must not be hidden as pending (rebuildup/pc-setup#296).
+      # Windows dotfiles linking runs through dotfiles script/link.ps1, an
+      # adoption-first adapter: it reports the files it leaves alone and still
+      # succeeds. A failure is therefore a real adapter anomaly and must not be
+      # hidden as pending (rebuildup/pc-setup#296).
       - name: Validate the Windows dotfiles link step reports a real failure
         shell: pwsh
         run: |
@@ -1070,6 +1067,79 @@ jobs:
       - name: Validate Windows mise config renderer
         shell: pwsh
         run: ./scripts/toolchain/testWindowsMiseConfig.ps1
+
+      # The aube linker decides whether an installed npm: tool can resolve its
+      # own dependencies: the isolated linker's junctions are refused by Windows
+      # RedirectionGuard, which is how devin and dsh installed and then failed at
+      # run time (ADR-0025). The renderer test covers the string rewrite; this
+      # runs the apply so the file aube actually reads is written, without
+      # touching the runner's own user config.
+      #
+      # The apply must also reinstall the npm: tools it declares. `mise install`
+      # reports an installed tool as installed and never re-links it, so the
+      # linker change alone leaves the broken layout in place.
+      - name: Validate the apply selects the hoisted aube linker
+        shell: pwsh
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+
+          $root = Join-Path ([System.IO.Path]::GetTempPath()) "pc-setup-aube-$([guid]::NewGuid())"
+          $fakeBin = Join-Path $root 'bin'
+          $target = Join-Path $root 'config.toml'
+          $aube = Join-Path $root 'aube\config.toml'
+          $miseLog = Join-Path $root 'mise.log'
+          New-Item -ItemType Directory -Path $fakeBin -Force | Out-Null
+          New-Item -ItemType Directory -Path (Split-Path -Parent $aube) -Force | Out-Null
+          $oldPath = $env:PATH
+
+          try {
+            @'
+          @echo off
+          if "%1"=="where" (
+            echo C:\fake\install\%2
+            exit /b 0
+          )
+          echo %*>>"%FAKE_MISE_LOG%"
+          exit /b 0
+          '@ | Set-Content -LiteralPath (Join-Path $fakeBin 'mise.cmd')
+            $env:PATH = "$fakeBin;$oldPath"
+            $env:MISE_GLOBAL_CONFIG_FILE = $target
+            $env:MISE_GITHUB_TOKEN = 'ci-placeholder'
+            $env:PC_SETUP_AUBE_CONFIG_FILE = $aube
+            $env:FAKE_MISE_LOG = $miseLog
+
+            # A user config that already carries an unrelated setting must keep it.
+            "# user setting`npackageImportMethod = `"copy`"`n" | Set-Content -LiteralPath $aube
+
+            & ./scripts/toolchain/applyGlobalMise.ps1 | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "applyGlobalMise.ps1 exited $LASTEXITCODE" }
+
+            $content = [System.IO.File]::ReadAllText($aube)
+            if (-not (Select-String -LiteralPath $aube -SimpleMatch 'nodeLinker = "hoisted"' -Quiet)) {
+              throw "the apply did not select the hoisted aube linker: $content"
+            }
+            if (-not (Select-String -LiteralPath $aube -SimpleMatch 'packageImportMethod = "copy"' -Quiet)) {
+              throw 'the apply discarded an unrelated aube setting'
+            }
+            if (Select-String -LiteralPath $aube -SimpleMatch 'nodeLinker = "isolated"' -Quiet) {
+              throw 'the apply left the isolated aube linker in place'
+            }
+
+            # Every declared npm: tool has to be reinstalled, otherwise the
+            # linker change never reaches an already-installed tool.
+            $calls = @(Get-Content -LiteralPath $miseLog -ErrorAction SilentlyContinue)
+            foreach ($key in 'npm:devin', 'npm:knip', 'npm:@deepseek-ai/dsh') {
+              if (-not ($calls | Where-Object { $_.Contains("--force $key") })) {
+                throw "the apply did not reinstall $key with the hoisted linker; mise calls: $($calls -join ' | ')"
+              }
+            }
+          }
+          finally {
+            $env:PATH = $oldPath
+            Remove-Item Env:MISE_GLOBAL_CONFIG_FILE, Env:MISE_GITHUB_TOKEN, Env:MISE_LOCKED, Env:PC_SETUP_AUBE_CONFIG_FILE, Env:FAKE_MISE_LOG -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+          }
 
       # scripts/toolchain/testMiseConfigTarget.ps1 exercises the protection rules for
       # the machine-global mise config target (scripts/toolchain/miseConfigTarget.ps1):
