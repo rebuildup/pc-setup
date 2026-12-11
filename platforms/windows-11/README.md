@@ -156,6 +156,7 @@ secret-free contract は `platforms/windows-11/tailscale.psd1` に保持する�
 - Tailscale device tag: `tag:personal-device`
 - tailnet TCP `2222` -> `tcp://127.0.0.1:2222` (Ubuntu SSH)
 - tailnet TCP `2223` -> `tcp://127.0.0.1:2223` (Ubuntu2 SSH)
+- tailnet TCP `22222` -> `tcp://127.0.0.1:22` (Windows SSH; dotfiles devices レジストリの `device-windows` endpoint。sshd が port 22 で listen し続ける限り維持され、OpenSSH Server の再インストールで `sshd_config` が初期化されても serve 設定は tailscaled の永続 state に残る)
 
 Tailscale 側の OAuth client は `auth_keys` scope と `tag:personal-device` の発行権限を持たせ、その client secret を上記 Infisical path に保存する。secret value は repository や PowerShell profileへ保存しない。
 

@@ -24,6 +24,11 @@
                 ListenPort = 2223
                 Target = 'tcp://127.0.0.1:2223'
             }
+            @{
+                Label = 'Windows SSH'
+                ListenPort = 22222
+                Target = 'tcp://127.0.0.1:22'
+            }
         )
     }
 }
