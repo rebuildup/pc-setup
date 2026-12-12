@@ -966,10 +966,10 @@ function Test-SshPort {
 # This probe opens and closes one pre-auth TCP connection per tick; it never
 # authenticates and never touches ~/.ssh.
 function Test-SshBanner {
-    param([int]$Port, [int]$TimeoutMs)
+    param([int]$Port, [int]$TimeoutMs, [string]$Address = '127.0.0.1')
     $client = New-Object System.Net.Sockets.TcpClient
     try {
-        $iar = $client.BeginConnect('127.0.0.1', $Port, $null, $null)
+        $iar = $client.BeginConnect($Address, $Port, $null, $null)
         if (-not $iar.AsyncWaitHandle.WaitOne($TimeoutMs, $false)) { return $false }
         $client.EndConnect($iar)
         $stream = $client.GetStream()
@@ -1091,6 +1091,144 @@ function Invoke-SshdCheck {
 }
 
 # ---------------------------------------------------------------------------
+# Owning process names for every LISTEN socket on a port, used to detect a
+# foreign process (e.g. tailscaled serve) squatting on the herdr SSH
+# listener port (rebuildup/pc-setup#514).
+function Get-TcpListenerOwners {
+    param([int]$Port, [string]$Address = '')
+    $conns = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue
+    if ($Address) { $conns = @($conns | Where-Object { $_.LocalAddress -eq $Address }) }
+    $owners = @()
+    foreach ($c in @($conns)) {
+        $p = Get-Process -Id $c.OwningProcess -ErrorAction SilentlyContinue
+        if ($p) { $owners += $p.ProcessName } else { $owners += "pid:$($c.OwningProcess)" }
+    }
+    return $owners
+}
+
+# Resolve this machine's Tailscale IPv4; the herdr SSH listener binds it
+# explicitly so the probe must target the same address, not loopback.
+function Get-TailscaleIPv4 {
+    $cmd = Get-Command tailscale -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $cmd) { return $null }
+    $ip = (& $cmd.Source ip -4 2>$null | Select-Object -First 1)
+    if ($ip -and $ip -match '^\d+\.\d+\.\d+\.\d+$') { return $ip }
+    return $null
+}
+
+function Invoke-SshListenerCheck {
+    param([hashtable]$Cfg, [hashtable]$State, [bool]$IsCheck, [bool]$Retry)
+    $name = 'ssh-listener'
+    $liCfg = $Cfg.SshListener
+    $rec = Get-SubRecord -State $State -Name $name
+    $port = [int]$liCfg.Port
+
+    # Stage 1: resolve the tailnet address the listener binds.
+    $tsIp = Get-TailscaleIPv4
+    if (-not $tsIp) {
+        $rec.status = 'unknown'; $rec.detail = 'tailscale IPv4 unavailable; listener probe deferred'
+        $rec.stage = 1
+        Save-SubRecord -State $State -Name $name -Record $rec
+        return @{ status = 'unknown'; detail = $rec.detail; acted = $false }
+    }
+
+    # Stage 2: port ownership. sshd.exe must own <tailnetIP>:<port>.
+    $owners = @(Get-TcpListenerOwners -Port $port -Address $tsIp)
+    if ($owners.Count -eq 0) {
+        $rec.status = 'failed'; $rec.detail = ("no listener on {0}:{1}" -f $tsIp, $port); $rec.stage = 2
+        $rec.consecutive_failures = [int]$rec.consecutive_failures + 1
+        Save-SubRecord -State $State -Name $name -Record $rec
+        if ($IsCheck) { return @{ status = 'failed'; detail = $rec.detail; acted = $false } }
+        if (-not (Test-ActionAllowed -State $State -Name $name -CooldownSeconds 120 -MaxActionsPerDay ([int]$liCfg.MaxActionsPerDay) -IgnoreCooldown:$Retry)) {
+            return @{ status = 'failed'; detail = 'deferred: cooldown/cap'; acted = $false }
+        }
+        try {
+            Start-ScheduledTask -TaskName $liCfg.TaskName -ErrorAction Stop
+            Register-Action -State $State -Name $name -Action 'StartListenerTask' | Out-Null
+            Add-Action -Subsystem $name -Action 'StartListenerTask' -Result 'attempted' -Detail "no listener on ${tsIp}:$port"
+            return @{ status = 'remediating'; detail = 'listener task start attempted'; acted = $true }
+        } catch {
+            Register-Action -State $State -Name $name -Action 'StartListenerTask' | Out-Null
+            Add-Action -Subsystem $name -Action 'StartListenerTask' -Result 'error' -Detail $_.Exception.Message
+            return @{ status = 'failed'; detail = ('Start-ScheduledTask threw: ' + $_.Exception.Message); acted = $true }
+        }
+    }
+
+    $badOwners = @($owners | Where-Object { ([string]$liCfg.ForbiddenOwners) -contains $_ })
+    if ($badOwners.Count -gt 0) {
+        $rec.status = 'failed'
+        $rec.detail = ("port {0}:{1} owned by {2} (expected {3}); tailscale serve conflict requires operator removal" -f $tsIp, $port, ($badOwners -join ','), $liCfg.ExpectedOwner)
+        $rec.stage = 2
+        $rec.consecutive_failures = [int]$rec.consecutive_failures + 1
+        Save-SubRecord -State $State -Name $name -Record $rec
+        return @{ status = 'failed'; detail = $rec.detail; acted = $false }
+    }
+
+    if ($owners -notcontains [string]$liCfg.ExpectedOwner) {
+        $rec.status = 'failed'
+        $rec.detail = ("port {0}:{1} owned by {2}, expected {3}" -f $tsIp, $port, ($owners -join ','), $liCfg.ExpectedOwner)
+        $rec.stage = 2
+        $rec.consecutive_failures = [int]$rec.consecutive_failures + 1
+        Save-SubRecord -State $State -Name $name -Record $rec
+        return @{ status = 'failed'; detail = $rec.detail; acted = $false }
+    }
+
+    # Stage 3: banner probe against the tailnet address.
+    $bannerTimeout = 3000
+    if ($liCfg.ContainsKey('BannerTimeoutMs')) { $bannerTimeout = [int]$liCfg['BannerTimeoutMs'] }
+    if ($bannerTimeout -le 0) { $bannerTimeout = 3000 }
+    if (Test-SshBanner -Port $port -TimeoutMs $bannerTimeout -Address $tsIp) {
+        if ($rec.status -ne 'healthy') {
+            $rec.status = 'healthy'; $rec.detail = ("{0}:{1} owned by {2}, banner ok" -f $tsIp, $port, $liCfg.ExpectedOwner)
+            $rec.stage = 3; $rec.consecutive_failures = 0
+            if (-not $rec.extra) { $rec.extra = @{} }
+            $rec.extra['wedge_count'] = 0
+            Save-SubRecord -State $State -Name $name -Record $rec
+        }
+        return @{ status = 'healthy'; detail = $rec.detail; acted = $false }
+    }
+
+    # Stage 3 wedge: owned by sshd but banner silent.
+    if (-not $rec.extra) { $rec.extra = @{} }
+    $wedgeCount = [int]$rec.extra['wedge_count'] + 1
+    $rec.extra['wedge_count'] = $wedgeCount
+    $rec.status = 'wedge'
+    $rec.detail = ("{0}:{1} owned by {2} but SSH banner silent (wedge #{3})" -f $tsIp, $port, $liCfg.ExpectedOwner, $wedgeCount)
+    $rec.stage = 3
+    $rec.consecutive_failures = [int]$rec.consecutive_failures + 1
+    Save-SubRecord -State $State -Name $name -Record $rec
+
+    $established = @(Get-NetTCPConnection -LocalPort $port -State Established -ErrorAction SilentlyContinue).Count
+    $canRestart = $wedgeCount -ge [int]$liCfg.WedgeThreshold -and $established -eq 0
+    if ($IsCheck -or -not $canRestart) {
+        $suffix = ''
+        if (-not $canRestart) { $suffix = '; ' + $(if ($established -gt 0) { "$established established session(s)" } else { 'below threshold' }) }
+        return @{ status = 'wedge'; detail = $rec.detail + $suffix; acted = $false }
+    }
+    if (-not (Test-ActionAllowed -State $State -Name $name -CooldownSeconds 300 -MaxActionsPerDay ([int]$liCfg.MaxActionsPerDay) -IgnoreCooldown:$Retry)) {
+        return @{ status = 'wedge'; detail = 'deferred: cooldown/cap'; acted = $false }
+    }
+    try {
+        # Restart the listener task: stop the wedged sshd workers bound to our
+        # config, then let the task action start a fresh listener.
+        Get-CimInstance Win32_Process -Filter "Name='sshd.exe'" -ErrorAction SilentlyContinue |
+            Where-Object { $_.CommandLine -match 'win-sshd' } |
+            ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+        Start-ScheduledTask -TaskName $liCfg.TaskName -ErrorAction Stop
+        Register-Action -State $State -Name $name -Action 'RestartListenerTask' | Out-Null
+        $rec = Get-SubRecord -State $State -Name $name
+        if (-not $rec.extra) { $rec.extra = @{} }
+        $rec.extra['wedge_count'] = 0
+        Save-SubRecord -State $State -Name $name -Record $rec
+        Add-Action -Subsystem $name -Action 'RestartListenerTask' -Result 'attempted' -Detail "wedge #$wedgeCount on ${tsIp}:$port"
+        return @{ status = 'remediating'; detail = 'listener task restart attempted (wedge)'; acted = $true }
+    } catch {
+        Register-Action -State $State -Name $name -Action 'RestartListenerTask' | Out-Null
+        Add-Action -Subsystem $name -Action 'RestartListenerTask' -Result 'error' -Detail $_.Exception.Message
+        return @{ status = 'wedge'; detail = ('listener restart threw: ' + $_.Exception.Message); acted = $true }
+    }
+}
+
 # Subsystem: herdr (user-level; owned by the Limited scheduled task)
 # ---------------------------------------------------------------------------
 
@@ -1290,6 +1428,7 @@ function Invoke-Main {
         network   = { param($ic, $ed, $lp, $rt) Invoke-NetworkCheck -Cfg $cfg -State $state -IsCheck $ic -ExpensiveDeferred $ed -Retry $rt }
         tailscale = { param($ic, $ed, $lp, $rt) Invoke-TailscaleCheck -Cfg $cfg -State $state -IsCheck $ic -ExpensiveDeferred $ed -LightProbe $lp -Retry $rt }
         sshd      = { param($ic, $ed, $lp, $rt) Invoke-SshdCheck -Cfg $cfg -State $state -IsCheck $ic -Retry $rt }
+        'ssh-listener' = { param($ic, $ed, $lp, $rt) Invoke-SshListenerCheck -Cfg $cfg -State $state -IsCheck $ic -Retry $rt }
         herdr     = { param($ic, $ed, $lp, $rt) Invoke-HerdrCheck -Cfg $cfg -State $state -IsCheck $ic -ExpensiveDeferred $ed -LightProbe $lp -Retry $rt }
     }
 
@@ -1314,6 +1453,7 @@ function Invoke-Main {
         & $runSubsystem 'sshd' ([bool]$cfg.Sshd.Enabled)
     }
     if ($isHerdr) {
+        & $runSubsystem 'ssh-listener' ([bool]$cfg.SshListener.Enabled)
         & $runSubsystem 'herdr' ([bool]$cfg.Herdr.Enabled)
     }
 

@@ -1,0 +1,21 @@
+# sshd_config for the user-level herdr SSH listener (win-sshd).
+# Rendered by install-listener.ps1: __TAILSCALE_IPV4__ is replaced with
+# this machine's `tailscale ip -4` address at install time.
+Port 22222
+AddressFamily inet
+ListenAddress __TAILSCALE_IPV4__
+HostKey "__CONFIG_DIR__/host_ed25519"
+AuthorizedKeysFile "__CONFIG_DIR__/authorized_keys"
+PidFile none
+AllowUsers __USERNAME__
+PubkeyAuthentication yes
+AuthenticationMethods publickey
+PasswordAuthentication no
+PermitEmptyPasswords no
+StrictModes no
+AllowAgentForwarding no
+AllowTcpForwarding no
+GatewayPorts no
+PermitTunnel no
+X11Forwarding no
+LogLevel VERBOSE

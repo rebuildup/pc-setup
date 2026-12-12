@@ -131,6 +131,22 @@
         MaxActionsPerDay = 6
     }
 
+    # User-level herdr SSH listener (win-sshd): the endpoint herdr saved
+    # machines and remote attach actually use. It must own the tailnet IP's
+    # listener port; tailscale serve squatting on the same port is a hard
+    # conflict the watchdog reports but never auto-remediates (serve config
+    # is an operator decision, rebuildup/pc-setup#514).
+    SshListener = @{
+        Enabled = $true
+        Port = 22222
+        TaskName = 'HerdrSshListener'
+        ExpectedOwner = 'sshd.exe'
+        ForbiddenOwners = @('tailscaled')
+        BannerTimeoutMs = 3000
+        WedgeThreshold = 3
+        MaxActionsPerDay = 6
+    }
+
     Herdr = @{
         Enabled = $true
         # herdr server is a user-level process; the dedicated Limited
