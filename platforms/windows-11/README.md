@@ -128,6 +128,14 @@ pwsh -NoProfile -File platforms/windows-11/paths/powershellPath.ps1 -Apply   # �
 
 herdr server の常駐は `herdr/install-server.ps1` が管理する Scheduled Task `HerdrServer` が担い、payload は `herdr/ensure-server.ps1`。Task Scheduler の job object (kill-on-close) 内から直接起動した server は `detached_server_daemon=false` になり `herdr machine add` の readiness gate を通らないため、ensure は upstream と同じ `Win32_Process.Create` + `DETACHED_PROCESS` 経路で実バイナリ (`mise which herdr`、shim 不可) を session 0 へ spawn する。稼働中 server は止めない。detached=false の旧 server からの cutover は operator が `herdr server stop` で旧 server を止め (pane は終了する)、ensure を再実行して detached server を立て直す手順。stable v0.9.5 に server 単体の handoff 機構はない (`herdr update --handoff` は binary update 専用)。watchdog の herdr lane (`monitor/watchdog.ps1`) も同じ WMI spawn を使う。契約は `tests/testHerdrServerContract.ps1` が静的検証する。
 
+#### SSH listener (#514)
+
+herdr の remote access endpoint は user-level の sshd listener (`ssh/`) が担う。service sshd (port 22) は elevated admin lane であり、SSH session が High integrity になるため herdr の `allow_unelevated_clients` を満たさない。listener は tailnet IPv4:22222 のみを bind し、全鍵を `HerdrBridgeWrapper.exe` の forced command 経由に限定する (console 非表示 + `SSH_ORIGINAL_COMMAND` 実行)。
+
+- `ssh/install-listener.ps1` が payload (`ssh/payload/`) を `%USERPROFILE%\.ssh\win-sshd\` と `%USERPROFILE%\.local\bin\` へ展開し、host key 生成 (既存は保持)・C# payload の compile・Scheduled Task `HerdrSshListener` / `HerdrConsoleJanitor` 登録まで行う。`-Uninstall` は task のみ除去する。
+- **port 22222 の所有者はこの listener のみ**。`tailscale serve` が同 port を claim すると tailscaled が先に bind して listener が起動できず、serve 経由の session は elevated service sshd に落ちる。serve への 22222 mapping 追加は禁止 (watchdog の `ssh-listener` lane が `tailscaled` owner を conflict として報告する)。
+- watchdog は `ssh-listener` subsystem で tailnet IP 解決 → port owner 検証 → banner probe の stage を分けて監視し、listener 不在時は task 起動、banner wedge 時は threshold + established session ゼロを条件に task 再起動で復旧する。契約は `tests/testSshListenerContract.ps1` が静的検証する。
+
 ### Rex
 
 Rex (https://www.superlogical.com/rex) は agent execution runtime の Windows 側 desired state。WinGet package は存在しないため、`platforms/windows-11/install-rex.ps1` が preview channel の公式 artifact index (`blob.superlogical.com/api/releases/rex/preview`) から windows 向け zip を取得し、SHA-256 を照合して `%LOCALAPPDATA%\Programs\Rex` へ展開する。管理者権限は不要。
@@ -202,7 +210,8 @@ pwsh -NoProfile -File platforms/windows-11/monitor/watchdog.ps1 -Scope All -Chec
 pwsh -NoProfile -File platforms/windows-11/tests/testWatchdogContract.ps1
 ```
 
-- 2 つの Scheduled Task を登録する: `pc-setup-watchdog` (SYSTEM / ServiceAccount / Highest: network/Tailscale/sshd。**ログイン非依存**で AtStartup + 繰り返し) と `pc-setup-watchdog-user` (Limited / Interactive: herdr server ensure。user session 必須のためログイン依存)。herdr server が unelevated でなければ通常 client が制御できないため、権限 lane を分ける。
+- 2 つの Scheduled Task を登録する: `pc-setup-watchdog` (SYSTEM / ServiceAccount / Highest: network/Tailscale/sshd。**ログイン非依存**で AtStartup + 繰り返し) と `pc-setup-watchdog-user` (Limited / Interactive: ssh-listener + herdr server ensure。user session 必須のためログイン依存)。herdr server / SSH listener が unelevated でなければ通常 client が制御できないため、権限 lane を分ける。
+- `ssh-listener` subsystem は tailnet IP:22222 の owner が `sshd.exe` (win-sshd listener) であることを stage 分け (tailnet IP 解決 → port owner → banner) で監視する。`tailscaled` が owner の場合は serve conflict として報告のみ行い、自動復旧しない (serve mapping は operator 判断)。
 - 実行体は `%ProgramData%\pc-setup\watchdog\` へ配備され (ACL: Administrators/SYSTEM=Full、Users=Read&Execute)、両 task はその copy を指す。作業 checkout の branch 切替・削除に依存しない。watchdog.ps1/psd1 の変更は installer 再実行で deploy copy を refresh する。
 - state は lane 別: System lane は `%ProgramData%\pc-setup\state\watchdog\`、Herdr lane は `%LOCALAPPDATA%\pc-setup\state\watchdog\` (`status.json` / `subsystems.json` / 日次 log)。
 - 復旧は 1 tick 1 action の段階式で、cooldown・日次上限・メモリガードを持つ。ガードは hard floor (available < `DeferRemediationBelowMB` または free commit < `DeferCommitFreeBelowMB` で検出のみ + CLI probe の light-mode 化) と expensive-action floor (`DeferExpensiveActionBelowMB` 未満では herdr spawn / tailscale up / adapter restart のみ延期) の 2 段。hard floor 発動時は `Memory.Relief` が bounded な `EmptyWorkingSet` trim (レビュー済み `AllowedProcesses` のみ、最大 `MaxTrimPerRun` 件、kill なし・接続維持、除外 list 優先 + cooldown/日次 cap) で物理 RAM を実際に回収する — P/Invoke shim は `WatchdogMemTrim.dll` に cache され健全 tick が compile を warm し、枯渇時に csc を spawn しない。bookkeeping は `memory-relief.json` に分離。status.json の `memory` object が top consumer を記録し、日次 log は `LogRetentionDays` で回収する。network は disabled adapter の wedge を `Enable-NetAdapter` で先に処理してから `FlushDns` → `RenewDhcp` → `RestartAdapter` の stage ladder に入る。Tailscale node 再登録・`~/.ssh` 変更・健全 service の restart は行わない (保全契約は ADR-0036 §4)。

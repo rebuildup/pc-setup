@@ -1,0 +1,11 @@
+# authorized_keys for the user-level herdr SSH listener.
+# Rendered by install-listener.ps1: __WRAPPER_EXE__ becomes the deployed
+# HerdrBridgeWrapper.exe path. Every accepted key is forced through the
+# wrapper, which hides the session console and runs SSH_ORIGINAL_COMMAND.
+# Add one line per device key; keep the `command="..."` prefix.
+command="__WRAPPER_EXE__" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIG7yX18nfUr7vaL2ciRRLsNgXjyZY7B2SdXerM/t4oBw devices-mac
+command="__WRAPPER_EXE__" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINekK7drqKpM/7VFBYrNq331KbHLCSbCoeabjOgf6hEE devnode-win-uuu-recreated
+command="__WRAPPER_EXE__" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBEk9zzR9bvfUwX6fyKLqUSOUJlazOGNmXaRkE3Z48EX devices-windows
+command="__WRAPPER_EXE__" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILSXQYhaCM5l+OJmUBi3nYQit6N+DHclO/ntLzLh0AsL herdr-wsl-setup 2026-09-27
+command="__WRAPPER_EXE__" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJCE+RAJ6stchvS9fp3NYpdxnBJtmV2s3/je0U5otlhG devices-wsl
+command="__WRAPPER_EXE__" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEB3BlbV7DCShABX5V6lbKG7qPifx6GdhIQ9bBR8ezkt dotfiles-devices
