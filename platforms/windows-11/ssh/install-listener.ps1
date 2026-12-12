@@ -117,7 +117,10 @@ function Invoke-Csc {
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $tmp)) {
         throw "csc failed for $Source"
     }
-    if (Test-Path -LiteralPath $OutFile) { Move-Item -LiteralPath $OutFile -Destination "$OutFile.old" -Force }
+    if (Test-Path -LiteralPath $OutFile) {
+        Remove-Item -LiteralPath "$OutFile.old" -Force -ErrorAction SilentlyContinue
+        Move-Item -LiteralPath $OutFile -Destination "$OutFile.old" -Force
+    }
     Move-Item -LiteralPath $tmp -Destination $OutFile -Force
 }
 
