@@ -40,7 +40,6 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-. (Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) '..\paths\psModulePath.ps1') 2>$null
 
 function Write-Step([string]$Message) {
     Write-Host ('[{0}] {1}' -f (Get-Date -Format 'HH:mm:ss'), $Message)
