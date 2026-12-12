@@ -124,6 +124,10 @@ pwsh -NoProfile -File platforms/windows-11/paths/powershellPath.ps1 -Apply   # �
 
 実機の Herdr は GitHub backend (`github:herdrdev/herdr`、aqua registry より新しい)。Windows だけこの宣言を `mise.global.toml` に置き、Linux/macOS は従来の registry entry のまま。`mise.global.lock` には Windows の GitHub backend entry を追加している。
 
+#### server lifecycle (#513)
+
+herdr server の常駐は `herdr/install-server.ps1` が管理する Scheduled Task `HerdrServer` が担い、payload は `herdr/ensure-server.ps1`。Task Scheduler の job object (kill-on-close) 内から直接起動した server は `detached_server_daemon=false` になり `herdr machine add` の readiness gate を通らないため、ensure は upstream と同じ `Win32_Process.Create` + `DETACHED_PROCESS` 経路で実バイナリ (`mise which herdr`、shim 不可) を session 0 へ spawn する。稼働中 server は止めない。detached=false の旧 server からの cutover は operator が `herdr server stop` で旧 server を止め (pane は終了する)、ensure を再実行して detached server を立て直す手順。stable v0.9.5 に server 単体の handoff 機構はない (`herdr update --handoff` は binary update 専用)。watchdog の herdr lane (`monitor/watchdog.ps1`) も同じ WMI spawn を使う。契約は `tests/testHerdrServerContract.ps1` が静的検証する。
+
 ### Rex
 
 Rex (https://www.superlogical.com/rex) は agent execution runtime の Windows 側 desired state。WinGet package は存在しないため、`platforms/windows-11/install-rex.ps1` が preview channel の公式 artifact index (`blob.superlogical.com/api/releases/rex/preview`) から windows 向け zip を取得し、SHA-256 を照合して `%LOCALAPPDATA%\Programs\Rex` へ展開する。管理者権限は不要。
