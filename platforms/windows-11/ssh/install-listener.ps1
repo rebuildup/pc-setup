@@ -112,7 +112,7 @@ if (-not (Test-Path -LiteralPath $csc)) { throw "csc.exe not found at $csc" }
 function Invoke-Csc {
     param([string]$Source, [string]$OutFile, [string[]]$ExtraArgs)
     $tmp = "$OutFile.new"
-    $args = @('/nologo') + $ExtraArgs + @($Source, "/out:$tmp")
+    $args = @('/nologo') + $ExtraArgs + @("/out:$tmp") + @($Source)
     & $csc @args | Out-Null
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $tmp)) {
         throw "csc failed for $Source"
