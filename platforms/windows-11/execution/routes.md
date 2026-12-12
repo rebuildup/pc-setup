@@ -37,12 +37,12 @@ station `WinSta0`, desktop `Default`. Session 0 = services.
 | R8 | Codex CLI: `codex.exe` sessions + `codex-windows-sandbox-service.exe` | service session 0 for sandbox svc; session 1 for CLI | unknown | unknown | unknown | sandbox service is session 0 (safe); CLI spawn path not audited | unknown |
 | R9 | `cua-driver-serve` scheduled task -> powershell `Start-Process cua-driver.exe serve` | session 1 | cua-driver holds a `ConsoleWindowClass` window, currently vis=0 | Task Scheduler -> powershell -> Start-Process | socket | console exists but hidden; mechanism keeping it hidden unverified | unmanaged-observed |
 | R10 | GitHub Actions self-hosted runners: `GHActionsRunner-{Core,Desktop,Root}` tasks -> `powershell -WindowStyle Hidden -File start-runner.ps1` -> `Runner.Worker` -> job steps | session 1 (Interactive tasks, Running now) | `-WindowStyle Hidden` does NOT hide console windows (measured, see start-sshd.ps1 comment); runner worker/jobs spawn shells | Task Scheduler -> powershell.exe | logs | relies on janitor SYSTEM-ancestor heuristic; any non-covered descendant console can flash | mitigated — non-compliant |
-| R11 | Leftover diagnostic/verification scheduled tasks (~60): `cpui-*`, `HT3*`, `FBVerify*`, `hox*`, `Diag*`, `CPUI1047*`, `a8n-agent`, `Hermes_Gateway`, `cpui1047srv` etc. -> direct `powershell.exe`/`cmd.exe`/`.cmd`/`.exe` | session 1, Interactive logon `basic` | each run allocates a fresh console window | Task Scheduler -> console exe directly | varies | every trigger/on-demand run flashes a console window on the desktop (post-hoc hidden by janitor when ancestor chain hits SYSTEM svchost) | unmanaged-observed — non-compliant; also a hygiene issue (stale agent-created tasks are themselves an unmanaged execution route) |
-| R12 | Session-0 OpenSSH service `sshd.exe` :22 (and any future service sshd) -> session commands | session 0 / Service-0x0-3e7$ / non-interactive | consoles land in session 0 | service -> sshd -> CreateProcessAsUser | pipes | invisible by construction | certified (session boundary) — but only for clients that can reach :22 and authenticate |
+| R11 | Agent-created leftover scheduled tasks: classification 2026-12-13 (`r11-tasks.csv`, 117 candidates matching cpui/HT3/typlus/FBVerify/Diag/hox/IdoBata/a8n/Hermes patterns). All run as `basic` / Interactive logon. Only 2 have future triggers (`IdoBata-HealthCheck`, `IdoBata-U3-Backup`); the rest are one-shot diagnostics (NextRun empty, LastRun 2026-10/12) — stale agent debug leftovers that allocate a fresh console window per run | session 1, Interactive logon `basic` | each run allocates a fresh console window | Task Scheduler -> console exe directly | varies | every trigger/run flashes a console window on the desktop (post-hoc hidden by janitor when ancestor chain hits SYSTEM svchost) | unmanaged-observed — non-compliant; cleanup = owner-approved reclamation (no bulk delete); new-task creation needs admission control |
+| R12 | Session-0 OpenSSH service `sshd.exe` :22 -> session commands. **Verified 2026-12-13** via `id_ed25519_devices` key (user `basic`, non-admin): child `SessionId=0`, `USERPROFILE`/`APPDATA` complete, `gh auth status` OK, `git ls-remote`+https egress OK, mise/bun/node/infisical/ssh resolvable, **DPAPI `Unprotect` of a session-1-protected blob succeeded**, PTY (ConPTY) allocation OK, and a 12 s console-subsystem `powershell` run produced **zero** window events on the interactive desktop (WinWatch). Config: stock `C:\ProgramData\ssh\sshd_config`, Automatic start | session 0 / `Service-0x0-*` winsta / non-interactive | consoles land in session-0 winsta | service -> sshd -> CreateProcessAsUser (user token) | pipes / PTY | invisible by construction — **empirically confirmed** | certified-candidate — formal certification test checklist pending (ADR-0037 open item 1) |
 | R13 | WSL: `wslservice.exe`, `wsl.exe`, `wslhost.exe`, `wslrelay.exe`, `vmmemWSL` | mixed: service session 0; `wsl.exe` invocations from session-1 parents | `wsl.exe` is console-subsystem; inherits or allocates console | parent-dependent | pipes | session-0 parts safe; a console-less session-1 parent running `wsl.exe` would flash | unknown |
 | R14 | `unicd` (UniClipboard), `cua-driver`, misc user agents holding hidden consoles | session 1 | own consoles, currently hidden | user/agent launch | — | windows exist vis=0; keeping them hidden depends on their own logic | unmanaged-observed |
 | R15 | **Default-terminal delegation**: `HKCU\Console\%%Startup` has `DelegationConsole={2EACA947-7F5F-4CFA-BA87-8F7FBEEFBE69}` (Windows Terminal console host) and `DelegationTerminal={E12CFF52-A866-4C77-9A90-F570A7AA2C6B}` (WindowsTerminal.exe) — the user default terminal IS Windows Terminal. Every console allocation reaching the interactive window station can materialize as a full `CASCADIA_HOSTING_WINDOW_CLASS` window (titles observed: `Windows Terminal`, `c:\windows\system32\cmd.exe`), which the `ConsoleWindowClass`-only janitor does not cover. WinEvent capture 2026-12-12T15:08–15:20Z shows these windows created→foreground→shown in lockstep with R1 SSH exec sessions (~10 s cadence) and closed (vis=0) when the hosted command exits | session 1 / WinSta0 / Default | console allocation delegated to WT | OS console delegation (csrss/OpenConsole activation) | terminal | **identified as the visible-window amplifier for R1/R2 and any other console-allocating route**; changing the user default terminal is a user-preference decision, not an agent-side fix | unmanaged-observed — non-compliant; boundary must confine allocations regardless of host |
-| R16 | dotfiles harness/launcher paths (dotfiles#357 audit, 2026-12-13): `script/agent.ts` + `script/agent/*.ts` (`exec.ts` runInherited → `Bun.spawn` inherit stdio; `with-secrets.ps1` via `pwsh/powershell -NoProfile -File`; `delivery.ts`/`herdr.ts`/`machines.ts`/`devices.ts`/`placement.ts`/`res.ts`/`guard-sync.ts`/`ocr-key.ts` → `Bun.spawn`/`spawnSync` of gh/git/herdr/etc, pipe or inherit stdio). `agent.ps1` → `bun agent.ts`; `agent shortcuts create` emits `.cmd` entry points | session 1 (when run locally) / remote via R1 | **every spawn site inherits the parent's console/ConPTY state; none sets creation flags or allocates consoles itself** — interference is determined entirely by whether the `agent.ts` root holds a console/pseudoconsole at launch | Bun.spawn / powershell -File | inherit or pipe | audit complete for `script/`: no per-site flag exists to fix; the only structural lever is the root's console state at entrypoint (certified launcher, ADR-0037 §2). `ocr-key.ts:81` passes `windowsHide: true` (unverified whether Bun honors it — flag as suspect, not relied upon) | unmanaged-observed — pending certified launcher; not a per-site fix target |
+| R16 | dotfiles harness/launcher paths (dotfiles#357 audit, 2026-12-13): `script/agent.ts` + `script/agent/*.ts` (`exec.ts` runInherited → `Bun.spawn` inherit stdio; `with-secrets.ps1` via `pwsh/powershell -NoProfile -File`; `delivery.ts`/`herdr.ts`/`machines.ts`/`devices.ts`/`placement.ts`/`res.ts`/`guard-sync.ts`/`ocr-key.ts` → `Bun.spawn`/`spawnSync` of gh/git/herdr/etc, pipe or inherit stdio). `agent.ps1` → `bun agent.ts`; `agent shortcuts create` emits `.cmd` entry points | session 1 (when run locally) / remote via R1 | **every spawn site inherits the parent's console/ConPTY state; none sets creation flags or allocates consoles itself** — interference is determined entirely by whether the `agent.ts` root holds a console/pseudoconsole at launch | Bun.spawn / powershell -File | inherit or pipe | audit complete for `script/`: no per-site flag exists to fix; the only structural lever is running the `agent.ts` root inside the session-0 execution body (ADR-0037 §1–2). `ocr-key.ts:81` passes `windowsHide: true` (unverified whether Bun honors it — flag as suspect, not relied upon) | unmanaged-observed — pending session-0 attach migration (dotfiles#357); not a per-site fix target |
 | R17 | User's own interactive terminals: WindowsTerminal tabs, herdr panes viewed by user, manual powershell | session 1 | interactive | user input | — | preserved by contract | interactive-user |
 
 ## Structural observations
@@ -58,8 +58,14 @@ station `WinSta0`, desktop `Default`. Session 0 = services.
    cover unknown executables, indirect spawns, or descendants that call
    `AllocConsole`/`CREATE_NEW_CONSOLE` themselves.
 3. **Candidate OS-side boundaries** (comparison in ADR-0037):
-   - Session 0 substrate (service / S4U task) — adopted as primary;
-   - session-1 ConPTY hosting for interactive agent sessions;
+   - Session 0 execution body via session-0 sshd (:22) — **adopted**
+     (verified 2026-12-13: user token, DPAPI, PTY, zero desktop events);
+   - S4U scheduled task / service for non-SSH routes — provisioning-time
+     admin registration, per-route credential evaluation (S4U cannot
+     reach DPAPI);
+   - session-1 ConPTY hosting — **not a certification boundary**
+     (explicit AllocConsole/CREATE_NEW_CONSOLE/console-less indirect
+     spawn escapes remain; per design review);
    - dedicated hidden desktop on WinSta0 — **rejected by fixture**:
      console allocations on the hidden desktop are still materialized
      by default-terminal delegation as Windows Terminal windows on
@@ -97,9 +103,11 @@ station `WinSta0`, desktop `Default`. Session 0 = services.
 - `~/.ssh/win-sshd/` contains `ShellWrapper.cs`, `HerdrBridgeWrapperDbg.*`,
   `dbg*.ps1` — evidence of prior ad-hoc debugging of this same problem.
 - `~/.ssh/win-sshd/env.txt` contains plaintext secrets (API keys, tokens).
-  Pre-existing hygiene issue outside #520 scope; flagged for owner.
+  Pre-existing hygiene issue outside #520 scope; tracked as a separate
+  security remediation (values are never printed; no unilateral
+  destruction/revocation — owner decision required).
 
-## Fixture results (2026-12-13, isolated — no user-desktop probes)
+## Fixture results (2026-12-13, isolated — interference violation recorded)
 
 All fixtures ran on a private desktop `WinSta0\Fixture520` created by
 `FixtureLauncher.exe` (`.tmp-520` scratch, not repo payload):
@@ -108,39 +116,96 @@ All fixtures ran on a private desktop `WinSta0\Fixture520` created by
   of console-subsystem `powershell.exe fixture-child2.ps1` succeeded;
   child ran to completion (exit 0) and wrote proof output. Console-less
   spawning on a non-default desktop works.
-- **However**, the child's console allocation was delegated to Windows
-  Terminal: WinEvent recorded `CASCADIA_HOSTING_WINDOW_CLASS`
-  create → `EVENT_SYSTEM_FOREGROUND` → `vis=1` show ~120 ms after
+- **Interference violation (recorded, per design review)**: the child's
+  console allocation was delegated to Windows Terminal — WinEvent
+  recorded `CASCADIA_HOSTING_WINDOW_CLASS` create →
+  `EVENT_SYSTEM_FOREGROUND` → `vis=1` show ~120 ms after
   `CreateProcess`, and hide/close synchronized with child exit
-  (~13 s later). The delegation host window lands on `WinSta0\Default`
-  regardless of the allocating process's desktop. => hidden desktop
-  alone cannot contain console allocations while WT is the user
-  default terminal.
+  (~13 s later). The delegation host window landed on
+  `WinSta0\Default` and took foreground **while the user was active**.
+  This run itself violated the non-interference constraint; it is
+  evidence, not a safe probe. No further desktop-crossing fixtures
+  will be run on the live desktop; unverifiable items are NOT_RUN.
 - `CreateWindowStationW("FixtureWS520")` from the user session failed
   err=5 (access denied) — custom window stations are not available to
   session-1 managed code.
 - Unelevated `Register-ScheduledTask`/`schtasks /np` (S4U) registration
   for the current user was denied / prompted for password. S4U tasks
-  must be registered by an elevated provisioning step; this is
-  compatible with the repo's admin provisioning model but must be
-  done at install time, not by agents at runtime.
+  must be registered by an elevated provisioning step.
+
+## Session-0 verification (2026-12-13, via existing sshd :22 — no new privileges)
+
+Read-only/exec checks inside session-0 sshd sessions (user `basic`,
+key `id_ed25519_devices`), all non-interfering by session boundary:
+
+- `SessionId=0`; `USERPROFILE=C:\Users\rebui`, `APPDATA` populated;
+  `COMPUTERNAME=UUU`.
+- `gh auth status`: logged in as `rebuildup`, token from
+  `%APPDATA%\GitHub CLI\hosts.yml`.
+- `git ls-remote https://github.com/rebuildup/pc-setup.git` OK;
+  `credential.helper=manager` configured (GCM/DPAPI path exists but
+  public repos need no credential).
+- `mise`, `bun`, `node`, `infisical`, `git`, `ssh` all resolve on PATH.
+- **DPAPI**: blob `ProtectedData.Protect(..., CurrentUser)` created in
+  session 1 was `Unprotect`ed successfully inside session 0 — the
+  sshd-created user token reaches the user's DPAPI master key
+  (unlike S4U logon).
+- **PTY**: `ssh -tt` ConPTY allocation succeeded (terminal negotiation
+  sequences observed, clean close).
+- **Containment**: `powershell -NoProfile -Command "Start-Sleep 12"`
+  executed in session 0; WinWatch recorded **zero** window create/show/
+  foreground events on the interactive desktop during the run.
+
+## Session-0 escape analysis (boundary completeness)
+
+What keeps execution inside session 0, and what could delegate it out:
+
+- **Contained by OS session isolation**: all descendant
+  `CreateProcess`/console allocation/`AllocConsole`/`CREATE_NEW_CONSOLE`
+  stay in session 0 (`Service-0x0-*` winsta). Non-admin user token
+  cannot call WTS APIs or create processes in session 1
+  (`CreateProcessAsUser` into another session requires
+  SeTcbPrivilege/admin). Verified: zero desktop events.
+- **Residual escapes requiring governance (not API-preventable)**:
+  - Registering an *interactive* scheduled task from session-0 code
+    (task runs in the user's session 1 at next trigger).
+  - `runas` / secondary logon variants that produce an interactive
+    session-1 process (mostly require credentials/admin).
+  - ShellExecute/COM delegation to session-1 `explorer.exe` or other
+    interactive processes (typically fails or is blocked from session
+    0, but not guaranteed for all COM activations).
+  - WMI `Win32_Process.Create` from session 0 stays in session 0
+    (provider host is session 0) — contained; WMI with explicit
+    interactive desktop requires admin.
+  - WSL interop (`wsl.exe`/`wslhost.exe`) launched from session 0:
+    session-0 parts stay contained; verify no path launches into
+    session 1 (wslservice is session 0).
+- **Governance**: these escapes are governed by admission control +
+  guard (ADR-0037 §5), not by process flags. WinWatch provides
+  post-hoc detection evidence only.
 
 ## Open items
 
 - ~~Identify R15 spawner~~ -> identified: Windows Terminal default-terminal
   delegation (registry evidence above).
-- ~~Hidden-desktop fixture~~ -> rejected (delegation escapes desktop).
+- ~~Hidden-desktop fixture~~ -> rejected (delegation escapes desktop);
+  run recorded as an interference violation.
+- ~~Session-0 sshd viability~~ -> verified 2026-12-13 (user token,
+  credentials incl. DPAPI, PTY, zero desktop events). Formal
+  certification checklist remains (ADR-0037 open item 1).
 - ~~Audit dotfiles spawn flags (dotfiles#357)~~ -> done for `script/`:
   all spawn sites inherit parent console state; no per-site fix exists.
   Remaining: harness-internal shell tools / hooks / plugins / SDK
   child spawns inside devin/codex/opencode binaries (outside dotfiles
-  source) — covered by the root-console-state invariant, not per-site.
-- Verify ConPTY hosting coverage: which managed roots lack a console /
-  pseudoconsole and would allocate a fresh console on spawn (the
-  precondition for window creation under session-1 ConPTY hosting).
-- Session 0 credential reachability per tool (gh/git/ssh/mise/Infisical)
-  under S4U logon — requires elevated provisioning to test.
+  source) — covered by execution-body session isolation, not per-site.
+- Session-0 escape governance: admission registry + guard for
+  session-1 delegation APIs (scheduled task / WMI / ShellExecute /
+  COM / runas / WTS) — implementation Issue TBD.
+- S4U vs sshd-session-0 vs service credential comparison per route
+  (S4U needs admin registration; DPAPI unreachable under S4U).
+- :22222 -> :22 migration design (compat, Herdr server bridge, auth,
+  rollback) — owner approval required before any switch.
+- R11 leftover task reclamation/migration (owner classification
+  approval; 2 active IdoBata tasks need owner decision).
 - Decide certification policy for routes that legitimately need an
   interactive console (GUI automation stays under the #263 contract).
-- Hygiene: ~60 stale agent-created scheduled tasks are themselves an
-  unmanaged execution route; needs an admission/cleanup decision.
