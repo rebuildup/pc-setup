@@ -27,7 +27,7 @@ station `WinSta0`, desktop `Default`. Session 0 = services.
 
 | # | Route (entrypoint -> spawn chain) | Session / winsta / desktop | Console / PTY | Creation API & flags | I/O | Interference status | Certification |
 |---|----------------------------------|----------------------------|---------------|----------------------|-----|--------------------|---------------|
-| R1 | Remote SSH exec: devices -> tailnet `sshd` :22222 (user session) -> `cmd /c HerdrBridgeWrapper.exe` -> `AllocConsole()`+`ShowWindow(SW_HIDE)` -> `CreateProcessW(SSH_ORIGINAL_COMMAND)` | session 1 / WinSta0 / Default | new console per session (AllocConsole), hidden post-hoc | sshd `CreateProcessAsUserW` (no flags); wrapper `AllocConsole` + child `CreateProcessW` flags=0 | pipes via STARTF_USESTDHANDLES | **Observed interfering**: WinEvent log shows `ConsoleWindowClass` create -> foreground -> show(vis=1) within ~40 ms, repeating ~every 10 s while a remote client is connected. Janitor hides afterwards; LSFW_LOCK limits but does not eliminate the activation window | mitigated (post-hoc) — non-compliant |
+| R1 | Remote SSH exec: devices -> tailnet `sshd` :22222 (user session) -> `cmd /c HerdrBridgeWrapper.exe` -> `AllocConsole()`+`ShowWindow(SW_HIDE)` -> `CreateProcessW(SSH_ORIGINAL_COMMAND)` | session 1 / WinSta0 / Default | new console per session (AllocConsole), hidden post-hoc | sshd `CreateProcessAsUserW` (no flags); wrapper `AllocConsole` + child `CreateProcessW` flags=0 | pipes via STARTF_USESTDHANDLES | **Observed interfering**: WinEvent log shows `ConsoleWindowClass` create -> foreground -> show(vis=1) within ~40 ms, repeating ~every 10 s while a remote client is connected. The same console allocations are also delegated to **Windows Terminal** (see R15), producing `CASCADIA_HOSTING_WINDOW_CLASS` windows titled `cmd.exe`/`powershell` that take foreground and close when the short-lived command exits. Janitor hides only `ConsoleWindowClass` and only post-hoc | mitigated (post-hoc) — non-compliant |
 | R2 | Same sshd :22222, interactive/pty session requests | session 1 / WinSta0 / Default | sshd pty path (`MakeNewConsole`) + wrapper AllocConsole | same as R1 | ConPTY/console | same flash mechanism; pty semantics under forced command need dedicated verification | mitigated — non-compliant |
 | R3 | `HerdrConsoleJanitor` scheduled task -> `console-janitor.ps1` -> `SshConsoleJanitor.exe` | session 1 / WinSta0 / Default | own hidden console | Task Scheduler -> powershell.exe (console app, window shown then self-hidden by script) | none | detector/mitigator itself briefly shows a console at task start (covered by its own sweep + SYSTEM-ancestor rule) | mitigated |
 | R4 | `HerdrSshListener` scheduled task -> `start-sshd.ps1` -> `sshd.exe -D` (user session, :22222) | session 1 / WinSta0 / Default | script self-hides console in first ~ms; sshd inherits it | Task Scheduler -> powershell.exe | log file | brief console flash at (re)start only; steady-state windowless | mitigated |
@@ -41,7 +41,7 @@ station `WinSta0`, desktop `Default`. Session 0 = services.
 | R12 | Session-0 OpenSSH service `sshd.exe` :22 (and any future service sshd) -> session commands | session 0 / Service-0x0-3e7$ / non-interactive | consoles land in session 0 | service -> sshd -> CreateProcessAsUser | pipes | invisible by construction | certified (session boundary) — but only for clients that can reach :22 and authenticate |
 | R13 | WSL: `wslservice.exe`, `wsl.exe`, `wslhost.exe`, `wslrelay.exe`, `vmmemWSL` | mixed: service session 0; `wsl.exe` invocations from session-1 parents | `wsl.exe` is console-subsystem; inherits or allocates console | parent-dependent | pipes | session-0 parts safe; a console-less session-1 parent running `wsl.exe` would flash | unknown |
 | R14 | `unicd` (UniClipboard), `cua-driver`, misc user agents holding hidden consoles | session 1 | own consoles, currently hidden | user/agent launch | — | windows exist vis=0; keeping them hidden depends on their own logic | unmanaged-observed |
-| R15 | **Unknown**: `WindowsTerminal.exe` / `OpenConsole -Embedding` windows are being created and shown on the desktop at ~10 s cadence (WinEvent capture 2026-12-12T15:08–15:09Z), titles later becoming `c:\windows\system32\cmd.exe`. Spawner not yet identified — candidates: remote client request via R1 chain, herdr terminal feature, Devin "open in terminal", scheduled task. WinWatch continues capturing | session 1 / WinSta0 / Default | new WT window + ConPTY | unknown (`wt.exe`/`WindowsTerminal.exe`/`cmd` chain) | terminal | **active interference source under investigation** | unknown |
+| R15 | **Default-terminal delegation**: `HKCU\Console\%%Startup` has `DelegationConsole={2EACA947-7F5F-4CFA-BA87-8F7FBEEFBE69}` (Windows Terminal console host) and `DelegationTerminal={E12CFF52-A866-4C77-9A90-F570A7AA2C6B}` (WindowsTerminal.exe) — the user default terminal IS Windows Terminal. Every console allocation reaching the interactive window station can materialize as a full `CASCADIA_HOSTING_WINDOW_CLASS` window (titles observed: `Windows Terminal`, `c:\windows\system32\cmd.exe`), which the `ConsoleWindowClass`-only janitor does not cover. WinEvent capture 2026-12-12T15:08–15:20Z shows these windows created→foreground→shown in lockstep with R1 SSH exec sessions (~10 s cadence) and closed (vis=0) when the hosted command exits | session 1 / WinSta0 / Default | console allocation delegated to WT | OS console delegation (csrss/OpenConsole activation) | terminal | **identified as the visible-window amplifier for R1/R2 and any other console-allocating route**; changing the user default terminal is a user-preference decision, not an agent-side fix | unmanaged-observed — non-compliant; boundary must confine allocations regardless of host |
 | R16 | dotfiles harness/launcher paths: `script/agent/exec.ts`, `machines.ts`, `devices.ts`, `ocr-key.ts`, `agent-entrypoint.ps1`, `agent.ps1/.cmd`, hooks/plugins/SDK child spawns (dotfiles#357 audit pending) | session 1 (when run locally) / remote via R1 | harness-dependent | Node/Bun `spawn`/`execFile` (flags not yet audited) | pipes | not yet audited | unknown |
 | R17 | User's own interactive terminals: WindowsTerminal tabs, herdr panes viewed by user, manual powershell | session 1 | interactive | user input | — | preserved by contract | interactive-user |
 
@@ -73,13 +73,35 @@ station `WinSta0`, desktop `Default`. Session 0 = services.
    event-based evidence channel required by #520. It observes only; it never
    hides or activates windows.
 
+## Prior art found on the host (2026-12-13)
+
+- `C:\Users\rebui\.local\bin\HiddenDesktopLauncher.exe` (+ source
+  `~/.ssh/win-sshd/HiddenDesktopLauncher.cs`, 2026-11-24): already implements
+  the ADR-0037 approach — `CreateDesktopW("HerdrHidden")` on WinSta0 and
+  `CreateProcessW` with `lpDesktop="WinSta0\\HerdrHidden"` +
+  `DETACHED_PROCESS`. Not referenced by any scheduled task or repo payload;
+  prototype status, deployment/verification state unknown. Its design
+  comment asserts descendants inherit the hidden desktop — this is exactly
+  the inheritance semantics ADR-0037 lists as an open verification item.
+- `C:\Users\rebui\.local\bin\run-hidden.ps1`: shared runner using
+  `CreateNoWindow=$true` for scheduled-task payloads (partial mitigation,
+  already in use by `FBVerify*`, `typlus-*`, `IdoBata-*` tasks).
+- `~/.ssh/win-sshd/` contains `ShellWrapper.cs`, `HerdrBridgeWrapperDbg.*`,
+  `dbg*.ps1` — evidence of prior ad-hoc debugging of this same problem.
+- `~/.ssh/win-sshd/env.txt` contains plaintext secrets (API keys, tokens).
+  Pre-existing hygiene issue outside #520 scope; flagged for owner.
+
 ## Open items
 
-- Identify R15 spawner (WinWatch continuing; correlate with sshd.log and
-  herdr logs).
+- ~~Identify R15 spawner~~ -> identified: Windows Terminal default-terminal
+  delegation (registry evidence above). Residual: confirm which allocations
+  choose WT vs conhost and whether hidden-desktop launch also suppresses
+  WT delegation (fixture test).
 - Audit dotfiles spawn flags (dotfiles#357).
 - Verify desktop/winsta inheritance semantics for WMI- and
-  Task-Scheduler-spawned trees in an isolated fixture (no user-desktop
-  probes).
+  Task-Scheduler-spawned trees and for `HiddenDesktopLauncher`-spawned
+  trees in an isolated fixture (no user-desktop probes).
 - Decide certification policy for routes that legitimately need an
   interactive console (GUI automation stays under the #263 contract).
+- Hygiene: ~60 stale agent-created scheduled tasks are themselves an
+  unmanaged execution route; needs an admission/cleanup decision.
