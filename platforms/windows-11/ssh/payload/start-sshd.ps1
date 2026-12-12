@@ -22,11 +22,16 @@
 [CmdletBinding()]
 param(
     [string] $SshdPath   = 'C:\Windows\System32\OpenSSH\sshd.exe',
-    [string] $ConfigPath = (Join-Path $PSScriptRoot 'sshd_config'),
-    [string] $LogPath    = (Join-Path $PSScriptRoot 'sshd.log')
+    [string] $ConfigPath = '',
+    [string] $LogPath    = ''
 )
 
 $ErrorActionPreference = 'Stop'
+
+# $PSScriptRoot is not populated while the param block is evaluated under
+# Windows PowerShell 5.1, so path defaults resolve here instead.
+if (-not $ConfigPath) { $ConfigPath = Join-Path $PSScriptRoot 'sshd_config' }
+if (-not $LogPath)    { $LogPath    = Join-Path $PSScriptRoot 'sshd.log' }
 
 $binDir = Join-Path $env:USERPROFILE '.local\bin'
 $helperAssembly = Join-Path $binDir 'ConsoleWindow.dll'
