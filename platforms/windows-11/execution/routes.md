@@ -58,8 +58,14 @@ station `WinSta0`, desktop `Default`. Session 0 = services.
    cover unknown executables, indirect spawns, or descendants that call
    `AllocConsole`/`CREATE_NEW_CONSOLE` themselves.
 3. **Candidate OS-side boundaries** (comparison in ADR-0037):
-   - dedicated hidden desktop on WinSta0 for managed execution trees;
-   - Session 0 / non-interactive window station substrate;
+   - Session 0 substrate (service / S4U task) — adopted as primary;
+   - session-1 ConPTY hosting for interactive agent sessions;
+   - dedicated hidden desktop on WinSta0 — **rejected by fixture**:
+     console allocations on the hidden desktop are still materialized
+     by default-terminal delegation as Windows Terminal windows on
+     `WinSta0\Default` (see "Fixture results" below);
+   - custom window station — rejected: `CreateWindowStationW` from a
+     user process fails err=5; service context only;
    - per-route spawn flags + expanded janitor (rejected as sole mechanism).
 4. **Escape routes that must be governed regardless of boundary:**
    processes that explicitly target `WinSta0\Default` or another desktop,
@@ -76,13 +82,15 @@ station `WinSta0`, desktop `Default`. Session 0 = services.
 ## Prior art found on the host (2026-12-13)
 
 - `C:\Users\rebui\.local\bin\HiddenDesktopLauncher.exe` (+ source
-  `~/.ssh/win-sshd/HiddenDesktopLauncher.cs`, 2026-11-24): already implements
-  the ADR-0037 approach — `CreateDesktopW("HerdrHidden")` on WinSta0 and
-  `CreateProcessW` with `lpDesktop="WinSta0\\HerdrHidden"` +
-  `DETACHED_PROCESS`. Not referenced by any scheduled task or repo payload;
-  prototype status, deployment/verification state unknown. Its design
-  comment asserts descendants inherit the hidden desktop — this is exactly
-  the inheritance semantics ADR-0037 lists as an open verification item.
+  `~/.ssh/win-sshd/HiddenDesktopLauncher.cs`, 2026-11-24): implements
+  `CreateDesktopW("HerdrHidden")` on WinSta0 and `CreateProcessW` with
+  `lpDesktop="WinSta0\\HerdrHidden"` + `DETACHED_PROCESS`. Not
+  referenced by any scheduled task or repo payload; prototype status.
+  **Rejected as a boundary by the Fixture520 results**: even if the
+  spawned tree stays on the hidden desktop, default-terminal delegation
+  still renders its console allocations as Windows Terminal windows on
+  `WinSta0\Default`. Desktop inheritance alone is necessary but not
+  sufficient.
 - `C:\Users\rebui\.local\bin\run-hidden.ps1`: shared runner using
   `CreateNoWindow=$true` for scheduled-task payloads (partial mitigation,
   already in use by `FBVerify*`, `typlus-*`, `IdoBata-*` tasks).
@@ -91,16 +99,43 @@ station `WinSta0`, desktop `Default`. Session 0 = services.
 - `~/.ssh/win-sshd/env.txt` contains plaintext secrets (API keys, tokens).
   Pre-existing hygiene issue outside #520 scope; flagged for owner.
 
+## Fixture results (2026-12-13, isolated — no user-desktop probes)
+
+All fixtures ran on a private desktop `WinSta0\Fixture520` created by
+`FixtureLauncher.exe` (`.tmp-520` scratch, not repo payload):
+
+- `CreateDesktopW` + `CreateProcess(lpDesktop="WinSta0\\Fixture520")`
+  of console-subsystem `powershell.exe fixture-child2.ps1` succeeded;
+  child ran to completion (exit 0) and wrote proof output. Console-less
+  spawning on a non-default desktop works.
+- **However**, the child's console allocation was delegated to Windows
+  Terminal: WinEvent recorded `CASCADIA_HOSTING_WINDOW_CLASS`
+  create → `EVENT_SYSTEM_FOREGROUND` → `vis=1` show ~120 ms after
+  `CreateProcess`, and hide/close synchronized with child exit
+  (~13 s later). The delegation host window lands on `WinSta0\Default`
+  regardless of the allocating process's desktop. => hidden desktop
+  alone cannot contain console allocations while WT is the user
+  default terminal.
+- `CreateWindowStationW("FixtureWS520")` from the user session failed
+  err=5 (access denied) — custom window stations are not available to
+  session-1 managed code.
+- Unelevated `Register-ScheduledTask`/`schtasks /np` (S4U) registration
+  for the current user was denied / prompted for password. S4U tasks
+  must be registered by an elevated provisioning step; this is
+  compatible with the repo's admin provisioning model but must be
+  done at install time, not by agents at runtime.
+
 ## Open items
 
 - ~~Identify R15 spawner~~ -> identified: Windows Terminal default-terminal
-  delegation (registry evidence above). Residual: confirm which allocations
-  choose WT vs conhost and whether hidden-desktop launch also suppresses
-  WT delegation (fixture test).
+  delegation (registry evidence above).
+- ~~Hidden-desktop fixture~~ -> rejected (delegation escapes desktop).
 - Audit dotfiles spawn flags (dotfiles#357).
-- Verify desktop/winsta inheritance semantics for WMI- and
-  Task-Scheduler-spawned trees and for `HiddenDesktopLauncher`-spawned
-  trees in an isolated fixture (no user-desktop probes).
+- Verify ConPTY hosting coverage: which managed roots lack a console /
+  pseudoconsole and would allocate a fresh console on spawn (the
+  precondition for window creation under session-1 ConPTY hosting).
+- Session 0 credential reachability per tool (gh/git/ssh/mise/Infisical)
+  under S4U logon — requires elevated provisioning to test.
 - Decide certification policy for routes that legitimately need an
   interactive console (GUI automation stays under the #263 contract).
 - Hygiene: ~60 stale agent-created scheduled tasks are themselves an
