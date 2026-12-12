@@ -37,7 +37,7 @@ station `WinSta0`, desktop `Default`. Session 0 = services.
 | R8 | Codex CLI: `codex.exe` sessions + `codex-windows-sandbox-service.exe` | service session 0 for sandbox svc; session 1 for CLI | unknown | unknown | unknown | sandbox service is session 0 (safe); CLI spawn path not audited | unknown |
 | R9 | `cua-driver-serve` scheduled task -> powershell `Start-Process cua-driver.exe serve` | session 1 | cua-driver holds a `ConsoleWindowClass` window, currently vis=0 | Task Scheduler -> powershell -> Start-Process | socket | console exists but hidden; mechanism keeping it hidden unverified | unmanaged-observed |
 | R10 | GitHub Actions self-hosted runners: `GHActionsRunner-{Core,Desktop,Root}` tasks -> `powershell -WindowStyle Hidden -File start-runner.ps1` -> `Runner.Worker` -> job steps | session 1 (Interactive tasks, Running now) | `-WindowStyle Hidden` does NOT hide console windows (measured, see start-sshd.ps1 comment); runner worker/jobs spawn shells | Task Scheduler -> powershell.exe | logs | relies on janitor SYSTEM-ancestor heuristic; any non-covered descendant console can flash | mitigated — non-compliant |
-| R11 | Agent-created leftover scheduled tasks: classification 2026-12-13 (`r11-tasks.csv`, 117 candidates matching cpui/HT3/typlus/FBVerify/Diag/hox/IdoBata/a8n/Hermes patterns). All run as `basic` / Interactive logon. Only 2 have future triggers (`IdoBata-HealthCheck`, `IdoBata-U3-Backup`); the rest are one-shot diagnostics (NextRun empty, LastRun 2026-10/12) — stale agent debug leftovers that allocate a fresh console window per run | session 1, Interactive logon `basic` | each run allocates a fresh console window | Task Scheduler -> console exe directly | varies | every trigger/run flashes a console window on the desktop (post-hoc hidden by janitor when ancestor chain hits SYSTEM svchost) | unmanaged-observed — non-compliant; cleanup = owner-approved reclamation (no bulk delete); new-task creation needs admission control |
+| R11 | Agent-created leftover scheduled tasks: classification 2026-12-13 (`r11-tasks.csv`, 117 candidates matching cpui/HT3/typlus/FBVerify/Diag/hox/IdoBata/a8n/Hermes patterns). All run as `basic` / Interactive logon. Only 2 have future triggers (`IdoBata-HealthCheck`, `IdoBata-U3-Backup`); the rest are one-shot diagnostics (NextRun empty, LastRun 2026-10/12) — stale agent debug leftovers that allocate a fresh console window per run | session 1, Interactive logon `basic` | each run allocates a fresh console window | Task Scheduler -> console exe directly | varies | every trigger/run flashes a console window on the desktop (post-hoc hidden by janitor when ancestor chain hits SYSTEM svchost) | unmanaged-observed — non-compliant; cleanup = owner-approved reclamation (no bulk delete); new-task creation needs admission control. Related active agent task outside the 117: `res-collect` (PT4M, wscript `run-hidden.vbs`, basic/Interactive) — its cmd.exe children produce the recurring ~4 min `ConsoleWindowClass` win_create(vis=0) events; post-hoc hidden, still unmanaged |
 | R12 | Session-0 OpenSSH service `sshd.exe` :22 -> session commands. **Verified 2026-12-13** via `id_ed25519_devices` key (user `basic`, non-admin): child `SessionId=0`, `USERPROFILE`/`APPDATA` complete, `gh auth status` OK, `git ls-remote`+https egress OK, mise/bun/node/infisical/ssh resolvable, **DPAPI `Unprotect` of a session-1-protected blob succeeded**, PTY (ConPTY) allocation OK, and a 12 s console-subsystem `powershell` run produced **zero** window events on the interactive desktop (WinWatch). Config: stock `C:\ProgramData\ssh\sshd_config`, Automatic start | session 0 / `Service-0x0-*` winsta / non-interactive | consoles land in session-0 winsta | service -> sshd -> CreateProcessAsUser (user token) | pipes / PTY | invisible by construction — **empirically confirmed** | certified-candidate — formal certification test checklist pending (ADR-0037 open item 1) |
 | R13 | WSL: `wslservice.exe`, `wsl.exe`, `wslhost.exe`, `wslrelay.exe`, `vmmemWSL` | mixed: service session 0; `wsl.exe` invocations from session-1 parents | `wsl.exe` is console-subsystem; inherits or allocates console | parent-dependent | pipes | session-0 parts safe; a console-less session-1 parent running `wsl.exe` would flash | unknown |
 | R14 | `unicd` (UniClipboard), `cua-driver`, misc user agents holding hidden consoles | session 1 | own consoles, currently hidden | user/agent launch | — | windows exist vis=0; keeping them hidden depends on their own logic | unmanaged-observed |
@@ -155,6 +155,19 @@ key `id_ed25519_devices`), all non-interfering by session boundary:
 - **Containment**: `powershell -NoProfile -Command "Start-Sleep 12"`
   executed in session 0; WinWatch recorded **zero** window create/show/
   foreground events on the interactive desktop during the run.
+- **Counter-example probes** (2026-12-13T15:57Z, `s0-tests.ps1`):
+  - process already had a session-0 console (`AllocConsole`=False,
+    `GetConsoleWindow` nonzero — console lives in `Service-0x0-*`
+    winsta, invisible to session 1);
+  - `Start-Process cmd.exe /c ping` spawned child pid 16400 — stayed
+    in session 0;
+  - `wsl.exe -e echo` returned `WSL-OK` — WSL interop works from
+    session 0 without reaching session 1;
+  - WinWatch recorded **zero** events attributable to the test window
+    (15:57:45–15:57:56Z). (Unrelated periodic `conhost`/`cmd.exe`
+    win_create events at ~4 min cadence — 15:50:01, 15:58:01, 16:02:01,
+    16:06:01Z — are a separate recurring session-1 route, vis=0 only,
+    tracked under R10/R11-class routes.)
 
 ## Session-0 escape analysis (boundary completeness)
 
@@ -206,6 +219,7 @@ What keeps execution inside session 0, and what could delegate it out:
 - :22222 -> :22 migration design (compat, Herdr server bridge, auth,
   rollback) — owner approval required before any switch.
 - R11 leftover task reclamation/migration (owner classification
-  approval; 2 active IdoBata tasks need owner decision).
+  approval; active tasks needing owner decision: `IdoBata-HealthCheck`,
+  `IdoBata-U3-Backup`, `res-collect`).
 - Decide certification policy for routes that legitimately need an
   interactive console (GUI automation stays under the #263 contract).
