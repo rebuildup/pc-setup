@@ -98,8 +98,8 @@ if ($Session) { $sessionArgs = @('--session', $Session) }
 
 $status = Get-ServerStatusJson -Exe $exe -SessionName $Session
 if ($null -eq $status -or -not $status.running) {
-    $pid = New-DetachedServerSpawn -Exe $exe -SessionName $Session
-    Write-Step "spawned detached herdr server pid=$pid session='$Session' exe=$exe"
+    $serverPid = New-DetachedServerSpawn -Exe $exe -SessionName $Session
+    Write-Step "spawned detached herdr server pid=$serverPid session='$Session' exe=$exe"
     $deadline = (Get-Date).AddSeconds($StatusTimeoutSeconds)
     do {
         Start-Sleep -Seconds 2
