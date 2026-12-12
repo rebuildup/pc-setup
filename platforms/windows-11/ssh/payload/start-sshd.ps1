@@ -64,6 +64,20 @@ Get-CimInstance Win32_Process -Filter "Name='sshd.exe'" -ErrorAction SilentlyCon
         Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue
     }
 
+# sshd -E appends forever; a multi-hundred-MB log makes sshd fail startup
+# with "load_server_config: allocate: insufficient buffer space" (observed
+# with a 144 MB log on Windows 11, rebuildup/pc-setup#514). Keep only the
+# tail when the log exceeds the cap.
+$logCapBytes = 50MB
+try {
+    if ((Test-Path -LiteralPath $LogPath) -and (Get-Item -LiteralPath $LogPath).Length -gt $logCapBytes) {
+        $tail = Get-Content -LiteralPath $LogPath -Tail 2000 -ErrorAction SilentlyContinue
+        if ($tail) { Set-Content -LiteralPath $LogPath -Value $tail -Encoding ascii -ErrorAction Stop }
+    }
+} catch {
+    # Rotation is best-effort; never block the listener on it.
+}
+
 # Native stderr (sshd diagnostics) must not be turned into a terminating error;
 # the sshd exit code is what Task Scheduler records.
 $ErrorActionPreference = 'Continue'
