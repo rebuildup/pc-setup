@@ -1095,10 +1095,17 @@ function Invoke-SshdCheck {
 # ---------------------------------------------------------------------------
 
 function Resolve-HerdrExe {
-    $cmd = Get-Command herdr -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($cmd) { return [string]$cmd.Source }
-    $shim = Join-Path $env:LOCALAPPDATA 'mise\shims\herdr.exe'
-    if (Test-Path -LiteralPath $shim) { return $shim }
+    # The mise shim is a proxy: spawning it leaves the real server inside the
+    # shim's process tree with a console, so detached_server_daemon stays
+    # false (rebuildup/pc-setup#513). Resolve the real binary first via
+    # `mise which herdr`, then the installs tree; PATH/shim is the last resort.
+    $mise = Get-Command mise -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($mise) {
+        $resolved = & mise.Source which herdr 2>$null
+        if ($LASTEXITCODE -eq 0 -and $resolved -and (Test-Path -LiteralPath $resolved) -and ($resolved -notmatch '\\mise\\shims\\')) {
+            return [string]$resolved
+        }
+    }
     $root = Join-Path $env:LOCALAPPDATA 'mise\installs'
     if (Test-Path -LiteralPath $root) {
         $candidate = Get-ChildItem -LiteralPath $root -Directory -ErrorAction SilentlyContinue |
@@ -1110,6 +1117,8 @@ function Resolve-HerdrExe {
             if ($exe) { return $exe.FullName }
         }
     }
+    $cmd = Get-Command herdr -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($cmd -and ([string]$cmd.Source -notmatch '\\mise\\shims\\')) { return [string]$cmd.Source }
     return $null
 }
 
@@ -1171,14 +1180,24 @@ function Invoke-HerdrCheck {
     }
 
     try {
-        # Spawn detached and hidden. The scheduled task is Limited, so the
-        # server never inherits elevation and unelevated clients keep control.
-        Start-Process -FilePath $exe -ArgumentList 'server' -WindowStyle Hidden | Out-Null
+        # Spawn through WMI Win32_Process.Create with DETACHED_PROCESS: the
+        # scheduled task runs inside Task Scheduler's kill-on-close job, and
+        # CREATE_BREAKAWAY_FROM_JOB is denied on Windows 11, so WMI (session 0,
+        # outside every job) is the only working escape. A plain Start-Process
+        # child inherits the job and detached_server_daemon stays false, which
+        # makes `herdr machine add` reject the host (rebuildup/pc-setup#513).
+        $startup = ([wmiclass]'Win32_ProcessStartup').CreateInstance()
+        $startup.Properties['CreateFlags'].Value = 8  # DETACHED_PROCESS
+        $proc = [wmiclass]'Win32_Process'
+        $createResult = $proc.Create(('"' + $exe + '" server'), $env:USERPROFILE, $startup)
+        if ($createResult.ReturnValue -ne 0) {
+            throw "Win32_Process.Create returned $($createResult.ReturnValue)"
+        }
         Register-Action -State $State -Name $name -Action 'StartServer' | Out-Null
         $rec = Get-SubRecord -State $State -Name $name
         $rec.stage = 1
         Save-SubRecord -State $State -Name $name -Record $rec
-        Add-Action -Subsystem $name -Action 'StartServer' -Result 'attempted' -Detail 'spawned herdr server (detached)'
+        Add-Action -Subsystem $name -Action 'StartServer' -Result 'attempted' -Detail 'spawned herdr server via WMI detached process'
 
         # Bounded in-run verification: poll until the server reports running.
         $deadline = (Get-Date).AddSeconds([int]$hdCfg.StartTimeoutSeconds)
