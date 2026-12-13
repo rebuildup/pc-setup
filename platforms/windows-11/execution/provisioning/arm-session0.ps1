@@ -235,7 +235,10 @@ if (-not $HostKeyLine) {
   $candidates = @($KnownHostsSource, "$env:USERPROFILE\.ssh\pc520_known_hosts") |
     Where-Object { Test-Path -LiteralPath $_ }
   foreach ($kh in $candidates) {
-    $line = Get-Content $kh | Where-Object { $_ -match '^\[?127\.0\.0\.1\]?:(22)\s' } | Select-Object -First 1
+    # Port 22 is the ssh default, so known_hosts stores it as a plain
+    # "127.0.0.1" entry; ":22"-suffixed and bracketed forms are also valid.
+    # Explicit non-22 ports (e.g. [127.0.0.1]:2223) must NOT match.
+    $line = Get-Content $kh | Where-Object { $_ -match '^\[?127\.0\.0\.1\]?(?::22)?\s' } | Select-Object -First 1
     if ($line) { $HostKeyLine = $line.Trim(); break }
   }
 }
