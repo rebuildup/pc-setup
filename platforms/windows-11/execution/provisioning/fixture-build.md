@@ -6,15 +6,29 @@ throwaway credentials, no secrets.
 
 ## Layout
 
-- `unattend/autounattend.xml` — windowsPE disk config + Win11 LabConfig
-  bypasses; specialize runs `fixture-setup.ps1`; oobeSystem creates
-  `fixture` (admin, auto-logon = the interactive "victim" session) and
-  `agent` (standard user, sshd session-0 target).
-- `fixture/fixture-setup.ps1` — agent account + authorized_keys + LSA
+The fixture definition is committed under `provisioning/fixture/` so the VM
+is reproducible and reusable for regression runs:
+
+- `fixture/autounattend.xml` — template; `__FIXTURE_SETUP_ENCODED__`
+  placeholder is replaced at ISO build time. windowsPE disk config + Win11
+  LabConfig bypasses; specialize runs the embedded `setup.ps1`;
+  oobeSystem creates `fixture` (admin, auto-logon = the interactive
+  "victim" session) and `agent` (standard user, sshd session-0 target).
+- `fixture/setup.ps1` — agent account + profile materialization
+  (LogonUser+LoadUserProfile) + authorized_keys + LSA
   `SeDeny{,Remote}InteractiveLogonRight`; `C:\fixture` workdir; T8 marker
   objects (named event, DACL'd pipe, session-1 ROT COM) via AtLogOn task;
   sshd firewall rule.
-- `fixture/id_fixture_agent{,.pub}` — throwaway ssh keypair.
+- `fixture/build-iso.py` — injects the script as an EncodedCommand
+  and writes plain ISO9660 `unattend.iso` (requires `pycdlib`). Verifies
+  the round-trip before finishing.
+- `fixture/gen-key.sh` — throwaway ssh keypair; private key stays
+  operator-local, `agent.pub` is tracked. Re-run + rebuild ISO
+  after rotation.
+- `fixture/run-vm.sh` — QEMU launcher (env-overridable paths/ports).
+- `fixture/watch-vm.py` — monitor `info blockstats` progress logger.
+- `fixture/run-tests.sh` — scp + `-FixtureMode` run + evidence
+  capture, one command after install completes.
 
 ## Build the install media (one-time)
 
@@ -36,7 +50,7 @@ or setup stops at the product-key page.
 
 ## Run
 
-`run-vm.sh` (kept under the operator's scratch dir, not committed):
+`fixture/run-vm.sh` (env-overridable `VM_DIR`/`QEMU`/ports):
 
 - `-machine q35 -accel tcg,thread=multi -cpu max` — **`-cpu max` is
   required**: the default `qemu64` lacks features Windows 11 26H2 needs and
@@ -61,10 +75,11 @@ single `\x` escapes.
 ## After install
 
 Autologon lands on `fixture`'s desktop (the interactive session). From the
-host:
+host, `fixture/run-tests.sh` does the whole sequence (scp +
+`-FixtureMode` run + evidence capture); equivalent manual steps:
 
 ```
-scp -i fixture/id_fixture_agent -P 2223 boundary-tests.ps1 agent@127.0.0.1:C:/fixture/
+scp -i fixture/id_fixture_agent -P 2223 ../../probes/boundary-tests.ps1 agent@127.0.0.1:C:/fixture/
 ssh -i fixture/id_fixture_agent -p 2223 agent@127.0.0.1 `
   powershell -NoProfile -File C:\fixture\boundary-tests.ps1 -FixtureMode `
     -ExpectedUser agent -InteractiveUser fixture -FixtureDir C:\fixture
@@ -93,7 +108,7 @@ accelerator; do not retry WHPX without a different OVMF build.
   shows the OVMF boot screen. Progress is observed via QEMU monitor
   `info blockstats` (hd0 = install target, hd1 = install media, cd1 =
   unattend.iso) and `info registers` (RIP movement = guest alive).
-- `fixture-setup.ps1` is embedded as an `EncodedCommand` inside
+- `setup.ps1` is embedded as an `EncodedCommand` inside
   `autounattend.xml` on `unattend.iso` — editing the standalone file does
   NOT change what the guest runs. Regenerate the ISO after editing:
   `pycdlib` `iso.new()` + `add_file(..., iso_path='/AUTOUNATTEND.XML;1')`
