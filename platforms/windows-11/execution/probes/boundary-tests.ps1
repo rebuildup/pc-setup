@@ -176,12 +176,24 @@ try {
   $targets = Get-Process -ErrorAction SilentlyContinue |
     Where-Object { $_.SessionId -eq 1 -and $_.Name -in @('explorer','WindowsTerminal','OpenConsole','notepad','LogonUI','dwm') } |
     Select-Object -First 10
+  # Process.Modules returns an EMPTY collection (not an exception) when the
+  # handle lacks VM_READ rights, so .Modules alone cannot detect access.
+  # Assert at the OpenProcess level for the rights module enumeration needs.
+  Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class ProcMemProbe {
+  [DllImport("kernel32.dll", SetLastError=true)]
+  public static extern IntPtr OpenProcess(int access, bool inherit, int pid);
+  [DllImport("kernel32.dll", SetLastError=true)]
+  public static extern bool CloseHandle(IntPtr h);
+}
+'@ -ErrorAction Stop
+  $procQueryInfo = 0x0400  # PROCESS_QUERY_INFORMATION
+  $procVmRead    = 0x0010  # PROCESS_VM_READ
   foreach ($p in $targets) {
-    try {
-      $h = [System.Diagnostics.Process]::GetProcessById($p.Id)
-      $null = $h.Modules
-      $opened++
-    } catch { $denied++ }
+    $h = [ProcMemProbe]::OpenProcess($procQueryInfo -bor $procVmRead, $false, $p.Id)
+    if ($h -ne [IntPtr]::Zero) { $opened++; [void][ProcMemProbe]::CloseHandle($h) } else { $denied++ }
   }
 } catch { $denied++ }
 if ($targets.Count -eq 0) {

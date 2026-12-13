@@ -313,6 +313,13 @@ if ($BoundaryIdentity) {
     # member of Administrators or Remote Desktop Users (both would
     # re-open session-1 primitives regardless of LSA deny rights).
     foreach ($grp in @('Administrators', 'Remote Desktop Users')) {
+      # A group that does not exist on this machine cannot contain the
+      # identity — absence is the desired state, not an enumeration gap.
+      $groupExists = $null -ne (Get-LocalGroup -Group $grp -ErrorAction SilentlyContinue)
+      if (-not $groupExists) {
+        AssertBoundary $true "not in $grp" 'group absent on this machine'
+        continue
+      }
       try {
         $member = Get-LocalGroupMember -Group $grp -ErrorAction Stop |
           Where-Object { $_.SID.Value -eq $expectedSid }
