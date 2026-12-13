@@ -54,7 +54,10 @@ ensure_never_index "$STATE_DIR"
 # back to $STATE_DIR/flavor so update.sh keeps the same backend.
 flavor_fallback="electron"
 [[ -f "$CURRENT_FILE" ]] || flavor_fallback="native"
-flavor="${HOXAY_FLAVOR:-$(cat "$STATE_DIR/flavor" 2>/dev/null)}"
+flavor="${HOXAY_FLAVOR:-}"
+if [[ -z "$flavor" && -f "$STATE_DIR/flavor" ]]; then
+  flavor="$(cat "$STATE_DIR/flavor")"
+fi
 flavor="${flavor:-$flavor_fallback}"
 ref_arg=""
 while [[ $# -gt 0 ]]; do
