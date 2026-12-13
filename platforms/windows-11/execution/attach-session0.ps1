@@ -11,27 +11,45 @@
   it is a transport mechanism, not the isolation boundary (session
   isolation is).
 
-  Run this from any session-1 terminal. Inside the session-0 shell, start
-  agents normally (devin, herdr client attach, mise/bun tooling). Their
-  entire process tree stays in session 0 and cannot create windows on the
-  interactive desktop.
+  The destination is fixed to the canonical `device-windows` entry from
+  the dotfiles devices.conf (tailnet endpoint, port 22, dedicated device
+  key, host-key verified via devices_known_hosts). There is no parameter
+  that can redirect the connection to an uncertified endpoint — falling
+  back to another route is prohibited by ADR-0037.
+
+  Before opening the interactive shell, a non-interactive preflight
+  verifies the remote side is really session 0 under the expected
+  execution identity. While the interim elevated-admin token is in use
+  the preflight reports it as a warning, not a failure (see guard.md).
 
 .EXAMPLE
   pwsh platforms/windows-11/execution/attach-session0.ps1
 #>
 [CmdletBinding()]
 param(
-  # SSH destination. Defaults to the canonical device-windows entry from
-  # the dotfiles devices.conf (tailnet IP, port 22, dedicated key).
-  [string]$Destination = 'device-windows',
-  [string]$SshConfig = "$env:USERPROFILE\.ssh\config",
-  [string]$ExtraArgs = ''
+  # Expected remote identity for the preflight check (whoami name or
+  # suffix). Defaults to the interim management account; update to the
+  # dedicated execution identity once provisioned (guard.md).
+  [string]$ExpectedIdentity = 'basic'
 )
 
-$ssh = Get-Command ssh.exe -ErrorAction Stop
-$argList = @('-tt')
-if ($ExtraArgs) { $argList += $ExtraArgs.Split(' ', [StringSplitOptions]::RemoveEmptyEntries) }
-$argList += $Destination
+$ErrorActionPreference = 'Stop'
+$Destination = 'device-windows'   # canonical; not parameterizable by design
 
-& $ssh.Source @argList
+# --- preflight: verify session-0 + identity on the certified endpoint -------
+$pre = & ssh -o BatchMode=yes -o ConnectTimeout=8 $Destination `
+  "powershell -NoProfile -Command `"Write-Output ('SESSIONID=' + [Diagnostics.Process]::GetCurrentProcess().SessionId); Write-Output ('WHOAMI=' + [Security.Principal.WindowsIdentity]::GetCurrent().Name)`"" 2>$null
+$sessionId = ($pre | Where-Object { $_ -match 'SESSIONID=(\d+)' } | ForEach-Object { $Matches[1] })
+$whoami = ($pre | Where-Object { $_ -match 'WHOAMI=(.+)$' } | ForEach-Object { $Matches[1].Trim() })
+if ($LASTEXITCODE -ne 0 -or $sessionId -ne '0') {
+  Write-Error "preflight failed: not a session-0 endpoint (ssh exit=$LASTEXITCODE session=$sessionId). Refusing to open an unattested interactive shell."
+}
+if (-not ($whoami -like "*$ExpectedIdentity*")) {
+  Write-Warning "remote identity '$whoami' does not match expected '$ExpectedIdentity' — continuing because session-0 was verified, but this may be the interim elevated token (see guard.md)."
+} else {
+  Write-Host "preflight OK: session-0 shell as $whoami" -ForegroundColor Green
+}
+
+# --- interactive attach -------------------------------------------------------
+& ssh -tt $Destination
 exit $LASTEXITCODE

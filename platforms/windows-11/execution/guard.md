@@ -5,7 +5,8 @@ preflight script is an **entry check only**. It is not the enforcement
 boundary — arbitrary exe, absolute paths, descendants, COM/WMI,
 scheduled tasks, and cross-session delegation do not all pass through
 it. Post-hoc detectors and kill-switches are evidence channels, not
-prevention. This document fixes what actually enforces.
+prevention. This document fixes what actually enforces — and what it
+does NOT yet prove.
 
 ## Threat model
 
@@ -15,80 +16,109 @@ not be able to create visible windows / take foreground on
 
 - `WTS*` APIs / `CreateProcessAsUser` into session 1 (needs
   admin/SYSTEM privilege)
-- Registering an interactive-logon scheduled task that runs in
-  session 1 (needs appropriate privilege; interactive tasks run as the
-  registering user only with stored creds or the interactive token —
-  from session 0 an elevated token CAN register tasks that fire in
-  session 1 for the interactive user)
+- Registering an interactive-logon scheduled task that fires in a
+  session-1 desktop
 - `runas`, ShellExecute/COM delegation to Explorer or running
   session-1 processes
 - WMI `Win32_Process.Create` — creates in the *caller's* session
-  (session 0), safe; but `Win32_ProcessStartup` cannot target session 1
-  without additional privilege
+  (session 0), safe by itself
 
-## Mechanism comparison
+## Effective-privilege analysis (corrected per review)
+
+"Non-admin" alone does NOT deny every session-1 primitive. The
+enforcement claim must be argued per-API, not by attribute:
+
+| Primitive | Elevated admin token (interim `basic`) | Dedicated non-admin identity, NO interactive logon |
+|---|---|---|
+| `WTSConnectState`/`WTS*` session APIs, `CreateProcessAsUser` into session 1 | **possible** (admin/SYSTEM required — token HAS it) | **denied by OS** — these require SeTcbPrivilege/admin; a standard user token cannot impersonate into another session |
+| Scheduled task with `InteractiveToken` principal | can register tasks that fire in session 1 for the interactive user | task CAN be registered, but `InteractiveToken` requires the task's user to have an **interactive logon session**. If the execution identity NEVER logs on interactively (ssh network logon only), the task cannot fire — dead escape |
+| Scheduled task `S4U`/`Password`/`ServiceAccount` principal | possible | registering for OTHER users/principals needs admin → denied; own-account S4U task runs session-0 → contained |
+| `runas` / `CreateProcessWithLogonW` into session 1 | needs target creds | needs target creds — denied without them |
+| ShellExecute/COM activate into session-1 processes of OTHER users | possible with admin | denied — cannot open/activate another user's desktop processes without privilege |
+| `WTSEnumerateSessions`+remote spawn via secondary logon service | possible | `seclogon` requires credentials → denied |
+| Direct window creation on `WinSta0\Default` | impossible from session 0 winsta regardless of privilege | same — **session isolation is the primary boundary and holds for ANY token** |
+
+**Conclusion**: the boundary is the *combination* —
+(a) session isolation (structural, privilege-independent),
+(b) dedicated non-admin identity **that never holds an interactive
+logon**, which closes the remaining privilege-reachable primitives
+(WTS/CreateProcessAsUser need admin; InteractiveToken tasks need an
+interactive session that will not exist; runas/secondary-logon need
+credentials the identity does not have).
+
+This is stronger than "non-admin attribute" but it is still an
+*argument*, not a completed proof: each primitive above needs a
+negative test executed FROM the provisioned identity (see checklist).
+Until then BOUNDARY stays NOT CERTIFIED.
+
+## Mechanism comparison (updated)
 
 | Mechanism | Prevents session-1 spawn? | Credential/PTY compat | Admin needed | Verdict |
 |---|---|---|---|---|
-| Dedicated non-admin execution identity (ssh key bound to non-admin local user; sshd logon yields filtered/non-elevated token) | **Yes — OS-enforced**: non-admin token cannot call WTS APIs, cannot register interactive tasks for other sessions, cannot `CreateProcessAsUser` into session 1 | DPAPI: per-user master key still reachable IF the identity owns the profile secrets; gh/git/mise/bun/infisical resolve if installed per-machine or profile replicated — needs per-route verification (#526). PTY unaffected (ConPTY is session-local) | Yes — create user, authorize key, verify | **ADOPTED as the enforcement boundary** |
-| AppContainer / lowbox | Partial (blocks some interop, not all spawn paths) | Breaks named pipes/filesystem/DPAPI expectations; network capabilities needed | Capability SIDs need provisioning | Rejected — compat cost too high for the guarantee gained |
-| Restricted/filtered token via `CreateRestrictedToken` in a launcher | Only if launcher controls every spawn — it does not (children inherit but can regain via admin APIs only if token has admin; a filtered token stripping Administrators+SeDebug etc. DOES block WTS/task-registration) | Same DPAPI caveat as above; token filtering must be carefully enumerated | No (user-mode) — but requires every entry path to launch through the filter; cannot retrofit sshd's token | Rejected as sole mechanism — useful as defense-in-depth inside the identity, not a boundary |
-| Software Restriction Policies / WDAC / AppLocker | Blocks binaries, not session targeting | n/a | Yes | Rejected — wrong layer |
-| Process monitor + kill (WinWatch escalation) | No — post-hoc | n/a | No | Rejected as prevention; retained as detection/audit |
-| Session-1 preflight script | No — bypassable by definition | n/a | No | Entry UX only; explicitly NOT the boundary |
+| Dedicated non-admin identity + no interactive logon | Strong candidate — see table; needs negative-test proof | DPAPI per-user (new profile — secrets must be re-provisioned or shared read-only); gh/git/mise/bun/infisical resolvable per-machine or replicated profile; PTY unaffected | Yes — create user, authorize DEDICATED key (never reuse `id_ed25519_devices` or management creds) | **ADOPTED as target boundary** |
+| AppContainer / lowbox | Partial | Breaks filesystem/DPAPI/network expectations | Provisioning | Rejected — compat cost |
+| Restricted/filtered token via launcher | Only where launcher controls spawn; cannot retrofit sshd token | DPAPI caveats | No | Defense-in-depth only, not boundary |
+| SRP/WDAC/AppLocker | Blocks binaries, not session targeting | n/a | Yes | Wrong layer |
+| Process monitor + kill | No — post-hoc | n/a | No | Detection/audit only (WinWatch) |
+| Session-1 preflight script | No — bypassable | n/a | No | Entry UX only |
 
 ## Decision
 
-1. **Enforcement boundary = non-admin execution identity.** Managed
-   execution runs as a dedicated local user that is NOT in
-   Administrators and holds no SeDebug/SeImpersonate-into-session-1
-   capability. Windows itself then denies every session-1 delegation
-   primitive — this is the only mechanism in the comparison that is
-   structural rather than advisory.
-2. **Registry (`registry.json`) = admission declaration.** New
-   harness/plugin/SDK/scheduled-task/update paths are uncertified
-   until registered; registry entries bind to the execution identity
-   and are invalidated on route/identity change (the `updated` field
-   plus per-route `execution_identity`/`admission_conditions` make
-   staleness detectable — a registry whose identity no longer matches
-   the live token fails certification).
-3. **WinWatch = evidence channel.** Zero-event observation during
-   certification runs and continuous passive monitoring; any
-   `WinSta0\Default` console/WT event attributable to managed code is
-   an escape finding, not a pass.
-4. **Interim state.** Until the non-admin identity is provisioned
-   (admin approval pending), R12/R6 run as `admitted-conditional`:
-   the elevated token CAN reach session-1 delegation APIs, so the
-   guard is currently *declared-but-not-enforced*. This is recorded
-   as an open finding, not hidden. The live route is kept because
-   observed interference remains zero; the condition is that guard
-   enforcement (identity migration) lands before #520 closes.
+1. **Target enforcement = dedicated non-admin execution identity with
+   no interactive logon**, separate from the management identity
+   (`basic`). Management credentials, the devices registry identity,
+   and `id_ed25519_devices` are NOT reused for execution.
+2. **Registry (`registry.json`) = admission declaration** bound to the
+   execution identity; invalidated on route/identity change.
+3. **WinWatch = evidence channel** with heartbeat-based continuity
+   (certify-session0.ps1 BOUNDARY verdict requires it).
+4. **Interim state**: R12/R6 `admitted-conditional` under elevated
+   `basic` token — guard declared but NOT enforced. Recorded as open
+   finding; #520 cannot close until BOUNDARY cert passes.
 
-## Identity migration checklist (admin-gated, pending approval)
+## Identity migration checklist (single admin-gated provisioning)
 
-- [ ] create `svc-agent` (or chosen name) local user, NOT in
-      Administrators, password never stored (ssh pubkey only)
-- [ ] authorize `id_ed25519_devices` (or a dedicated agent key) in
-      `C:\Users\<svc>\.ssh\authorized_keys`
-- [ ] verify session-0 sshd login yields non-elevated token:
-      `whoami /groups` shows no High IL / no Administrators
-- [ ] verify credential reachability per route (#526): DPAPI is
-      per-user — secrets must exist under the new identity or be
-      re-provisioned; gh hosts.yml, git credentials, mise shims are
-      per-user and will NOT carry over automatically — this is the
-      main compat risk and must be tested before cutover
-- [ ] update Infisical `/devices` if the ssh user changes
-      (port/hostKey unchanged)
-- [ ] re-run `certify-session0.ps1` probe suite under the new identity
-- [ ] negative test: from the new identity, attempt a session-1
-      delegation primitive (e.g., register interactive task /
-      WTS connect) and confirm OS denial
+All steps in ONE reviewable, idempotent, rollback-able script —
+`provision-identity.ps1` (to be added under
+`platforms/windows-11/execution/`). Nothing here runs without explicit
+approval.
+
+- [ ] create `svc-agent` local user: NOT in Administrators, NO
+      interactive logon rights exercised (ssh network logon only),
+      random/managed password never stored or needed (pubkey only)
+- [ ] generate a DEDICATED ssh keypair for the agent identity
+      (do NOT copy `id_ed25519_devices`); authorize pubkey in
+      `C:\Users\svc-agent\.ssh\authorized_keys`
+- [ ] ensure sshd accepts the new user (non-admin users use
+      `~/.ssh/authorized_keys`, not `administrators_authorized_keys`)
+- [ ] profile seeding decision: DPAPI is per-user — secrets under
+      `basic`'s profile are NOT reachable. Either (a) re-provision
+      credentials under svc-agent (gh auth login, git credential
+      manager, infisical login — interactive, owner-assisted) or
+      (b) document which routes genuinely need DPAPI and keep them on
+      the management identity pending a broker design. **Do not copy
+      DPAPI blobs or credential stores between users.**
+- [ ] verify from svc-agent session-0 ssh: `whoami /groups` shows
+      Medium IL, no Administrators, no interactive session exists
+      (`query session` shows only console session for basic)
+- [ ] negative tests FROM svc-agent (must all be denied):
+      `WTSConnectSession`/`CreateProcessAsUser` into session 1,
+      register+run InteractiveToken task, `runas`, ShellExecute to
+      session-1 explorer
+- [ ] update Infisical `/devices` ONLY if the ssh user changes —
+      do NOT bulk-replace the management identity entry; add a
+      separate device/route entry for the execution identity
+- [ ] re-run `certify-session0.ps1 -User svc-agent
+      -BoundaryIdentity svc-agent` → BOUNDARY verdict
+- [ ] rollback: delete svc-agent user + authorized_keys; management
+      route (`basic`) remains untouched throughout
 
 ## What this does NOT claim
 
-- The session-1 preflight/admission script is not implemented as a
-  boundary and is not claimed to be one.
-- Registry.json is a declaration store; it does not itself prevent
-  execution.
-- Until the identity migration completes, "zero observed interference"
-  is mitigation evidence, not certification of the privilege boundary.
+- The session-1 preflight/admission script is not a boundary.
+- Registry.json is a declaration store; it does not prevent execution.
+- "Non-admin" alone is not claimed sufficient — the no-interactive-
+  logon property and the per-primitive negative tests are required
+  parts of the proof.
+- Until identity migration + negative tests + BOUNDARY cert complete,
+  zero observed interference is mitigation evidence only.

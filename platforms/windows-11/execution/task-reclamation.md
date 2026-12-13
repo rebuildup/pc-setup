@@ -13,16 +13,33 @@ the review surface, not authorization.
 
 | Bucket | Count | Examples | Proposed disposition |
 |---|---|---|---|
-| stale-agent-leftover | 265 | `tmp-*`, `ty-*`, `pv-*`, `fbprobe`, `TaskTest*`, `cpui*`, `HT3*`, `typlus*`, `FBVerify*`, `Diag*`/`DiagSpawn*`, `hox*`, `IdoBata-*`, `a8n*`, `Hermes*`, `FBInteractiveRun` | **delete candidates** — one-shot agent debug leftovers, almost all with empty NextRun. Two exceptions with future triggers need owner confirm: `IdoBata-HealthCheck` (2026-12-13 20:30), `IdoBata-U3-Backup` (2026-12-14 04:30) |
+| stale-agent-leftover | 263 | `tmp-*`, `ty-*`, `pv-*`, `fbprobe`, `TaskTest*`, `cpui*`, `HT3*`, `typlus*`, `FBVerify*`, `Diag*`/`DiagSpawn*`, `hox*`, `a8n*`, `Hermes*`, `FBInteractiveRun` | **delete candidates** — one-shot agent debug leftovers, almost all with empty NextRun. Name-pattern classification only; per-task action/trigger/principal cross-check required before deletion (see "個体別確認" below). `IdoBata-*` was reclassified out — see agent-user-automation row |
 | vendor-thirdparty | 70 | Adobe, NVIDIA, Vivaldi, Zoom, Quick Share, SoftLanding/ActionCenter, PowerToys | **keep** — vendor-managed, out of scope |
 | gha-runner | 3 | `GHActionsRunner-{Core,Desktop,Root}` | **keep pending #526 migration decision** — active runners (R10, mitigated/non-compliant); migration to session-0 substrate is a separate change |
 | win-sshd-retired | 3 | `HerdrSshListener`, `HerdrServer`, `HerdrConsoleJanitor` | **delete after #527 soak** — already Disabled; payload files remain inert under `~/.ssh/win-sshd/` and `~/.local/bin/`. NOTE: `HerdrConsoleJanitor` currently has a RUNNING instance (powershell pid + `SshConsoleJanitor.exe`, session 1) — disable prevents retrigger but the live processes keep post-hoc hiding consoles; they are part of the retired route and should be stopped at removal time |
-| containment-disabled | 2 | `res-collect`, `SecurityPathGuard-Every5Min` | **owner confirm** — disabled during emergency containment; `res-collect` was PT4M recurring. Restore only via certified route or explicit owner decision |
+| containment-disabled | 2 | `res-collect`, `SecurityPathGuard-Every5Min` | investigated 2026-12-13: `res-collect` = `wscript run-hidden.vbs` → `res.exe collect` every 4 min (rebuildup/res resource telemetry, writes `%LOCALAPPDATA%\res\resources.sqlite3`) — **migrate to session-0 exec** (non-interactive, same-user profile reachable). `SecurityPathGuard` payload `C:\Users\rebui\Security\start_watchdog.vbs` **does not exist** → dead task, delete candidate |
 | wsl-keepalive | 3 | `WSL * KeepAlive`, `WSL-Ubuntu-Autostart` | **keep** — user WSL infra |
-| agent-launcher | 1 | `AE-Launch-Devin` | **keep pending #525** — agent frontend launcher; revisit with frontend separation |
-| active-agent-unmanaged | 1 | `cua-driver-serve` | **owner confirm** — R9, hidden-console mechanism unverified |
-| other-active? | 1 | `OpenClaw Gateway` | **owner confirm** — unidentified |
+| agent-launcher | 1 | `AE-Launch-Devin` | **keep** — launches After Effects (user app), not managed execution |
+| active-agent-unmanaged | 1 | `cua-driver-serve` | **session-1 exception candidate** — self-described "auto-start at interactive logon, RunLevel=Highest for UWP/AppContainer support"; UI automation inherently needs the interactive desktop → requires #263-style explicit approval contract or retirement |
+| agent-gateway | 1 | `OpenClaw Gateway` | **investigated**: `gateway.vbs`→`gateway.cmd`→`bun openclaw gateway --port 18789`, logon-launched daemon. Long-running agent gateway whose children inherit session-1 console state → **#526 migration candidate** (session-0 or certified boundary); not a delete candidate |
+| agent-user-automation | 2 | `IdoBata-HealthCheck`, `IdoBata-U3-Backup` | **keep** — daily Discord project healthcheck (`run-ido-healthcheck.sh`) and backup (`run-ido-backup.cmd` via run-hidden.ps1) under `D:\1_projects\discord`; active user automation with future triggers, misclassified by name pattern |
 | pc-setup-managed | 1 | `pc-setup-converge` | **keep** — repository-managed converge task |
+
+## Per-task verification before deletion (required)
+
+Name pattern + empty NextRun is NOT proof of deadness (IdoBata was
+misclassified). For each delete candidate, before approval request:
+
+1. `Export-ScheduledTask` → record action executable/arguments,
+   trigger, principal, logon type (CSV has principal/logon/last/next
+   but not action — action lives in the XML).
+2. Check the action target still exists on disk.
+3. Check for running instances (`Get-ScheduledTask` State=Running) and
+   on-demand usage (task history / LastTaskResult).
+4. Record decision per task: keep / migrate / disable / delete.
+
+Only tasks surviving all four checks go into the deletion approval
+request; the rest get individual dispositions.
 
 ## Restore plan (required before any deletion)
 

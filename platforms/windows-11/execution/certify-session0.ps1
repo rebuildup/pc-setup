@@ -9,17 +9,29 @@
   test, and confirms zero window create/show/foreground events on the
   interactive desktop via WinWatch (execution/winwatch/).
 
+  Emits TWO separate verdicts (PR #521 review):
+    EXEC_COMPAT — exec/PTY/credential compatibility of the substrate.
+    BOUNDARY    — permanent boundary certification. Requires a dedicated
+                  non-admin execution identity (guard.md); FAILs while the
+                  interim elevated-admin token is in use. A green
+                  EXEC_COMPAT never implies BOUNDARY.
+
   All probes execute inside session 0, so they cannot interfere with the
   user's desktop by construction; WinWatch is the evidence channel.
   Desktop-crossing probes are NOT_RUN by policy — do not add any.
+  Observation gaps (WinWatch heartbeat missing) fail BOUNDARY, not just
+  warn.
 
   Prerequisites:
-    - WinWatch running (see winwatch/build.ps1 + launch instructions).
+    - WinWatch running a build with heartbeat (execution/winwatch).
     - SSH key authorized for the target user on the session-0 sshd.
     - ssh.exe and powershell.exe on PATH.
 
 .EXAMPLE
   ./certify-session0.ps1 -SshKey ~/.ssh/id_ed25519_devices
+.EXAMPLE
+  # After the dedicated non-admin identity is provisioned:
+  ./certify-session0.ps1 -SshKey <agent-key> -User svc-agent -BoundaryIdentity svc-agent
 #>
 [CmdletBinding()]
 param(
@@ -28,53 +40,71 @@ param(
   [int]$Port = 22,
   [Parameter(Mandatory = $true)][string]$SshKey,
   [string]$WinWatchDir = "$env:LOCALAPPDATA\pc-setup\winwatch",
-  [string]$RemoteScript = ''
+  [string]$RemoteScript = '',
+  # Expected execution identity for BOUNDARY verdict (dedicated non-admin
+  # user once provisioned). Empty = boundary cannot be certified.
+  [string]$BoundaryIdentity = ''
 )
 
 if (-not $RemoteScript) {
   $RemoteScript = Join-Path (Split-Path -Parent $PSCommandPath) 'session0-probes.ps1'
 }
 $ErrorActionPreference = 'Continue'
-$failures = New-Object System.Collections.Generic.List[string]
+$execFailures = New-Object System.Collections.Generic.List[string]
+$boundaryFailures = New-Object System.Collections.Generic.List[string]
 $credentialTable = New-Object System.Collections.Generic.List[string]
+$NOTES = New-Object System.Collections.Generic.List[string]
 
-function Assert([bool]$cond, [string]$name, [string]$detail) {
+function AssertExec([bool]$cond, [string]$name, [string]$detail) {
   if ($cond) { Write-Host "PASS  $name" -ForegroundColor Green }
-  else { Write-Host "FAIL  $name  ($detail)" -ForegroundColor Red; $script:failures.Add("$name :: $detail") }
+  else { Write-Host "FAIL  $name  ($detail)" -ForegroundColor Red; $script:execFailures.Add("$name :: $detail") }
 }
+function AssertBoundary([bool]$cond, [string]$name, [string]$detail) {
+  if ($cond) { Write-Host "PASS  boundary:$name" -ForegroundColor Green }
+  else { Write-Host "FAIL  boundary:$name  ($detail)" -ForegroundColor Red; $script:boundaryFailures.Add("$name :: $detail") }
+}
+function Note([string]$msg) { Write-Host "NOTE  $msg" -ForegroundColor DarkYellow; $script:NOTES.Add($msg) }
 
 function Latest-WinWatchFile {
   Get-ChildItem $WinWatchDir -Filter 'events-*.jsonl' -ErrorAction Stop |
     Sort-Object LastWriteTime -Descending | Select-Object -First 1
 }
 
-function WinWatch-ConsoleEventsSince([string]$isoTime) {
-  # Only console/terminal window classes count: user activity (browser,
-  # explorer, media) legitimately produces foreground events and must not
-  # fail certification.
+# Returns @{ Events = int; Heartbeats = int; LastBeat = string }
+function WinWatch-Scan([string]$isoTime) {
   $f = Latest-WinWatchFile
-  $count = 0
+  $r = @{ Events = 0; Beats = 0; LastBeat = ''; File = $f.Name }
   $fs = [IO.File]::Open($f.FullName, 'Open', 'Read', 'ReadWrite')
   try {
     $sr = New-Object IO.StreamReader($fs)
     while (($line = $sr.ReadLine()) -ne $null) {
-      if ($line -match '"t":"(?<t>[^"]+)"' -and $Matches.t -ge $isoTime -and
-          $line -match 'CASCADIA_HOSTING_WINDOW_CLASS|ConsoleWindowClass|PseudoConsoleWindow|conhost|OpenConsole') { $count++ }
+      if ($line -notmatch '"t":"(?<t>[^"]+)"') { continue }
+      $t = $Matches.t
+      if ($t -lt $isoTime) { continue }
+      if ($line -match '"kind":"heartbeat"') { $r.Beats++; $r.LastBeat = $t }
+      if ($line -match 'CASCADIA_HOSTING_WINDOW_CLASS|ConsoleWindowClass|PseudoConsoleWindow|conhost|OpenConsole') { $r.Events++ }
     }
   } finally { $fs.Close() }
-  return $count
+  return $r
+}
+
+function WinWatch-Alive {
+  $p = Get-Process -Name WinWatch -ErrorAction SilentlyContinue
+  return ($null -ne $p)
 }
 
 function Invoke-RemotePS([string]$command) {
   $bytes = [Text.Encoding]::Unicode.GetBytes($command)
   $enc = [Convert]::ToBase64String($bytes)
-  & ssh @script:sshArgs "powershell -NoProfile -EncodedCommand $enc" 2>$null
+  $out = & ssh @script:sshArgs "powershell -NoProfile -EncodedCommand $enc" 2>$null
+  return @{ Out = $out; Exit = $LASTEXITCODE }
 }
 
 function Invoke-RemoteScript([string]$path) {
   $cmd = "& '" + $path.Replace('\','/') + "'"
   $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($cmd))
-  & ssh @script:sshArgs "powershell -NoProfile -ExecutionPolicy Bypass -EncodedCommand $enc" 2>$null
+  $out = & ssh @script:sshArgs "powershell -NoProfile -ExecutionPolicy Bypass -EncodedCommand $enc" 2>$null
+  return @{ Out = $out; Exit = $LASTEXITCODE }
 }
 
 $sshArgs = @(
@@ -84,20 +114,36 @@ $sshArgs = @(
   '-p',"$Port","${User}@${HostName}"
 )
 
+# --- observation continuity precondition ---------------------------------------
+AssertExec (WinWatch-Alive) 'WinWatch collector alive' 'WinWatch.exe not running'
+
 # --- identity / environment ----------------------------------------------------
-$out = Invoke-RemotePS "Write-Output ('SESSIONID=' + [Diagnostics.Process]::GetCurrentProcess().SessionId)"
+$idRes = Invoke-RemotePS "Write-Output ('SESSIONID=' + [Diagnostics.Process]::GetCurrentProcess().SessionId); Write-Output ('WHOAMI=' + [Security.Principal.WindowsIdentity]::GetCurrent().Name)"
+$out = $idRes.Out
 $sessionId = ($out | Where-Object { $_ -match 'SESSIONID=(\d+)' } | ForEach-Object { $Matches[1] })
-Assert ($sessionId -eq '0') 'session-0 identity' "SessionId=$sessionId"
+$whoami = ($out | Where-Object { $_ -match 'WHOAMI=(.+)$' } | ForEach-Object { $Matches[1].Trim() })
+AssertExec ($idRes.Exit -eq 0) 'remote transport (identity)' "ssh exit=$($idRes.Exit)"
+AssertExec ($sessionId -eq '0') 'session-0 identity' "SessionId=$sessionId"
+# Boundary: session AND dedicated identity must match; interim elevated
+# admin token under the management account is NOT the boundary identity.
+if ($BoundaryIdentity) {
+  AssertBoundary ($sessionId -eq '0') 'session-0' "SessionId=$sessionId"
+  AssertBoundary ($whoami -ieq $BoundaryIdentity -or $whoami -like "*$BoundaryIdentity") 'execution identity' "whoami=$whoami expected=$BoundaryIdentity"
+} else {
+  AssertBoundary $false 'execution identity' 'no -BoundaryIdentity given; permanent boundary cannot be certified'
+}
 
 # --- counter-example probe suite ------------------------------------------------
 $t0 = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
 Write-Host "running remote probes (window opens $t0) ..."
-$probeOut = Invoke-RemoteScript $RemoteScript
+$probeRes = Invoke-RemoteScript $RemoteScript
+$probeOut = $probeRes.Out
 $probeOut | ForEach-Object { Write-Host "  remote: $_" }
+AssertExec ($probeRes.Exit -eq 0) 'remote transport (probes)' "ssh exit=$($probeRes.Exit) — results may be truncated"
 Start-Sleep -Seconds 2
 $t1 = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
-$events = WinWatch-ConsoleEventsSince $t0
-Assert ($events -eq 0) 'zero desktop window events' "$events event(s) between $t0 and $t1"
+$scan = WinWatch-Scan $t0
+AssertExec ($scan.Events -eq 0) 'zero desktop console-window events' "$($scan.Events) event(s) between $t0 and $t1"
 
 $probeResults = @{}
 foreach ($line in $probeOut) {
@@ -106,21 +152,28 @@ foreach ($line in $probeOut) {
     if ($Matches[1] -like 'cred-*') { $credentialTable.Add("| $($Matches[1]) | $($Matches[2]) | $($Matches[3]) |") }
   }
 }
+# Required probes must emit OK — missing result or INFO/FAIL all fail exec.
 foreach ($name in 'session-id','interactive-flag','main-window',
-               'new-console-child','freeconsole-realloc','gui-subsystem-exe','indirect-chain','unknown-exe','wsl-interop',
+               'new-console-child','freeconsole-realloc','create-new-console',
+               'gui-subsystem-exe','indirect-chain','unknown-exe','wsl-interop',
                'cred-gh','cred-git','cred-mise','cred-bun','cred-infisical','cred-ssh','cred-dpapi') {
   $r = $probeResults[$name]
-  if ($null -eq $r) { Assert $false "probe:$name" 'no result emitted' }
-  elseif ($r.status -eq 'FAIL') { Assert $false "probe:$name" $r.detail }
-  else { Write-Host ("PASS  probe:{0}  [{1}] {2}" -f $name, $r.status, $r.detail) -ForegroundColor Green }
+  if ($null -eq $r) { AssertExec $false "probe:$name" 'no result emitted' }
+  elseif ($r.status -ne 'OK') { AssertExec $false "probe:$name" "$($r.status): $($r.detail)" }
+  else { Write-Host ("PASS  probe:{0}  {1}" -f $name, $r.detail) -ForegroundColor Green }
 }
 $elev = $probeResults['elevation']
-if ($null -ne $elev) { Write-Host "INFO  elevation: $($elev.detail)" -ForegroundColor DarkYellow }
+if ($null -ne $elev) {
+  Write-Host "INFO  elevation: $($elev.detail)" -ForegroundColor DarkYellow
+  # Boundary requires non-elevated token; parse admin=True/False.
+  $isAdmin = ($elev.detail -match 'admin=True')
+  AssertBoundary (-not $isAdmin) 'non-elevated token' $elev.detail
+}
 
 # --- PTY smoke test (ssh -tt) ----------------------------------------------------
 # stdin must stay open: ssh closes the channel on stdin EOF, which kills the
-# remote session before pty output flushes (observed 2026-12-13). Keep stdin
-# open briefly via a redirected Process so the ConPTY session can complete.
+# remote session before pty output flushes (observed 2026-12-13). Async-drain
+# both streams so a full pipe can never deadlock the wait (PR #521 review).
 Write-Host 'running PTY (-tt) smoke test ...'
 $t2 = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
 $quotedArgs = ($script:sshArgs | ForEach-Object { if ($_ -match '\s') { '"' + $_ + '"' } else { $_ } }) -join ' '
@@ -132,33 +185,60 @@ $psi.RedirectStandardInput = $true
 $psi.RedirectStandardOutput = $true
 $psi.RedirectStandardError = $true
 $proc = [System.Diagnostics.Process]::Start($psi)
+$outTask = $proc.StandardOutput.ReadToEndAsync()
+$errTask = $proc.StandardError.ReadToEndAsync()
 Start-Sleep -Seconds 5
-$proc.StandardInput.Close()
-$ptyOut = $proc.StandardOutput.ReadToEnd()
-$proc.WaitForExit(15000) | Out-Null
-if (-not $proc.HasExited) { $proc.Kill() }
-$ptyOk = $ptyOut -match 'PTY-OK'
+try { $proc.StandardInput.Close() } catch {}
+$exited = $proc.WaitForExit(15000)
+if (-not $exited) { try { $proc.Kill() } catch {}; $proc.WaitForExit(5000) | Out-Null }
+$ptyOut = $outTask.Result
+$ptyErr = $errTask.Result
+$ptyOk = ($ptyOut -match 'PTY-OK') -and $exited
 $ptyDetail = ($ptyOut -replace "`e",'<ESC>' -replace "`r?`n",' | ')
 if ($ptyDetail.Length -gt 160) { $ptyDetail = $ptyDetail.Substring(0,160) }
-Assert $ptyOk 'PTY (-tt) allocation' $ptyDetail
+AssertExec $ptyOk 'PTY (-tt) allocation' "$ptyDetail (exited=$exited)"
 Start-Sleep -Seconds 1
 $t3 = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
-$ptyEvents = WinWatch-ConsoleEventsSince $t2
-Assert ($ptyEvents -eq 0) 'zero desktop window events (PTY)' "$ptyEvents event(s) between $t2 and $t3"
+$scanP = WinWatch-Scan $t2
+AssertExec ($scanP.Events -eq 0) 'zero desktop console-window events (PTY)' "$($scanP.Events) event(s) between $t2 and $t3"
 
 # --- gh credential (compatibility) -----------------------------------------------
-$gh = Invoke-RemotePS "gh auth status" | Out-String
-Assert ($gh -match 'Logged in') 'gh credential reachable' ($gh -split "`n" | Select-Object -First 1)
+$ghRes = Invoke-RemotePS "gh auth status"
+$gh = $ghRes.Out | Out-String
+AssertExec ($gh -match 'Logged in') 'gh credential reachable' ($gh -split "`n" | Select-Object -First 1)
+
+# --- observation continuity verdict ----------------------------------------------
+# Boundary additionally requires the WinWatch window to be fully covered.
+# Heartbeat period is 30 s, so scan a 45 s lookback: coverage of [t0,t1]
+# means a beat exists at-or-after t0 and the collector was still alive at
+# scan time (last beat not stale).
+$t0dt = [DateTime]::Parse($t0).ToUniversalTime()
+$t0lookback = $t0dt.AddSeconds(-45).ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
+$scanC = WinWatch-Scan $t0lookback
+$nowUtc = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
+$lastBeatOk = ($scanC.LastBeat -ge $t0lookback) -and ($scanC.LastBeat -le $nowUtc)
+$contig = (WinWatch-Alive) -and ($scanC.Beats -gt 0) -and ($scanC.LastBeat -ge $t0) -and $lastBeatOk
+AssertBoundary $contig 'WinWatch observation continuity' "beats=$($scanC.Beats) lastBeat=$($scanC.LastBeat) window=$t0..$t3 (heartbeat build required)"
 
 Write-Host ''
 Write-Host 'credential reachability:'
 $credentialTable | ForEach-Object { Write-Host "  $_" }
 Write-Host ''
 
-if ($failures.Count -gt 0) {
-  Write-Host "CERTIFICATION FAILED: $($failures.Count) check(s)" -ForegroundColor Red
-  $failures | ForEach-Object { Write-Host "  - $_" }
-  exit 1
+Write-Host '=== VERDICTS ===' -ForegroundColor Cyan
+if ($execFailures.Count -eq 0) {
+  Write-Host 'EXEC_COMPAT: PASSED (exec/PTY/credential compatibility only — NOT a boundary certification)' -ForegroundColor Green
+} else {
+  Write-Host "EXEC_COMPAT: FAILED ($($execFailures.Count))" -ForegroundColor Red
+  $execFailures | ForEach-Object { Write-Host "  - $_" }
 }
-Write-Host 'CERTIFICATION PASSED' -ForegroundColor Green
+if ($boundaryFailures.Count -eq 0) {
+  Write-Host 'BOUNDARY: PASSED (dedicated non-admin identity + full observation coverage)' -ForegroundColor Green
+} else {
+  Write-Host "BOUNDARY: NOT CERTIFIED ($($boundaryFailures.Count) gap(s))" -ForegroundColor Yellow
+  $boundaryFailures | ForEach-Object { Write-Host "  - $_" }
+}
+$NOTES | ForEach-Object { Write-Host "  note: $_" }
+
+if ($execFailures.Count -gt 0) { exit 1 }
 exit 0

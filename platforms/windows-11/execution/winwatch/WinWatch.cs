@@ -140,6 +140,10 @@ public static class WinWatch
         // Foreground changes.
         SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, IntPtr.Zero, _cb, 0, 0, WINEVENT_OUTOFCONTEXT);
 
+        // Heartbeat every 30 s so certification can verify the observation
+        // window was continuously covered (no silent collector gaps).
+        var heartbeat = new Timer(delegate { Log("heartbeat", "alive"); }, null, 30000, 30000);
+
         MSG m;
         while (GetMessage(out m, IntPtr.Zero, 0, 0) > 0)
         {
