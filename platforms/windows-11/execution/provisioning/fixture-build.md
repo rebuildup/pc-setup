@@ -79,3 +79,25 @@ inform the production verdict. It does not certify production by itself.
 Timing under TCG: POST ~1 min, boot to setup ~15 min, unattended install
 ~30–60 min. WHPX hangs inside OVMF DXE on this host (reproduced); TCG is
 the working accelerator.
+
+## Operational notes (2026-12-13 build)
+
+- The guest has no usable display (`-display none`); the VGA surface still
+  shows the OVMF boot screen. Progress is observed via QEMU monitor
+  `info blockstats` (hd0 = install target, hd1 = install media, cd1 =
+  unattend.iso) and `info registers` (RIP movement = guest alive).
+- `fixture-setup.ps1` is embedded as an `EncodedCommand` inside
+  `autounattend.xml` on `unattend.iso` — editing the standalone file does
+  NOT change what the guest runs. The embedded copy predates the
+  LoadUserProfile fix, so `agent`'s profile may be missing/broken.
+- Fallback access if `agent` pubkey auth fails: sshd password auth is
+  enabled and the oobeSystem pass sets `agent` = `Agent#Fixture1!`,
+  `fixture` (admin) = `Fixture#Passw0rd!` — both session-0 via sshd
+  (hostfwd `127.0.0.1:2223`). Remediate the profile from a `fixture`
+  session-0 shell (LogonUser+LoadUserProfile, same pattern as
+  `provision-identity.ps1`), or simply verify whether the manually created
+  `C:\Users\agent\.ssh\authorized_keys` survived profile creation.
+- Windows Setup slowness: hd1 media reads continue for a long time while
+  hd0 stays empty — the compatibility/appraiser scan reads the whole
+  install image before any target-disk write. Do not assume a hang from
+  hd0=0 alone; check `info registers` RIP variance and read-rate delta.
