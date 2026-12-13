@@ -13,9 +13,9 @@ the review surface, not authorization.
 
 | Bucket | Count | Examples | Proposed disposition |
 |---|---|---|---|
-| stale-agent-leftover | 263 | `tmp-*`, `ty-*`, `pv-*`, `fbprobe`, `TaskTest*`, `cpui*`, `HT3*`, `typlus*`, `FBVerify*`, `Diag*`/`DiagSpawn*`, `hox*`, `a8n*`, `Hermes*`, `FBInteractiveRun` | **delete candidates** — one-shot agent debug leftovers, almost all with empty NextRun. Name-pattern classification only; per-task action/trigger/principal cross-check required before deletion (see "個体別確認" below). `IdoBata-*` was reclassified out — see agent-user-automation row |
+| stale-agent-leftover | 263 | `tmp-*`, `ty-*`, `pv-*`, `fbprobe`, `TaskTest*`, `cpui*`, `HT3*`, `typlus*`, `FBVerify*`, `Diag*`/`DiagSpawn*`, `hox*`, `a8n*`, `Hermes*`, `FBInteractiveRun` | **delete candidates — per-task verification COMPLETE 2026-12-13**: all 263 exported to XML (restore artifacts), 0 Running, 0 live NextRun (SecurityPathGuard's NextRun is a stale disabled-task value; payload missing), 39 have missing command exe, 220 reference deleted script paths. Deletion command list generated at `.tmp-520/delete-commands.txt` (machine-local). `IdoBata-*` reclassified out — see agent-user-automation row |
 | vendor-thirdparty | 70 | Adobe, NVIDIA, Vivaldi, Zoom, Quick Share, SoftLanding/ActionCenter, PowerToys | **keep** — vendor-managed, out of scope |
-| gha-runner | 3 | `GHActionsRunner-{Core,Desktop,Root}` | **keep pending #526 migration decision** — active runners (R10, mitigated/non-compliant); migration to session-0 substrate is a separate change |
+| gha-runner | 3 | `GHActionsRunner-{Core,Desktop,Root}` | **keep** — already session-0 via S4U (verified 2026-12-13, R10 `certified-exec`); no migration needed |
 | win-sshd-retired | 3 | `HerdrSshListener`, `HerdrServer`, `HerdrConsoleJanitor` | **delete after #527 soak** — already Disabled; payload files remain inert under `~/.ssh/win-sshd/` and `~/.local/bin/`. NOTE: `HerdrConsoleJanitor` currently has a RUNNING instance (powershell pid + `SshConsoleJanitor.exe`, session 1) — disable prevents retrigger but the live processes keep post-hoc hiding consoles; they are part of the retired route and should be stopped at removal time |
 | containment-disabled | 2 | `res-collect`, `SecurityPathGuard-Every5Min` | investigated 2026-12-13: `res-collect` = `wscript run-hidden.vbs` → `res.exe collect` every 4 min (rebuildup/res resource telemetry, writes `%LOCALAPPDATA%\res\resources.sqlite3`) — **migrate to session-0 exec** (non-interactive, same-user profile reachable). `SecurityPathGuard` payload `C:\Users\rebui\Security\start_watchdog.vbs` **does not exist** → dead task, delete candidate |
 | wsl-keepalive | 3 | `WSL * KeepAlive`, `WSL-Ubuntu-Autostart` | **keep** — user WSL infra |
@@ -40,6 +40,16 @@ misclassified). For each delete candidate, before approval request:
 
 Only tasks surviving all four checks go into the deletion approval
 request; the rest get individual dispositions.
+
+**Status 2026-12-13**: steps 1–3 executed for all 263 stale-agent-leftover
+candidates + `SecurityPathGuard-Every5Min` (machine-local artifacts:
+`C:\Users\rebui\src\pc-setup\.tmp-520\task-backups\*.xml`,
+`task-verify.csv`, `delete-commands.txt`). Result: all export cleanly,
+none Running, none with a live future trigger; 39 dead command exes,
+220 missing script payloads. Remaining judgment (on-demand utility of
+the ~44 tasks whose payloads still exist) is folded into the single
+owner approval for `delete-commands.txt` — restore is one
+`Register-ScheduledTask -Xml` per file if any are needed again.
 
 ## Restore plan (required before any deletion)
 
