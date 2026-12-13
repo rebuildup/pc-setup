@@ -516,6 +516,13 @@ jobs:
             exit 1
           }
 
+      - name: Validate Windows hoxay lifecycle
+        shell: pwsh
+        run: |
+          ./platforms/windows-11/tests/testHoxayLifecycle.ps1
+          powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ./platforms/windows-11/tests/testHoxayLifecycle.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Validate inline PowerShell bootstrap invocation
         shell: pwsh
         run: |
