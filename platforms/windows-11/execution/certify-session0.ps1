@@ -142,18 +142,46 @@ function Resolve-LocalSid([string]$name) {
   }
 }
 
-function Invoke-RemotePS([string]$command) {
-  $bytes = [Text.Encoding]::Unicode.GetBytes($command)
-  $enc = [Convert]::ToBase64String($bytes)
-  $out = & ssh @script:sshArgs "powershell -NoProfile -EncodedCommand $enc" 2>$null
-  return @{ Out = $out; Exit = $LASTEXITCODE }
+# Bounded ssh invocation. Observed on this host: an ssh exec channel to the
+# execution identity can intermittently fail to close after the remote
+# command exits (remote side shows no surviving process), leaving ssh.exe
+# blocked forever. A certification run must not hang on that, so every
+# remote call runs under a timeout; a timed-out attempt is retried once.
+function Invoke-SshBounded([string[]]$argv, [int]$timeoutSec) {
+  $argLine = ($argv | ForEach-Object { if ($_ -match '\s') { '"' + $_ + '"' } else { $_ } }) -join ' '
+  $outFile = [IO.Path]::GetTempFileName()
+  $errFile = [IO.Path]::GetTempFileName()
+  $p = Start-Process -FilePath 'ssh' -ArgumentList $argLine -NoNewWindow -PassThru `
+       -RedirectStandardOutput $outFile -RedirectStandardError $errFile
+  if (-not $p.WaitForExit($timeoutSec * 1000)) {
+    try { $p.Kill() } catch {}
+    $partial = @(Get-Content $outFile -ErrorAction SilentlyContinue)
+    Remove-Item $outFile, $errFile -Force -ErrorAction SilentlyContinue
+    return @{ Out = $partial; Exit = -1; TimedOut = $true }
+  }
+  $p.WaitForExit()
+  $out = @(Get-Content $outFile -ErrorAction SilentlyContinue)
+  $code = $p.ExitCode
+  Remove-Item $outFile, $errFile -Force -ErrorAction SilentlyContinue
+  return @{ Out = $out; Exit = $code; TimedOut = $false }
 }
 
-function Invoke-RemoteScript([string]$path, [string]$extraArgs = '') {
+function Invoke-RemotePS([string]$command, [int]$timeoutSec = 60) {
+  $bytes = [Text.Encoding]::Unicode.GetBytes($command)
+  $enc = [Convert]::ToBase64String($bytes)
+  $argv = $script:sshArgs + @("powershell -NoProfile -EncodedCommand $enc")
+  $r = Invoke-SshBounded $argv $timeoutSec
+  if ($r.TimedOut) { Write-Host '  (remote call timed out — retrying once)' -ForegroundColor DarkYellow; $r = Invoke-SshBounded $argv $timeoutSec }
+  return @{ Out = $r.Out; Exit = $r.Exit }
+}
+
+function Invoke-RemoteScript([string]$path, [string]$extraArgs = '', [int]$timeoutSec = 300) {
   $cmd = "& '" + $path.Replace('\','/') + "'" + $(if ($extraArgs) { ' ' + $extraArgs } else { '' })
   $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($cmd))
-  $out = & ssh @script:sshArgs "powershell -NoProfile -ExecutionPolicy Bypass -EncodedCommand $enc" 2>$null
-  return @{ Out = $out; Exit = $LASTEXITCODE }
+  $argv = $script:sshArgs + @("powershell -NoProfile -ExecutionPolicy Bypass -EncodedCommand $enc")
+  $r = Invoke-SshBounded $argv $timeoutSec
+  if ($r.TimedOut) { Write-Host '  (remote script timed out — retrying once)' -ForegroundColor DarkYellow; $r = Invoke-SshBounded $argv $timeoutSec }
+  return @{ Out = $r.Out; Exit = $r.Exit }
 }
 
 $sshArgs = @(
