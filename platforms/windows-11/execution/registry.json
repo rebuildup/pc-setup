@@ -87,7 +87,7 @@
       "certification": "unknown",
       "admission": "pending",
       "credential_requirements": ["user profile secrets (gh/infisical/DPAPI)"],
-      "notes": "dotfiles#357 audit: no per-site flags; root must run inside certified body"
+      "notes": "dotfiles#357 audit: no per-site flags; managed roots covered by agent.ts session-0 relocation (dotfiles#358, opt-in) once BOUNDARY certifies; interactive-user launches = R17 by contract; bare-harness session-1 launch remains unmanaged until enablement"
     },
     {
       "id": "R8",
@@ -98,7 +98,7 @@
       "certification": "unknown",
       "admission": "pending",
       "credential_requirements": [],
-      "notes": "sandbox service session-0 (safe); CLI spawn path not audited"
+      "notes": "sandbox service session-0 (safe); codex CLI spawn inherits parent console like R7 — managed routes via agent.ts relocation (dotfiles#358); bare interactive codex = R17"
     },
     {
       "id": "R9",
@@ -160,7 +160,7 @@
       "certification": "unknown",
       "admission": "pending",
       "credential_requirements": [],
-      "notes": "session-0 wsl.exe verified contained (probe wsl-interop OK); session-1 console-less parent path unverified"
+      "notes": "session-0 wsl.exe verified contained (probe wsl-interop OK); session-1 console-less parent path covered once managed roots relocate to session-0 (dotfiles#358); bare user wsl = R17"
     },
     {
       "id": "R14",
