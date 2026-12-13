@@ -135,6 +135,10 @@ herdr の remote access endpoint は **service sshd (port 22、session 0)** が�
 - remote client の接続先は Infisical `/devices` の `DEVICE_WINDOWS` (`port 22`) が正本。`devices sync` が `devices.conf`/`devices_known_hosts`/herdr machine profile を再生成する。
 - 旧 payload (`%USERPROFILE%\.ssh\win-sshd\`、`%USERPROFILE%\.local\bin\HerdrBridgeWrapper.exe` 等) と Scheduled Task `HerdrSshListener`/`HerdrConsoleJanitor` は disabled のまま残存。除去は #528 の task 回収で扱う。
 
+#### Interactive attach (#525)
+
+対話 frontend (Windows Terminal tab 等) から session-0 execution body へ入るには `execution/attach-session0.ps1` を使う。session-1 の terminal で実行すると `ssh -tt device-windows` で session-0 shell が開き、その中で agent/harness を起動する。ConPTY は sshd が session-0 内に生成する (通信機構であり隔離境界ではない — 境界は session 分離)。session-0 shell 内では mise/bun/gh/git/infisical がそのまま使える。herdr pane 側の実行先を session-0 に移す再配置は稼働 pane 保全のため owner 調整が必要 (#525 残件)。
+
 ### Rex
 
 Rex (https://www.superlogical.com/rex) は agent execution runtime の Windows 側 desired state。WinGet package は存在しないため、`platforms/windows-11/install-rex.ps1` が preview channel の公式 artifact index (`blob.superlogical.com/api/releases/rex/preview`) から windows 向け zip を取得し、SHA-256 を照合して `%LOCALAPPDATA%\Programs\Rex` へ展開する。管理者権限は不要。
