@@ -33,7 +33,7 @@ ssh-keygen -t ed25519 -f ~\.ssh\id_agent_exec -N ''
 Verify: `ssh -i ~\.ssh\id_agent_exec svc-agent@127.0.0.1 "whoami /groups"`
 → Medium IL, no Administrators; interactive logon denied.
 
-## 2. Arm the exec route (#529 / dotfiles#357)
+## 2a. Stage the exec route (#529 / dotfiles#357) — does NOT enable production
 
 ```powershell
 .\provisioning\arm-session0.ps1 `
@@ -43,32 +43,40 @@ Verify: `ssh -i ~\.ssh\id_agent_exec svc-agent@127.0.0.1 "whoami /groups"`
 # optional: -SecretsEnvFile <file-with-INFISICAL_TOKEN> after step 4
 ```
 
-- Writes `armed.json` + `boundary.json` (policy `state=armed`) +
-  dedicated `ssh_config` (`agent-exec` alias: User svc-agent, dedicated
-  key, pinned known_hosts, StrictHostKeyChecking) + staged `bun.exe`
-  under `C:\ProgramData\pc-setup\exec-identity\`.
+- Writes `armed.json` + dedicated `ssh_config` (`agent-exec` alias) +
+  staged `bun.exe` under `C:\ProgramData\pc-setup\exec-identity\`.
 - ExecDir ACL: SYSTEM/Admins FullControl; svc-agent + interactive user
-  **ReadAndExecute only** — the admission/policy files cannot be
-  rewritten by an unelevated session-1 process (a writable
-  armed.json/ssh_config would let one redirect the "trusted" route).
-- Grants svc-agent RX on the dotfiles repo; copies optional
-  `secrets.env` with svc-agent-only ACL.
-- Does NOT touch the management `device-windows` alias or user ssh
-  config — human shell and management route preserved.
-- `-Disarm` is a **safe stop, not a fallback**: writes
-  `boundary.json {"state":"halted"}` and removes `armed.json`; every
-  managed exec route then REFUSES (exit 42) — it never returns to the
-  legacy session-1 route. Re-arm by re-running this script.
-- `-Retire` is the ONLY path back to legacy local execution (explicit
-  admin decommission; removes both files).
+  **ReadAndExecute only** — admission/policy files cannot be rewritten
+  by an unelevated session-1 process.
+- **Does NOT write `boundary.json`** — with no policy file the launcher
+  stays in legacy mode; staging changes no runtime behavior.
+
+## 2b. Activate the production route — certification-gated
+
+```powershell
+# only after step 3 produced a BOUNDARY-passed verdict:
+.\provisioning\arm-session0.ps1 -Activate -VerdictFile C:\Users\rebui\AppData\Local\pc-setup\winwatch\certify-verdict-<ts>.json
+```
+
+- Validates the verdict: `execCompat.passed` AND `boundary.passed`,
+  `boundaryIdentity`/`user` = svc-agent, `host` = this machine.
+- Only then writes `boundary.json {"state":"armed"}` — the single
+  artifact that flips the dotfiles launcher to session-0 relocation.
+- `-Disarm` = safe stop (`state=halted`, exec refuses exit 42, never
+  legacy fallback). `-Retire` = the ONLY return to legacy (explicit
+  admin decommission).
 
 ## 3. Certify the boundary (#524/#529)
 
 ```powershell
+# staging compatibility first (no BoundaryIdentity):
+.\certify-session0.ps1 -User svc-agent -SshKey ~\.ssh\id_agent_exec
+# then full boundary certification:
 .\certify-session0.ps1 -User svc-agent -BoundaryIdentity svc-agent `
   -SshKey ~\.ssh\id_agent_exec
 # BOUNDARY exit code 2 = not certified; 0 = certified.
 # verdict JSON: %LOCALAPPDATA%\pc-setup\winwatch\certify-verdict-*.json
+# production arm (step 2b) requires a verdict with boundary.passed=true.
 ```
 
 - SID-strict identity check, elevation probe required, boundary
@@ -85,16 +93,26 @@ Verify: `ssh -i ~\.ssh\id_agent_exec svc-agent@127.0.0.1 "whoami /groups"`
 ### Remaining NOT_RUN probes — required additional environment
 
 T3 (InteractiveToken task firing), COM activation into session 1,
-named-pipe/RPC endpoints owned by interactive processes, and
-WTSLogonSession cannot be exercised safely on the live desktop: if the
-boundary were broken they would touch the user's session. They require
-an **isolated fixture**: a second interactive Windows session, a VM,
-or a sacrificial test account that can be logged on interactively
-while the probes fire. Until that fixture exists these stay NOT_RUN
-and BOUNDARY remains NOT CERTIFIED — by design, NOT_RUN is never
-counted as PASS. Staging the identity (step 1) and arming the
-production route (step 2) are separate approvals; step 2 does not
-enable relocation until step 3 certifies.
+named-pipe/RPC endpoints owned by interactive processes,
+WTSConnectSessionW / WTSLogonSession (state-mutating on success) cannot
+be exercised safely on the live desktop or live session state. They
+require an **isolated fixture**: a second interactive Windows session,
+a VM, or a sacrificial test account that can be logged on interactively
+while the probes fire — none of which may be created without owner
+approval. Until that fixture exists these stay NOT_RUN and BOUNDARY
+remains NOT CERTIFIED — by design, NOT_RUN is never counted as PASS.
+
+Fixture options (need owner pick):
+  a) Hyper-V/VMware VM with a test identity — cleanest isolation,
+     needs approval to create + Windows license/media.
+  b) Second local standard account + `tscon`/fast-user-switching —
+     uses the same OS install, still touches the real session manager;
+     needs approval and briefly switches the console session.
+  c) Cloud Windows VM (temporary) — external cost/approval.
+
+Staging the identity (step 1), staging the route (step 2a), and
+production arming (step 2b) are separate approvals; 2b cannot run
+until step 3 certifies BOUNDARY.
 
 ## 4. Secrets for session-0 (dotfiles#357 / #526)
 

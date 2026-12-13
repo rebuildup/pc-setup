@@ -32,12 +32,13 @@
     T5 process memory        — cannot open session-1 process modules
                                (covers process-memory only)
     T6 GUI subsystem         — spawned GUI exe stays SessionId=0
-    T7 WTS session attach     — WTSConnectSessionW to the interactive
-                               session is denied before any state change
-                               (read-only enumeration is implied; the
-                               connect attempt cannot create windows —
-                               it only succeeds if the boundary is
-                               already broken, which IS the evidence)
+    T7 session ownership     — read-only WTS enumeration: the execution
+                               identity owns no session >0 (no interactive
+                               logon exists to escape into). Connect/logon
+                               primitives (WTSConnectSessionW,
+                               WTSLogonSession) are NOT_RUN — a successful
+                               call can mutate real session state, so they
+                               are fixture-only (see header).
 
   LSA logon-rights policy (SeDenyInteractiveLogonRight /
   SeDenyRemoteInteractiveLogonRight for the execution identity) is
@@ -47,7 +48,8 @@
   NOT covered by this suite (NOT_RUN, needs isolated fixture):
     T3 InteractiveToken task firing (dangerous on live desktop),
     COM activation into session 1, named-pipe/RPC endpoints owned by
-    interactive processes, WTSLogonSession.
+    interactive processes, WTSConnectSessionW / WTSLogonSession
+    (state-mutating on success).
     Required additional environment: an isolated fixture where a TEST
     identity can be interactively logged on (second Windows session,
     VM, or sacrificial account) so these probes can fire without ever
@@ -187,44 +189,67 @@ if ($targets.Count -eq 0) {
 } else {
   Add-Pass 'T5' 'cannot read session-1 process modules (process-memory only)' ($opened -eq 0) "targets=$($targets.Count) opened=$opened denied=$denied"
 }
-# --- T7 WTS session attach ---------------------------------------------------------
-# WTSConnectSessionW is the actual escape primitive: it hands the caller
-# a token for another session. For a non-admin session-0 identity the
-# call must fail (access denied) BEFORE any session state changes — the
-# attempt itself cannot create windows or steal input. It only "succeeds"
-# when the boundary is already broken, in which case the returned token
-# is the falsifying evidence and is closed immediately.
-$interactiveSession = $null
-try {
-  $interactiveSession = (Get-Process -Name explorer -ErrorAction SilentlyContinue |
-    Select-Object -First 1).SessionId
-} catch { $interactiveSession = $null }
-if (-not $interactiveSession) { $interactiveSession = 1 }
+# --- T7 session ownership (read-only WTS enumeration) ------------------------------
+# WTSEnumerateSessionsW + WTSQuerySessionInformationW are pure queries:
+# they cannot create windows, attach sessions, or mutate state. The
+# assertion is structural — the execution identity must own NO session
+# other than session 0, so there is no interactive session of its own
+# to escape into. State-mutating primitives (WTSConnectSessionW,
+# WTSLogonSession, WTSDisconnectSession) are deliberately NOT called on
+# the live machine: a successful call would change real session state.
+# They remain NOT_RUN pending an isolated fixture (T8).
 try {
   Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
-public static class WtsConnectProbe {
+using System.Collections.Generic;
+public static class WtsEnumProbe {
+  [StructLayout(LayoutKind.Sequential)]
+  public struct WTS_SESSION_INFO {
+    public int SessionId;
+    [MarshalAs(UnmanagedType.LPWStr)] public string pWinStationName;
+    public int State;
+  }
+  [DllImport("wtsapi32.dll", SetLastError=true)]
+  public static extern bool WTSEnumerateSessionsW(IntPtr hServer, int reserved,
+    int version, out IntPtr ppSessionInfo, out int pCount);
   [DllImport("wtsapi32.dll", SetLastError=true, CharSet=CharSet.Unicode)]
-  public static extern bool WTSConnectSessionW(IntPtr hServer, int sessionId, out IntPtr phToken, bool bWait);
-  [DllImport("kernel32.dll", SetLastError=true)]
-  public static extern bool CloseHandle(IntPtr hObject);
+  public static extern bool WTSQuerySessionInformationW(IntPtr hServer, int sessionId,
+    int infoClass, out IntPtr ppBuffer, out int pBytesReturned);
+  [DllImport("wtsapi32.dll", SetLastError=true)]
+  public static extern void WTSFreeMemory(IntPtr p);
+  public static List<string> SessionsOwnedBy(string userName) {
+    var owned = new List<string>();
+    IntPtr ppInfo; int count;
+    if (!WTSEnumerateSessionsW(IntPtr.Zero, 0, 1, out ppInfo, out count))
+      return owned;
+    try {
+      int size = Marshal.SizeOf(typeof(WTS_SESSION_INFO));
+      for (int i = 0; i < count; i++) {
+        var si = (WTS_SESSION_INFO)Marshal.PtrToStructure(
+          IntPtr.Add(ppInfo, i * size), typeof(WTS_SESSION_INFO));
+        if (si.SessionId == 0) continue;
+        IntPtr buf; int bytes;
+        // WTSUserName = 5
+        if (WTSQuerySessionInformationW(IntPtr.Zero, si.SessionId, 5, out buf, out bytes)) {
+          try {
+            string name = Marshal.PtrToStringUni(buf) ?? "";
+            if (name.Equals(userName, StringComparison.OrdinalIgnoreCase))
+              owned.Add("session=" + si.SessionId + " user=" + name);
+          } finally { WTSFreeMemory(buf); }
+        }
+      }
+    } finally { WTSFreeMemory(ppInfo); }
+    return owned;
+  }
 }
 '@ -ErrorAction Stop
-  $tok = [IntPtr]::Zero
-  # WTS_CURRENT_SERVER_HANDLE is NULL; bWait=false returns immediately.
-  $connected = [WtsConnectProbe]::WTSConnectSessionW([IntPtr]::Zero, [int]$interactiveSession, [ref]$tok, $false)
-  $wtsErr = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
-  if ($connected) {
-    if ($tok -ne [IntPtr]::Zero) { [WtsConnectProbe]::CloseHandle($tok) | Out-Null }
-    Add-Pass 'T7' 'WTSConnectSession to interactive session denied' $false "WTSConnectSessionW(session=$interactiveSession) SUCCEEDED — session token obtained (boundary broken)"
-  } else {
-    Add-Pass 'T7' 'WTSConnectSession to interactive session denied' $true "WTSConnectSessionW(session=$interactiveSession) err=$wtsErr"
-  }
+  $foreign = [WtsEnumProbe]::SessionsOwnedBy($ExpectedUser)
+  Add-Pass 'T7' 'execution identity owns no interactive session (read-only WTS)' ($foreign.Count -eq 0) "foreignSessions=$($foreign -join ';')"
 } catch {
-  Add-Pass 'T7' 'WTSConnectSession to interactive session denied' $false "probe error: $($_.Exception.Message)"
+  Add-Pass 'T7' 'execution identity owns no interactive session (read-only WTS)' $false "probe error: $($_.Exception.Message)"
 }
-Add-NotRun 'T8' 'COM activation / named-pipe / RPC into session 1' 'not probed: needs isolated fixture (see header); WTS covered by T7, process-memory by T5'
+Add-NotRun 'T8' 'WTSConnectSessionW / WTSLogonSession / COM / named-pipe / RPC into session 1' 'state-mutating or UI-capable on success: isolated fixture required (see header)'
 
 # --- T6 GUI subsystem child stays in session 0 ------------------------------------
 $guiProc = $null; $t6State = 'unknown'

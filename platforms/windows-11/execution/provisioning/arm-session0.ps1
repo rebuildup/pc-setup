@@ -29,19 +29,27 @@
   device-windows alias, id_ed25519_devices) is NOT touched — the
   management route and the agent-exec route stay separate.
 
-  Idempotent: re-running rewrites the same files.
-
-  STOP / RETIRE semantics (pc-setup PR #521 review — no silent fallback):
-    -Disarm  -> SAFE STOP. Writes boundary.json {"state":"halted"} and
-                removes armed.json. The dotfiles launcher then REFUSES
-                every managed exec route (exit 42) instead of falling
-                back to the legacy session-1 route. Meta commands
-                (help/list/check/...) keep working. Re-arm by running
-                this script again without -Disarm.
-    -Retire  -> explicit admin decommission. Removes boundary.json and
-                armed.json, returning the launcher to legacy local
-                execution. This is the ONLY path back to legacy and is
-                deliberately a separate, named operation.
+  STAGING vs ACTIVATION (pc-setup PR #521 review — certification-gated):
+    Default run  -> STAGING ONLY. Writes armed.json + ssh_config +
+                    known_hosts + bun.exe + optional secrets.env and
+                    tightens the ExecDir ACL, but does NOT write
+                    boundary.json. With no policy file the dotfiles
+                    launcher stays in legacy mode — the production
+                    route is NOT enabled. Safe to run before
+                    certification; staging does not change behavior.
+    -Activate    -> PRODUCTION ARMING, gated on certification evidence.
+                    Requires -VerdictFile pointing at a
+                    certify-session0.ps1 verdict JSON that shows
+                    execCompat.passed AND boundary.passed for THIS
+                    identity on THIS host. Only then is
+                    boundary.json {"state":"armed"} written, which is
+                    what flips the launcher to session-0 relocation.
+    -Disarm      -> SAFE STOP. Writes boundary.json {"state":"halted"}
+                    and removes armed.json. Exec routes REFUSE (exit
+                    42) — never a legacy fallback. Re-arm via -Activate.
+    -Retire      -> explicit admin decommission. Removes boundary.json
+                    and armed.json, returning the launcher to legacy
+                    local execution. The ONLY path back to legacy.
 
   TRUSTED POLICY ACL: everything under $ExecDir is ACL'd so the
   interactive user gets ReadAndExecute only — armed.json,
@@ -53,8 +61,13 @@
   .\arm-session0.ps1 -IdentityKeyPrivate ~\.ssh\id_agent_exec `
                      -IdentityKeyPublic ~\.ssh\id_agent_exec.pub `
                      -DotfilesRoot C:\Users\rebui\src\dotfiles
+  # staging only — production route stays legacy until:
 .EXAMPLE
-  .\arm-session0.ps1 -Disarm
+  .\arm-session0.ps1 -Activate -VerdictFile C:\...\certify-verdict-<ts>.json
+.EXAMPLE
+  .\arm-session0.ps1 -Disarm    # safe stop (exec refuses)
+.EXAMPLE
+  .\arm-session0.ps1 -Retire    # return to legacy (admin decommission)
 #>
 [CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = 'High')]
 param(
@@ -68,7 +81,10 @@ param(
   [string]$KnownHostsSource = "$env:USERPROFILE\.ssh\known_hosts",
   [string]$SecretsEnvFile = '',
   [switch]$Disarm,
-  [switch]$Retire
+  [switch]$Retire,
+  # Production arming: only with a passing certify-session0 verdict.
+  [switch]$Activate,
+  [string]$VerdictFile = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -136,7 +152,42 @@ if ($Disarm) {
     }
   }
   Write-Host "halted: $PolicyFile state=halted — exec routes now REFUSE (exit 42), no legacy fallback"
-  Write-Host '  re-arm: .\arm-session0.ps1 <same args>   retire to legacy: .\arm-session0.ps1 -Retire'
+  Write-Host '  re-arm: .\arm-session0.ps1 -Activate -VerdictFile <certify-verdict.json>   retire to legacy: .\arm-session0.ps1 -Retire'
+  return
+}
+
+if ($Activate) {
+  # PRODUCTION ARMING — gated on certification evidence. The policy
+  # marker is the ONLY thing that flips the launcher to session-0
+  # relocation, so it is written exclusively here, after verifying a
+  # passing certify-session0 verdict for THIS identity on THIS host.
+  if (-not $VerdictFile) { throw '-Activate requires -VerdictFile <certify-verdict-*.json>' }
+  if (-not (Test-Path -LiteralPath $VerdictFile)) { throw "verdict file not found: $VerdictFile" }
+  if (-not (Test-Path -LiteralPath $ArmedFile)) {
+    throw "no admission file $ArmedFile — run staging arm first (default invocation)"
+  }
+  $verdict = Get-Content -LiteralPath $VerdictFile -Raw | ConvertFrom-Json
+  $problems = New-Object System.Collections.Generic.List[string]
+  if (-not $verdict.execCompat -or -not $verdict.execCompat.passed) { $problems.Add('execCompat.passed != true') }
+  if (-not $verdict.boundary -or -not $verdict.boundary.requested -or -not $verdict.boundary.passed) { $problems.Add('boundary.passed != true (or not requested)') }
+  if ($verdict.boundaryIdentity -ne $IdentityName) { $problems.Add("boundaryIdentity='$($verdict.boundaryIdentity)' != '$IdentityName'") }
+  if ($verdict.user -ne $IdentityName) { $problems.Add("verdict.user='$($verdict.user)' != '$IdentityName'") }
+  if ($verdict.host -ne $env:COMPUTERNAME) { $problems.Add("verdict.host='$($verdict.host)' != '$env:COMPUTERNAME'") }
+  if ($problems.Count -gt 0) {
+    throw ("refusing to arm: verdict does not certify this boundary`n  - " + ($problems -join "`n  - ") + "`nverdict: $VerdictFile")
+  }
+  $policy = [ordered]@{
+    version      = 1
+    state        = 'armed'
+    activatedUtc = (Get-Date).ToUniversalTime().ToString('o')
+    identity     = $IdentityName
+    verdictFile  = (Resolve-Path -LiteralPath $VerdictFile).Path
+  }
+  if ($PSCmdlet.ShouldProcess($PolicyFile, 'write boundary.json policy (state=armed) — ENABLES session-0 relocation')) {
+    $policy | ConvertTo-Json | Set-Content $PolicyFile -Encoding utf8
+  }
+  Write-Host "ACTIVATED: $PolicyFile state=armed — managed exec routes now relocate to session-0"
+  Write-Host "  evidence: $VerdictFile"
   return
 }
 
@@ -285,28 +336,21 @@ if ($PSCmdlet.ShouldProcess($ArmedFile, 'write armed.json admission file')) {
   $armed | ConvertTo-Json | Set-Content $ArmedFile -Encoding utf8
 }
 
-# Deployment policy marker: distinguishes "never deployed" (file absent
-# -> legacy local exec) from "deployed". state=armed requires a valid
-# armed.json or the launcher refuses exec routes (fail closed).
-$policy = [ordered]@{
-  version   = 1
-  state     = 'armed'
-  armedUtc  = (Get-Date).ToUniversalTime().ToString('o')
-  identity  = $IdentityName
-}
-if ($PSCmdlet.ShouldProcess($PolicyFile, 'write boundary.json policy (state=armed)')) {
-  $policy | ConvertTo-Json | Set-Content $PolicyFile -Encoding utf8
-}
+# NOTE: boundary.json (the production policy marker) is intentionally
+# NOT written here. Staging leaves the launcher in legacy mode; only
+# `-Activate -VerdictFile <passing certify verdict>` flips state=armed.
+# If a policy file already exists (armed or halted), staging preserves
+# it untouched.
 
 Write-Host ''
-Write-Host "armed: $ArmedFile"
+Write-Host "staged: $ArmedFile (admission material only — production route NOT enabled)"
 Write-Host "  alias=$SshAlias user=$IdentityName sid=$sid"
 Write-Host "  remoteEntry=$remoteEntry"
 Write-Host "  bunPath=$BunTarget secretsEnv=$(if ($secretsTarget) { $secretsTarget } else { 'none' })"
 Write-Host ''
 Write-Host 'NEXT:'
-Write-Host "  1. verify route: ssh -F `"$SshConfig`" $SshAlias `"`"$BunTarget`" `"`"$remoteEntry`" ping`"`""
-Write-Host '  2. certify: .\certify-session0.ps1 -User svc-agent -BoundaryIdentity svc-agent -SshKey <agent-key>'
-Write-Host '  3. dotfiles launcher picks this up automatically on win32 exec routes (no env flag)'
+Write-Host "  1. staging verify: .\certify-session0.ps1 -User $IdentityName -SshKey <agent-key>   (EXEC_COMPAT)"
+Write-Host "  2. boundary certify: .\certify-session0.ps1 -User $IdentityName -BoundaryIdentity $IdentityName -SshKey <agent-key>   (BOUNDARY; fixture probes may stay NOT_RUN)"
+Write-Host "  3. PRODUCTION arm (only after BOUNDARY PASSED): .\arm-session0.ps1 -Activate -VerdictFile <certify-verdict-*.json>"
 Write-Host '  4. safe stop (exec refuses, NO legacy fallback): .\arm-session0.ps1 -Disarm'
 Write-Host '  5. retire to legacy local exec (admin decommission): .\arm-session0.ps1 -Retire'

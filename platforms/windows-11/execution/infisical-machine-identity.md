@@ -22,39 +22,44 @@ relocation and any credentialed route under the execution identity.
 
 | Property | Value |
 |---|---|
-| Name | `svc-agent-exec` (suggested) |
-| Auth method | Universal Auth (clientId + clientSecret) — platform-native/OIDC preferred if the self-hosted instance supports it |
+| Name | `svc-agent-exec` |
+| Auth method | Universal Auth (clientId + clientSecret) |
 | Project | dotfiles project `d4c2fc09-a923-4a38-9cf4-b51769aadb76` only |
 | Environment | `dev` (canonical per dotfiles AGENTS.md) |
-| Secret paths | read-only, scoped to the paths the agent actually needs — enumerate from `config/infisical.sh` usage; do NOT grant project-wide read |
-| Token TTL | shortest supported (Universal Auth default access-token TTL; request explicit expiry ≤ 24h if configurable) |
+| Secret paths | read on `/` (17 harness/provider keys: DEEPSEEK/DEVIN_PAT/GEMINI/GROQ/KILO/LOGFARE/MIMO/MINIMAX×2/MISTRAL/MODELSCOPE/OPENCLAW_GATEWAY/OPENCODE/OPENROUTER/REQUESTY/SENSENOVA/SILICONFLOW — required by `with-secrets` root injection) and `/hoody` (HOODY_CLI_TOKEN etc. for the hoody route). **`/devices` excluded**: DEVICE_* tokens are management-plane secrets not needed by agent exec — deny explicitly if the permission model allows, otherwise flag cascade to owner before granting |
+| Token TTL | shortest supported access-token TTL |
 | Identities explicitly excluded | management/admin Infisical identities; `basic` user session credentials |
 
-## Injection route
+## Injection route (implemented in dotfiles agent-remote.ts)
 
 ```
-INFISICAL_TOKEN=<short-lived access token>
-infisical run --projectId d4c2fc09-... --env dev -- <command>
+secrets.env (svc-agent-only ACL, staged by arm-session0.ps1 -SecretsEnvFile):
+  INFISICAL_UNIVERSAL_AUTH_CLIENT_ID=<id>
+  INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET=<secret>
+  INFISICAL_SITE_URL=https://secrets.rebuildup.dev
 ```
 
-- Token is process-scoped: exported only inside the session-0 exec
-  wrapper, never written to disk, never committed.
-- Universal Auth `clientId`/`clientSecret` are the bootstrap secret;
-  they must live in a location reachable ONLY by the execution
-  identity (e.g. `C:\Users\svc-agent\.config\infisical\` with
-  identity-only ACL), not in the repo or shared profile paths.
-- `INFISICAL_TOKEN` must not be forwarded to child processes beyond
-  the `infisical run` boundary more than necessary; document actual
-  scoping in dotfiles wrapper.
+agent-remote.ts loads the file into process.env, then exchanges the
+Universal Auth pair for a short-lived `INFISICAL_TOKEN` via
+`POST /api/v1/auth/universal-auth/login` — in-process only, never
+written to disk, never logged. `infisical run --projectId … --env dev`
+then works without any keyring/logon session.
 
-## Implementation prep (no approval needed)
+- clientId/clientSecret are the bootstrap secret; they live only in
+  `C:\ProgramData\pc-setup\exec-identity\secrets.env` (svc-agent +
+  SYSTEM + Administrators ACL), not in the repo or shared profiles.
+- The access token is per-process and expires on its own; rotation =
+  re-run arm-session0.ps1 -SecretsEnvFile with new values.
 
-- dotfiles `script/agent/session0.ts`: when `DOTFILES_AGENT_SESSION0=1`,
-  the remote command already runs inside session-0 sshd; the wrapper
-  must source the MI token via the path above instead of relying on
-  keyring. Implementation detail lives in dotfiles#357/#358.
+## Implementation status
+
+- dotfiles `script/agent-remote.ts`: `ensureInfisicalToken()` exchanges
+  provisioned Universal Auth credentials for a process-scoped
+  `INFISICAL_TOKEN` (implemented, pc-setup#520 / dotfiles#357).
 - This file is the pc-setup-side record of the required scope so the
-  owner can create the MI in one step.
+  owner can create the MI in one step. Creation itself requires
+  Infisical project admin — see approval unit C in the deployment
+  report.
 
 ## Verification after creation
 
