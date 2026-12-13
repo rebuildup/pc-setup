@@ -1,13 +1,13 @@
 #requires -Version 5.1
 <#
 .SYNOPSIS
-  Session-0 execution substrate certification probes for pc-setup#520 / ADR-0037.
+  Session-0 execution substrate certification for pc-setup#520 / #524 / ADR-0037.
 
 .DESCRIPTION
   Runs counter-example execution probes inside the session-0 OpenSSH
-  service (sshd :22) and verifies that none of them produce window
-  create/show/foreground events on the interactive desktop, as observed
-  by WinWatch (platforms/windows-11/execution/winwatch/).
+  service (sshd :22), verifies per-probe results, runs a PTY (-tt) smoke
+  test, and confirms zero window create/show/foreground events on the
+  interactive desktop via WinWatch (execution/winwatch/).
 
   All probes execute inside session 0, so they cannot interfere with the
   user's desktop by construction; WinWatch is the evidence channel.
@@ -28,11 +28,15 @@ param(
   [int]$Port = 22,
   [Parameter(Mandatory = $true)][string]$SshKey,
   [string]$WinWatchDir = "$env:LOCALAPPDATA\pc-setup\winwatch",
-  [string]$RemoteScript = "$PSScriptRoot\session0-probes.ps1"
+  [string]$RemoteScript = ''
 )
 
+if (-not $RemoteScript) {
+  $RemoteScript = Join-Path (Split-Path -Parent $PSCommandPath) 'session0-probes.ps1'
+}
 $ErrorActionPreference = 'Continue'
 $failures = New-Object System.Collections.Generic.List[string]
+$credentialTable = New-Object System.Collections.Generic.List[string]
 
 function Assert([bool]$cond, [string]$name, [string]$detail) {
   if ($cond) { Write-Host "PASS  $name" -ForegroundColor Green }
@@ -44,15 +48,18 @@ function Latest-WinWatchFile {
     Sort-Object LastWriteTime -Descending | Select-Object -First 1
 }
 
-function WinWatch-EventsSince([string]$isoTime) {
+function WinWatch-ConsoleEventsSince([string]$isoTime) {
+  # Only console/terminal window classes count: user activity (browser,
+  # explorer, media) legitimately produces foreground events and must not
+  # fail certification.
   $f = Latest-WinWatchFile
   $count = 0
-  # WinWatch keeps the file open; open with FileShare.ReadWrite.
   $fs = [IO.File]::Open($f.FullName, 'Open', 'Read', 'ReadWrite')
   try {
     $sr = New-Object IO.StreamReader($fs)
     while (($line = $sr.ReadLine()) -ne $null) {
-      if ($line -match '"t":"(?<t>[^"]+)"' -and $Matches.t -ge $isoTime) { $count++ }
+      if ($line -match '"t":"(?<t>[^"]+)"' -and $Matches.t -ge $isoTime -and
+          $line -match 'CASCADIA_HOSTING_WINDOW_CLASS|ConsoleWindowClass|PseudoConsoleWindow|conhost|OpenConsole') { $count++ }
     }
   } finally { $fs.Close() }
   return $count
@@ -64,6 +71,12 @@ function Invoke-RemotePS([string]$command) {
   & ssh @script:sshArgs "powershell -NoProfile -EncodedCommand $enc" 2>$null
 }
 
+function Invoke-RemoteScript([string]$path) {
+  $cmd = "& '" + $path.Replace('\','/') + "'"
+  $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($cmd))
+  & ssh @script:sshArgs "powershell -NoProfile -ExecutionPolicy Bypass -EncodedCommand $enc" 2>$null
+}
+
 $sshArgs = @(
   '-o','BatchMode=yes','-o','ConnectTimeout=8',
   '-o','IdentitiesOnly=yes','-i',$SshKey,
@@ -71,25 +84,61 @@ $sshArgs = @(
   '-p',"$Port","${User}@${HostName}"
 )
 
-# --- Probe 1: session identity + environment -------------------------------
-$out = Invoke-RemotePS "Write-Output ('SESSIONID=' + [Diagnostics.Process]::GetCurrentProcess().SessionId); Write-Output ('PROFILE=' + `$env:USERPROFILE)"
+# --- identity / environment ----------------------------------------------------
+$out = Invoke-RemotePS "Write-Output ('SESSIONID=' + [Diagnostics.Process]::GetCurrentProcess().SessionId)"
 $sessionId = ($out | Where-Object { $_ -match 'SESSIONID=(\d+)' } | ForEach-Object { $Matches[1] })
 Assert ($sessionId -eq '0') 'session-0 identity' "SessionId=$sessionId"
 
-# --- Probe 2: counter-example execution set ---------------------------------
+# --- counter-example probe suite ------------------------------------------------
 $t0 = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
-Write-Host "running remote probes (window: $t0) ..."
-Invoke-RemotePS "& '$RemoteScript'" | ForEach-Object { Write-Host "  remote: $_" }
+Write-Host "running remote probes (window opens $t0) ..."
+$probeOut = Invoke-RemoteScript $RemoteScript
+$probeOut | ForEach-Object { Write-Host "  remote: $_" }
 Start-Sleep -Seconds 2
 $t1 = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
-$events = WinWatch-EventsSince $t0
+$events = WinWatch-ConsoleEventsSince $t0
 Assert ($events -eq 0) 'zero desktop window events' "$events event(s) between $t0 and $t1"
 
-# --- Probe 3: credential reachability (informational) -----------------------
+$probeResults = @{}
+foreach ($line in $probeOut) {
+  if ($line -match '^PROBE (\S+) (OK|FAIL|INFO)\s*(.*)$') {
+    $probeResults[$Matches[1]] = @{ status = $Matches[2]; detail = $Matches[3] }
+    if ($Matches[1] -like 'cred-*') { $credentialTable.Add("| $($Matches[1]) | $($Matches[2]) | $($Matches[3]) |") }
+  }
+}
+foreach ($name in 'session-id','interactive-flag','main-window',
+               'new-console-child','gui-subsystem-exe','indirect-chain','unknown-exe','wsl-interop',
+               'cred-gh','cred-git','cred-mise','cred-bun','cred-infisical','cred-ssh','cred-dpapi') {
+  $r = $probeResults[$name]
+  if ($null -eq $r) { Assert $false "probe:$name" 'no result emitted' }
+  elseif ($r.status -eq 'FAIL') { Assert $false "probe:$name" $r.detail }
+  else { Write-Host ("PASS  probe:{0}  [{1}] {2}" -f $name, $r.status, $r.detail) -ForegroundColor Green }
+}
+$elev = $probeResults['elevation']
+if ($null -ne $elev) { Write-Host "INFO  elevation: $($elev.detail)" -ForegroundColor DarkYellow }
+
+# --- PTY smoke test (ssh -tt) ----------------------------------------------------
+Write-Host 'running PTY (-tt) smoke test ...'
+$t2 = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
+$ptyOut = & ssh -tt @script:sshArgs "echo PTY-OK" 2>$null | Out-String
+$ptyOk = $ptyOut -match 'PTY-OK'
+$ptyDetail = ($ptyOut -replace "`e",'<ESC>' -replace "`r?`n",' | ')
+if ($ptyDetail.Length -gt 160) { $ptyDetail = $ptyDetail.Substring(0,160) }
+Assert $ptyOk 'PTY (-tt) allocation' $ptyDetail
+Start-Sleep -Seconds 1
+$t3 = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
+$ptyEvents = WinWatch-ConsoleEventsSince $t2
+Assert ($ptyEvents -eq 0) 'zero desktop window events (PTY)' "$ptyEvents event(s) between $t2 and $t3"
+
+# --- gh credential (compatibility) -----------------------------------------------
 $gh = Invoke-RemotePS "gh auth status" | Out-String
 Assert ($gh -match 'Logged in') 'gh credential reachable' ($gh -split "`n" | Select-Object -First 1)
 
 Write-Host ''
+Write-Host 'credential reachability:'
+$credentialTable | ForEach-Object { Write-Host "  $_" }
+Write-Host ''
+
 if ($failures.Count -gt 0) {
   Write-Host "CERTIFICATION FAILED: $($failures.Count) check(s)" -ForegroundColor Red
   $failures | ForEach-Object { Write-Host "  - $_" }
