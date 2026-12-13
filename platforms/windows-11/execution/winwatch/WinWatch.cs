@@ -106,6 +106,7 @@ public static class WinWatch
     }
 
     private static WinEventProc _cb; // keep alive
+    private static Timer _heartbeat; // keep alive: an unrooted Timer can be GC'd and silently stop firing
 
     private static void OnEvent(IntPtr hook, uint evt, IntPtr hwnd, int idObj, int idChild, uint tid, uint ms)
     {
@@ -142,7 +143,7 @@ public static class WinWatch
 
         // Heartbeat every 30 s so certification can verify the observation
         // window was continuously covered (no silent collector gaps).
-        var heartbeat = new Timer(delegate { Log("heartbeat", "alive"); }, null, 30000, 30000);
+        _heartbeat = new Timer(delegate { Log("heartbeat", "alive"); }, null, 30000, 30000);
 
         MSG m;
         while (GetMessage(out m, IntPtr.Zero, 0, 0) > 0)
