@@ -60,7 +60,13 @@ param(
   # Extra paths the execution identity must read (e.g. the dotfiles
   # checkout that hosts agent-remote.ts). Granted RX recursively via
   # icacls — requires this script to run elevated. '' = none.
-  [string[]]$GrantReadPaths = @()
+  [string[]]$GrantReadPaths = @(),
+  # Paths the execution identity must modify (its working repositories).
+  # Granted Modify recursively via icacls — requires elevation.
+  [string[]]$GrantWritePaths = @(),
+  # git safe.directory entries for the svc-agent global config so it can
+  # operate on checkouts owned by the interactive user. Wildcards allowed.
+  [string[]]$GitSafeDirectories = @('C:/Users/*/src/*')
 )
 
 $ErrorActionPreference = 'Stop'
@@ -204,9 +210,25 @@ foreach ($gp in $GrantReadPaths) {
   & icacls.exe $gp /grant "${IdentityName}:(OI)(CI)RX" /T /C /Q | Out-Null
   if ($LASTEXITCODE -ne 0) { throw "icacls grant failed for $gp (exit=$LASTEXITCODE) — needs elevation" }
 }
+foreach ($gp in $GrantWritePaths) {
+  if (-not (Test-Path -LiteralPath $gp)) { Write-Warning "GrantWritePaths missing: $gp"; continue }
+  Write-Host "granting $IdentityName Modify on $gp ..."
+  & icacls.exe $gp /grant "${IdentityName}:(OI)(CI)M" /T /C /Q | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw "icacls grant failed for $gp (exit=$LASTEXITCODE) — needs elevation" }
+}
+
+# --- 5c. git safe.directory ------------------------------------------------------
+# Repos under the interactive user's profile are owned by that user;
+# without safe.directory every git command fails "dubious ownership".
+if ($GitSafeDirectories.Count -gt 0) {
+  $sdList = ($GitSafeDirectories | ForEach-Object { "'$_'" }) -join ','
+  $sdCmd = "foreach(`$d in @($sdList)){ git config --global --add safe.directory `$d }; 'safe-dir-done'"
+  $r = Invoke-Svc $sdCmd 60
+  Write-Host "git safe.directory: $($r.Out.Trim())"
+}
 
 # --- 6. verify -------------------------------------------------------------------
-$verify = Invoke-Svc "foreach(`$c in 'mise','bun','gh','infisical','claude','opencode','node'){ `$cmd = Get-Command `$c -ErrorAction SilentlyContinue; if(`$cmd){ `"`$c=`$(`$cmd.Source)`" } else { `"`$c=MISSING`" } }; try { `$w = (wsl.exe -e echo WSL-OK 2>&1 | Out-String).Trim(); if(`$w -match 'WSL-OK'){ 'wsl=OK' } else { 'wsl=FAIL' } } catch { 'wsl=FAIL' }" 120
+$verify = Invoke-Svc "foreach(`$c in 'mise','bun','gh','infisical','claude','opencode','codex','herdr','node'){ `$cmd = Get-Command `$c -ErrorAction SilentlyContinue; if(`$cmd){ `"`$c=`$(`$cmd.Source)`" } else { `"`$c=MISSING`" } }; try { `$w = (wsl.exe -e echo WSL-OK 2>&1 | Out-String).Trim(); if(`$w -match 'WSL-OK'){ 'wsl=OK' } else { 'wsl=FAIL' } } catch { 'wsl=FAIL' }" 120
 Write-Host '--- svc-agent tool check ---'
 Write-Host $verify.Out
 
