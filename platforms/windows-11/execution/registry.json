@@ -141,7 +141,7 @@
       "certification": "certified-exec",
       "admission": "admitted",
       "credential_requirements": ["ssh pubkey id_ed25519_devices", "DPAPI/gh/git/mise/bun/infisical reachable", "elevated admin token"],
-      "notes": "LIVE since 2026-12-13; probe suite all-OK + zero window events; PTY (ssh -tt) FAILS = open finding (#524/#525)"
+      "notes": "LIVE since 2026-12-13; probe suite all-OK + zero window events; PTY verified 2026-12-13 (earlier FAIL was /dev/null-stdin EOF artifact); ConPTY alloc proven in session 0 via ConPtyTest.exe"
     },
     {
       "id": "R13",
@@ -200,7 +200,7 @@
     }
   ],
   "open_findings": [
-    "PTY (ssh -tt) on session-0 sshd :22 emits ConPTY negotiation then closes with no command I/O — blocks TUI interactive attach (#524/#525)",
+    "PTY (ssh -tt) on session-0 sshd :22 RESOLVED 2026-12-13: earlier failure was stdin=/dev/null EOF artifact; verified echo/hostname/ver over ConPTY. CreatePseudoConsole works in session 0 (ConPtyTest.exe). TUI attach still needs #525 verification",
     "session-0 sshd exec token is elevated admin — guard design (#529) must assume elevation",
     "CreateProcessW(CREATE_NEW_CONSOLE) probe returned win32=123 (harness artifact); containment proven via start-spawned console child + WinWatch",
     "Windows->hoody ssh Permission denied (publickey) — unrelated pre-existing?",

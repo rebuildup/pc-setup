@@ -118,9 +118,25 @@ $elev = $probeResults['elevation']
 if ($null -ne $elev) { Write-Host "INFO  elevation: $($elev.detail)" -ForegroundColor DarkYellow }
 
 # --- PTY smoke test (ssh -tt) ----------------------------------------------------
+# stdin must stay open: ssh closes the channel on stdin EOF, which kills the
+# remote session before pty output flushes (observed 2026-12-13). Keep stdin
+# open briefly via a redirected Process so the ConPTY session can complete.
 Write-Host 'running PTY (-tt) smoke test ...'
 $t2 = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
-$ptyOut = & ssh -tt @script:sshArgs "echo PTY-OK" 2>$null | Out-String
+$quotedArgs = ($script:sshArgs | ForEach-Object { if ($_ -match '\s') { '"' + $_ + '"' } else { $_ } }) -join ' '
+$psi = New-Object System.Diagnostics.ProcessStartInfo
+$psi.FileName = 'ssh'
+$psi.Arguments = "-tt $quotedArgs `"echo PTY-OK`""
+$psi.UseShellExecute = $false
+$psi.RedirectStandardInput = $true
+$psi.RedirectStandardOutput = $true
+$psi.RedirectStandardError = $true
+$proc = [System.Diagnostics.Process]::Start($psi)
+Start-Sleep -Seconds 5
+$proc.StandardInput.Close()
+$ptyOut = $proc.StandardOutput.ReadToEnd()
+$proc.WaitForExit(15000) | Out-Null
+if (-not $proc.HasExited) { $proc.Kill() }
 $ptyOk = $ptyOut -match 'PTY-OK'
 $ptyDetail = ($ptyOut -replace "`e",'<ESC>' -replace "`r?`n",' | ')
 if ($ptyDetail.Length -gt 160) { $ptyDetail = $ptyDetail.Substring(0,160) }
