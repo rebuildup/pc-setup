@@ -107,7 +107,7 @@ foreach ($line in $probeOut) {
   }
 }
 foreach ($name in 'session-id','interactive-flag','main-window',
-               'new-console-child','gui-subsystem-exe','indirect-chain','unknown-exe','wsl-interop',
+               'new-console-child','freeconsole-realloc','gui-subsystem-exe','indirect-chain','unknown-exe','wsl-interop',
                'cred-gh','cred-git','cred-mise','cred-bun','cred-infisical','cred-ssh','cred-dpapi') {
   $r = $probeResults[$name]
   if ($null -eq $r) { Assert $false "probe:$name" 'no result emitted' }

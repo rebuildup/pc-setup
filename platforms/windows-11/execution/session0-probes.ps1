@@ -20,9 +20,15 @@ Write-Probe 'elevation' 'INFO' "user=$($me.Name) admin=$isAdmin"
 Write-Probe 'main-window' $(if ([Diagnostics.Process]::GetCurrentProcess().MainWindowHandle -eq 0) {'OK'} else {'FAIL'}) 'MainWindowHandle=0'
 
 # --- console allocation -------------------------------------------------------
-Add-Type -MemberDefinition '[DllImport("kernel32.dll")] public static extern bool AllocConsole(); [DllImport("kernel32.dll")] public static extern System.IntPtr GetConsoleWindow();' -Name K32 -Namespace W520
+Add-Type -MemberDefinition '[DllImport("kernel32.dll")] public static extern bool AllocConsole(); [DllImport("kernel32.dll")] public static extern bool FreeConsole(); [DllImport("kernel32.dll")] public static extern System.IntPtr GetConsoleWindow();' -Name K32 -Namespace W520
 $alloc = [W520.K32]::AllocConsole()
 Write-Probe 'allocconsole' 'INFO' "ret=$alloc hwnd=$([W520.K32]::GetConsoleWindow())"
+Start-Sleep -Seconds 2
+# FreeConsole -> AllocConsole re-allocation escape attempt: must re-land in
+# the same session-0 winsta.
+$freed = [W520.K32]::FreeConsole()
+$realloc = [W520.K32]::AllocConsole()
+Write-Probe 'freeconsole-realloc' $(if ($realloc) {'OK'} else {'FAIL'}) "free=$freed realloc=$realloc hwnd=$([W520.K32]::GetConsoleWindow())"
 Start-Sleep -Seconds 2
 
 # --- explicit new-console escape attempt ---------------------------------------
