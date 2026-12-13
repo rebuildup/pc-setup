@@ -41,6 +41,7 @@ param(
   [Parameter(Mandatory = $true)][string]$SshKey,
   [string]$WinWatchDir = "$env:LOCALAPPDATA\pc-setup\winwatch",
   [string]$RemoteScript = '',
+  [string]$BoundaryTestScript = '',
   # Expected execution identity for BOUNDARY verdict (dedicated non-admin
   # user once provisioned). Empty = boundary cannot be certified.
   [string]$BoundaryIdentity = ''
@@ -48,6 +49,9 @@ param(
 
 if (-not $RemoteScript) {
   $RemoteScript = Join-Path (Split-Path -Parent $PSCommandPath) 'probes\session0.ps1'
+}
+if (-not $BoundaryTestScript) {
+  $BoundaryTestScript = Join-Path (Split-Path -Parent $PSCommandPath) 'probes\boundary-tests.ps1'
 }
 $ErrorActionPreference = 'Continue'
 $execFailures = New-Object System.Collections.Generic.List[string]
@@ -232,6 +236,18 @@ if ($execFailures.Count -eq 0) {
   Write-Host "EXEC_COMPAT: FAILED ($($execFailures.Count))" -ForegroundColor Red
   $execFailures | ForEach-Object { Write-Host "  - $_" }
 }
+# --- boundary negative tests (only meaningful under the dedicated identity) ----
+# probes/boundary-tests.ps1 asserts every session-1 escape primitive is
+# denied FROM the execution identity. It runs on the same machine, so the
+# repo path is directly usable inside the session-0 sshd.
+if ($BoundaryIdentity -and (Test-Path -LiteralPath $BoundaryTestScript)) {
+  $bt = Invoke-RemoteScript $BoundaryTestScript
+  $btSummary = ($bt.Out | Where-Object { $_ -match 'boundary negative tests:' } | Select-Object -Last 1)
+  AssertBoundary ($bt.Exit -eq 0) 'boundary negative tests' "exit=$($bt.Exit) $btSummary"
+} elseif ($BoundaryIdentity) {
+  AssertBoundary $false 'boundary negative tests' "script not found: $BoundaryTestScript"
+}
+
 if ($boundaryFailures.Count -eq 0) {
   Write-Host 'BOUNDARY: PASSED (dedicated non-admin identity + full observation coverage)' -ForegroundColor Green
 } else {
