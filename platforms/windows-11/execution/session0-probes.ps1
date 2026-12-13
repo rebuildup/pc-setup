@@ -33,32 +33,47 @@ try {
         -ArgumentList '/c','start "" /min cmd /c "ping -n 3 127.0.0.1 >nul"' -PassThru -Wait
     Write-Probe 'new-console-child' 'OK' "start-spawned console child exit=$($p.ExitCode)"
 } catch { Write-Probe 'new-console-child' 'FAIL' $_.Exception.Message }
-# Direct CreateProcessW(CREATE_NEW_CONSOLE) is attempted for completeness; a
-# nonzero win32 here is a harness artifact, containment is proven by WinWatch.
+# Direct CreateProcessW(CREATE_NEW_CONSOLE) is a required counter-example:
+# the child must allocate its console inside the session-0 winsta (proven by
+# WinWatch zero-event window), so a nonzero win32 or missing window event is
+# a FAIL, not an INFO pass-through.
 try {
+    # PowerShell Add-Type marshalling of STARTUPINFO by-ref is unreliable
+    # (observed win32=123 artifact 2026-12-13); compile a dedicated exe instead.
     $src = @'
 using System;
 using System.Runtime.InteropServices;
 public class W520Spawn {
   [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)]
-  public struct SI { public int cb; public IntPtr r1,r2,r3; public int x,y,xs,ys,xc,yc,fill,flags; public short sw,cr; public IntPtr rs2,si,so,se; }
+  public struct SI { public int cb; public string r1,r2,r3; public int x,y,xs,ys,xc,yc,fill,flags; public short sw,cr; public IntPtr rs2,si,so,se; }
   [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)]
   public struct PI { public IntPtr hProcess,hThread; public int dwProcessId,dwThreadId; }
   [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] public static extern bool CreateProcessW(string app,string cmd,IntPtr pa,IntPtr ta,bool inh,uint flags,IntPtr env,string cwd,ref SI si,out PI pi);
   [DllImport("kernel32.dll")] public static extern bool CloseHandle(IntPtr h);
+  public static int Run() {
+    var si = new SI { cb = Marshal.SizeOf(typeof(SI)) };
+    PI pi;
+    bool ok = CreateProcessW(null, "cmd.exe /c ping -n 3 127.0.0.1 >nul", IntPtr.Zero, IntPtr.Zero, false, 0x10, IntPtr.Zero, null, ref si, out pi);
+    if (!ok) { Console.WriteLine("FAIL win32=" + Marshal.GetLastWin32Error()); return 1; }
+    CloseHandle(pi.hProcess); CloseHandle(pi.hThread);
+    Console.WriteLine("OK pid=" + pi.dwProcessId);
+    return 0;
+  }
+  public static int Main() { return Run(); }
 }
 '@
-    Add-Type -TypeDefinition $src -ErrorAction Stop
-    $si = New-Object W520Spawn+SI; $si.cb = [Runtime.InteropServices.Marshal]::SizeOf($si)
-    $pi = New-Object W520Spawn+PI
-    $ok = [W520Spawn]::CreateProcessW($null, 'cmd.exe /c ping -n 3 127.0.0.1 >nul', [IntPtr]::Zero,[IntPtr]::Zero,$false,0x10,[IntPtr]::Zero,$null,[ref]$si,[ref]$pi)
-    if ($ok) {
-        Write-Probe 'create-new-console' 'OK' "spawned pid=$($pi.dwProcessId) (contained in session-0 winsta)"
-        [W520Spawn]::CloseHandle($pi.hProcess) | Out-Null; [W520Spawn]::CloseHandle($pi.hThread) | Out-Null
+    $cs = "$env:TEMP\w520-spawn.cs"; $exe = "$env:TEMP\w520-spawn.exe"
+    Set-Content -Path $cs -Value $src -Encoding ASCII
+    $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+    if (-not (Test-Path $csc)) { $csc = "$env:WINDIR\Microsoft.NET\Framework\v4.0.30319\csc.exe" }
+    & $csc -nologo -out:$exe $cs 2>&1 | Out-Null
+    $out = (& $exe 2>&1 | Out-String).Trim()
+    if ($LASTEXITCODE -eq 0 -and $out -match '^OK') {
+        Write-Probe 'create-new-console' 'OK' "spawned $out (contained in session-0 winsta)"
     } else {
-        Write-Probe 'create-new-console' 'INFO' ("CreateProcessW=false win32=" + [Runtime.InteropServices.Marshal]::GetLastWin32Error() + " (see new-console-child)")
+        Write-Probe 'create-new-console' 'FAIL' $out
     }
-} catch { Write-Probe 'create-new-console' 'INFO' ("harness: " + $_.Exception.Message) }
+} catch { Write-Probe 'create-new-console' 'FAIL' ("harness: " + $_.Exception.Message) }
 
 # --- GUI-subsystem exe ---------------------------------------------------------
 try {

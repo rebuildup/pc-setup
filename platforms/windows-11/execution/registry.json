@@ -4,11 +4,12 @@
   "adr": "ADR-0037",
   "updated": "2026-12-13",
   "certification_states": ["certified", "certified-exec", "mitigated", "unmanaged-observed", "interactive-user", "unknown", "retired-pending-removal", "needs-certification"],
-  "admission_states": ["admitted", "pending", "denied", "retired"],
+  "admission_states": ["admitted", "admitted-conditional", "pending", "denied", "retired"],
   "boundaries": {
     "session0-sshd": "session 0 / Service-0x0-* winsta / non-interactive — certified execution body (R12)",
     "session1-interactive": "session 1 / WinSta0 / Default — interactive desktop, NOT a certified boundary",
-    "session0-service": "session 0 service context — boundary depends on spawning service"
+    "session0-service": "session 0 service context — boundary depends on spawning service",
+    "mixed": "route spans multiple boundaries; certification applies per-segment, not to the route as a whole"
   },
   "routes": [
     {
@@ -73,9 +74,9 @@
       "boundary": "mixed: remote-client-bridge now executes inside session-0 sshd (:22); api-bridge inside session-1 server",
       "console_model": "inherits parent; stdio pipes",
       "certification": "certified-exec",
-      "admission": "admitted",
+      "admission": "admitted-conditional",
       "credential_requirements": ["ssh pubkey via R12"],
-      "notes": "verified end-to-end 2026-12-13: herdr --machine Windows status server = running/compatible"
+      "notes": "verified end-to-end 2026-12-13: herdr --machine Windows status server = running/compatible; inherits R12 admission conditions (elevated interim token, #529 guard precondition)"
     },
     {
       "id": "R7",
@@ -139,9 +140,15 @@
       "boundary": "session0-sshd",
       "console_model": "consoles land in session-0 winsta; invisible by construction",
       "certification": "certified-exec",
-      "admission": "admitted",
-      "credential_requirements": ["ssh pubkey id_ed25519_devices", "DPAPI/gh/git/mise/bun/infisical reachable", "elevated admin token"],
-      "notes": "LIVE since 2026-12-13; probe suite all-OK + zero window events; PTY verified 2026-12-13 (earlier FAIL was /dev/null-stdin EOF artifact); ConPTY alloc proven in session 0 via ConPtyTest.exe"
+      "admission": "admitted-conditional",
+      "credential_requirements": ["ssh pubkey id_ed25519_devices", "DPAPI/gh/git/mise/bun/infisical reachable"],
+      "execution_identity": "UUU\\basic via sshd logon — ELEVATED admin token (High IL, Administrators enabled), interim only",
+      "admission_conditions": [
+        "interference boundary = session isolation + #529 session-1 delegation guard; NOT token privilege",
+        "elevated token permits session-1 process creation in principle — guard enforcement is a precondition for continued admission",
+        "target state: dedicated non-admin execution identity (admin provisioning approval pending)"
+      ],
+      "notes": "LIVE since 2026-12-13; probe suite all-OK + zero window events; PTY verified (stdin-EOF artifact resolved); ConPTY alloc + CREATE_NEW_CONSOLE spawn proven in session 0; exec/PTY compatibility certified separately from privilege-separation certification"
     },
     {
       "id": "R13",
@@ -201,8 +208,8 @@
   ],
   "open_findings": [
     "PTY (ssh -tt) on session-0 sshd :22 RESOLVED 2026-12-13: earlier failure was stdin=/dev/null EOF artifact; verified echo/hostname/ver over ConPTY. CreatePseudoConsole works in session 0 (ConPtyTest.exe). TUI attach still needs #525 verification",
-    "session-0 sshd exec token is elevated admin — guard design (#529) must assume elevation",
-    "CreateProcessW(CREATE_NEW_CONSOLE) probe returned win32=123 (harness artifact); containment proven via start-spawned console child + WinWatch",
+    "session-0 sshd exec token is ELEVATED admin (High IL + Administrators, whoami /groups /priv verified 2026-12-13) — interim state only; permanent fix = dedicated non-admin execution identity (admin approval pending); admission is conditional on #529 session-1 delegation guard",
+    "CreateProcessW(CREATE_NEW_CONSOLE) probe RESOLVED 2026-12-13: PowerShell Add-Type STARTUPINFO marshalling was the artifact (win32=123); dedicated compiled exe spawns successfully in session 0 — probe now compiles+runs w520-spawn.exe and asserts OK/FAIL",
     "Windows->hoody ssh Permission denied (publickey) — unrelated pre-existing?",
     "win-sshd payload files + disabled Herdr* tasks await physical removal (#528)",
     "~/.ssh/win-sshd/env.txt plaintext secret remediation — owner decision"
