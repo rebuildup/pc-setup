@@ -119,6 +119,10 @@ Known ACCEPTED differences (record, do not treat as failures):
   session/token/LSA primitives under test.
 - Fixture lacks domain/AzureAD join, EDR, and production task inventory —
   none of the T3/T8 probes depend on those.
+- sshd_config differs (fixture = stock OpenSSH defaults; production has
+  operator hardening). sshd is only the session-0 token delivery
+  mechanism; the probes exercise OS session/token primitives, not sshd
+  policy.
 
 Timing under TCG: POST ~1 min, boot to setup ~15 min, unattended install
 ~30–60 min.
