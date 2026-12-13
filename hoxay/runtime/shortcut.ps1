@@ -15,7 +15,7 @@ function Set-HoxayShortcut {
     $shortcut = $shell.CreateShortcut($script:HoxayShortcutPath)
     $shortcut.TargetPath = $ExePath
     $shortcut.WorkingDirectory = Split-Path -Parent $ExePath
-    $shortcut.Description = "hoxay — Herdr desktop client"
+    $shortcut.Description = "hoxay $([char]0x2014) Herdr desktop client"
     $icon = Join-Path (Split-Path -Parent $ExePath) (Split-Path -Leaf $ExePath)
     if (Test-Path -LiteralPath $icon) { $shortcut.IconLocation = "$icon,0" }
     $shortcut.Save()

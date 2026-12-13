@@ -30,7 +30,7 @@ if (-not $exe) { Die "release $name has no built app; reinstall" }
 
 if (Get-HoxayProcess $exe) {
   Log "already running: $exe"
-} else {
-  Start-Process $exe
+  return
 }
+Start-Process $exe
 Log "launched $name ($exe)"

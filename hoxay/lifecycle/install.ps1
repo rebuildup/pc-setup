@@ -269,10 +269,10 @@ $pluginSet = Join-Path (Split-Path $Here -Parent) "runtime/pluginSet.ps1"
 if (Test-Path $pluginSet) {
   try {
     & $pluginSet
-    if ($LASTEXITCODE -ne 0) { Write-Warning "plugin converge incomplete (exit $LASTEXITCODE) — run hoxay/runtime/pluginSet.ps1" }
+    if ($LASTEXITCODE -ne 0) { Write-Warning "plugin converge incomplete (exit $LASTEXITCODE). Run hoxay/runtime/pluginSet.ps1" }
   } catch {
     Write-Warning "plugin converge failed: $($_.Exception.Message)"
   }
 } else {
-  Write-Warning "runtime/pluginSet.ps1 missing — plugins not converged"
+  Write-Warning "runtime/pluginSet.ps1 missing. Plugin convergence skipped."
 }

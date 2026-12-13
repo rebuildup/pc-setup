@@ -1,5 +1,11 @@
 $ErrorActionPreference = "Stop"
 $repo = (Resolve-Path (Join-Path $PSScriptRoot "../../..")).Path
+Get-ChildItem (Join-Path $repo "hoxay") -Recurse -Filter "*.ps1" | ForEach-Object {
+    $tokens = $null
+    $errors = $null
+    [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$tokens, [ref]$errors)
+    if ($errors.Count) { throw ($errors -join "`n") }
+}
 $root = Join-Path ([IO.Path]::GetTempPath()) ("hoxay-lifecycle-" + [guid]::NewGuid())
 $oldState = $env:HOXAY_STATE_DIR
 $oldSocket = $env:HERDR_SOCKET
