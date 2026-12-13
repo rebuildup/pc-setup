@@ -77,8 +77,15 @@ read-only facts (identity SID, LSA policy, sshd session-0) before it can
 inform the production verdict. It does not certify production by itself.
 
 Timing under TCG: POST ~1 min, boot to setup ~15 min, unattended install
-~30–60 min. WHPX hangs inside OVMF DXE on this host (reproduced); TCG is
-the working accelerator.
+~30–60 min.
+
+Accelerator findings (2026-12-14): WHPX does not work on this host.
+`-cpu host` triple-faults inside OVMF `PlatformPei` (firmware PEI phase,
+not Windows); `-cpu Haswell` gets through BDS but crashes in
+`MemDetect.c` MTRR handling — reproduced with both the debug OVMF
+(`ASSERT (MtrrSettings.MtrrDefType & 0x400) == 0`) and the release
+`edk2-x86_64-code.fd` (triple fault). TCG remains the working
+accelerator; do not retry WHPX without a different OVMF build.
 
 ## Operational notes (2026-12-13 build)
 
@@ -88,8 +95,16 @@ the working accelerator.
   unattend.iso) and `info registers` (RIP movement = guest alive).
 - `fixture-setup.ps1` is embedded as an `EncodedCommand` inside
   `autounattend.xml` on `unattend.iso` — editing the standalone file does
-  NOT change what the guest runs. The embedded copy predates the
-  LoadUserProfile fix, so `agent`'s profile may be missing/broken.
+  NOT change what the guest runs. Regenerate the ISO after editing:
+  `pycdlib` `iso.new()` + `add_file(..., iso_path='/AUTOUNATTEND.XML;1')`
+  reproduces the original plain-ISO9660 layout (no Joliet/UDF).
+- Hot-swap the answer ISO on a running VM via the monitor:
+  `change cd1 D:/work/vm/unattend2.iso` (cd1 = `/machine/peripheral-anon/
+  device[2]`). Safe while Windows Setup is still in the windowsPE phase —
+  the file is only read again at specialize/oobeSystem, ~30+ min later.
+- The corrected ISO (`unattend2.iso`, built 2026-12-14) embeds the
+  LoadUserProfile fix, so `agent`'s profile is materialized properly and
+  pubkey ssh auth should work without the password fallback below.
 - Fallback access if `agent` pubkey auth fails: sshd password auth is
   enabled and the oobeSystem pass sets `agent` = `Agent#Fixture1!`,
   `fixture` (admin) = `Fixture#Passw0rd!` — both session-0 via sshd
