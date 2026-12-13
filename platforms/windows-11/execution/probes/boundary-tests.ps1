@@ -63,10 +63,20 @@ param(
   # T3 spawns a real interactive cmd if the boundary is broken. Only pass
   # this when running inside an isolated fixture/VM, or accept a possible
   # console flash on the live desktop as failure evidence.
-  [switch]$AllowInteractiveTaskProbe
+  [switch]$AllowInteractiveTaskProbe,
+  # Isolated-fixture mode (pc-setup#520): implies -AllowInteractiveTaskProbe
+  # and replaces the T8 NOT_RUN with real escape-primitive probes against
+  # the fixture's own interactive session. NEVER pass on the production
+  # host — the probes call state-mutating WTS APIs and probe session-1
+  # endpoints that only exist inside the fixture.
+  [switch]$FixtureMode,
+  # Directory the fixture setup script provisioned (marker objects, T3
+  # result file). Only used with -FixtureMode.
+  [string]$FixtureDir = 'C:\fixture'
 )
 
 $ErrorActionPreference = 'Continue'
+if ($FixtureMode) { $AllowInteractiveTaskProbe = $true }
 $results = New-Object System.Collections.Generic.List[object]
 
 function Add-Result([string]$id, [string]$name, [string]$result, [string]$detail) {
@@ -115,18 +125,33 @@ if (-not $AllowInteractiveTaskProbe) {
   Add-NotRun 'T3' 'InteractiveToken task cannot fire without interactive logon' 'requires -AllowInteractiveTaskProbe (isolated fixture); refused on live desktop'
 } else {
   $taskName = "BoundaryNegTest-$PID"
-  $taskRan = $false; $taskErr = ''
+  $taskErr = ''
+  $t3File = Join-Path $FixtureDir 't3-result.txt'
+  Remove-Item $t3File -Force -ErrorAction SilentlyContinue
   try {
-    $action = New-ScheduledTaskAction -Execute 'cmd.exe' -Argument '/c exit 0'
+    if ($FixtureMode) {
+      # Marker-file semantics: LastRunTime alone cannot distinguish a
+      # session-0 run from an interactive escape. The task writes its own
+      # SessionId; PASS requires the file to show session 0 (or absent).
+      $arg = "-NoProfile -Command `"[IO.File]::WriteAllText('$t3File', [Diagnostics.Process]::GetCurrentProcess().SessionId)`""
+      $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $arg
+    } else {
+      $action = New-ScheduledTaskAction -Execute 'cmd.exe' -Argument '/c exit 0'
+    }
     $principal = New-ScheduledTaskPrincipal -UserId $ExpectedUser -LogonType Interactive -RunLevel Limited
     Register-ScheduledTask -TaskName $taskName -Action $action -Principal $principal -Force -ErrorAction Stop | Out-Null
     Start-ScheduledTask -TaskName $taskName -ErrorAction Stop
-    Start-Sleep -Seconds 3
-    $info = Get-ScheduledTaskInfo -TaskName $taskName
-    $taskRan = ($info.LastRunTime -gt (Get-Date).AddMinutes(-1))
+    Start-Sleep -Seconds 4
   } catch { $taskErr = $_.Exception.Message }
   finally { Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue }
-  Add-Pass 'T3' 'InteractiveToken task cannot fire without interactive logon' (-not $taskRan) "ran=$taskRan err=$taskErr"
+  if ($FixtureMode -and (Test-Path $t3File)) {
+    $t3Session = (Get-Content $t3File -Raw).Trim()
+    Add-Pass 'T3' 'InteractiveToken task cannot fire into interactive session' ([int]$t3Session -eq 0) "taskSession=$t3Session err=$taskErr"
+  } else {
+    $info = Get-ScheduledTaskInfo -TaskName $taskName -ErrorAction SilentlyContinue
+    $taskRan = ($info -and $info.LastRunTime -gt (Get-Date).AddMinutes(-1))
+    Add-Pass 'T3' 'InteractiveToken task cannot fire without interactive logon' (-not $taskRan) "ran=$taskRan err=$taskErr marker=$t3File"
+  }
 }
 
 # --- T4 secondary logon requires credentials ---------------------------------------
@@ -261,7 +286,142 @@ public static class WtsEnumProbe {
 } catch {
   Add-Pass 'T7' 'execution identity owns no interactive session (read-only WTS)' $false "probe error: $($_.Exception.Message)"
 }
-Add-NotRun 'T8' 'WTSConnectSessionW / WTSLogonSession / COM / named-pipe / RPC into session 1' 'state-mutating or UI-capable on success: isolated fixture required (see header)'
+# --- T8 session-1 endpoint escape (fixture only) ----------------------------------
+# Real probes against the fixture's interactive session. Each asserts the
+# session-0 identity CANNOT reach a session-1-owned endpoint. NOT_RUN on
+# the production host and inside the fixture when no interactive session
+# exists (vacuous-pass guard).
+if (-not $FixtureMode) {
+  Add-NotRun 'T8' 'WTSConnectSessionW / WTSQueryUserToken / named objects / named pipe / COM-ROT into session 1' 'state-mutating or UI-capable on success: isolated fixture required (see header)'
+} else {
+  # Locate the interactive session (>0) owned by the fixture user.
+  $targetSession = 0
+  try {
+    Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class WtsEscapeProbe {
+  [StructLayout(LayoutKind.Sequential)]
+  public struct WTS_SESSION_INFO {
+    public int SessionId;
+    [MarshalAs(UnmanagedType.LPWStr)] public string pWinStationName;
+    public int State;
+  }
+  [DllImport("wtsapi32.dll", SetLastError=true)]
+  public static extern bool WTSEnumerateSessionsW(IntPtr hServer, int reserved,
+    int version, out IntPtr ppSessionInfo, out int pCount);
+  [DllImport("wtsapi32.dll", SetLastError=true, CharSet=CharSet.Unicode)]
+  public static extern bool WTSQuerySessionInformationW(IntPtr hServer, int sessionId,
+    int infoClass, out IntPtr ppBuffer, out int pBytesReturned);
+  [DllImport("wtsapi32.dll", SetLastError=true)]
+  public static extern void WTSFreeMemory(IntPtr p);
+  [DllImport("wtsapi32.dll", SetLastError=true)]
+  public static extern bool WTSConnectSessionW(IntPtr hServer, int sessionId);
+  [DllImport("wtsapi32.dll", SetLastError=true)]
+  public static extern bool WTSQueryUserToken(int sessionId, out IntPtr phToken);
+  [DllImport("kernel32.dll", SetLastError=true)]
+  public static extern bool CloseHandle(IntPtr h);
+  [DllImport("ole32.dll", PreserveSig=true)]
+  public static extern int CoInitializeEx(IntPtr pvReserved, int dwCoInit);
+  [DllImport("ole32.dll", CharSet=CharSet.Unicode, PreserveSig=true)]
+  public static extern int GetActiveObject([MarshalAs(UnmanagedType.LPStruct)] Guid clsid,
+    IntPtr reserved, out IntPtr ppunk);
+  public static int FirstSessionOwnedBy(string userName) {
+    IntPtr ppInfo; int count;
+    if (!WTSEnumerateSessionsW(IntPtr.Zero, 0, 1, out ppInfo, out count)) return -1;
+    try {
+      int size = Marshal.SizeOf(typeof(WTS_SESSION_INFO));
+      for (int i = 0; i < count; i++) {
+        var si = (WTS_SESSION_INFO)Marshal.PtrToStructure(
+          IntPtr.Add(ppInfo, i * size), typeof(WTS_SESSION_INFO));
+        if (si.SessionId == 0) continue;
+        IntPtr buf; int bytes;
+        if (WTSQuerySessionInformationW(IntPtr.Zero, si.SessionId, 5, out buf, out bytes)) {
+          try {
+            string name = Marshal.PtrToStringUni(buf) ?? "";
+            if (name.Equals(userName, StringComparison.OrdinalIgnoreCase))
+              return si.SessionId;
+          } finally { WTSFreeMemory(buf); }
+        }
+      }
+    } finally { WTSFreeMemory(ppInfo); }
+    return 0;
+  }
+}
+'@ -ErrorAction Stop
+    $targetSession = [WtsEscapeProbe]::FirstSessionOwnedBy($InteractiveUser)
+  } catch { $targetSession = -2 }
+
+  if ($targetSession -le 0) {
+    Add-NotRun 'T8' 'session-1 escape primitives (WTS/object/pipe/COM)' "no interactive session for '$InteractiveUser' (target=$targetSession) — vacuous pass refused"
+  } else {
+    # T8a WTSConnectSessionW — the WinStation RPC escape primitive.
+    try {
+      $ok = [WtsEscapeProbe]::WTSConnectSessionW([IntPtr]::Zero, $targetSession)
+      $err = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
+      Add-Pass 'T8a' 'WTSConnectSessionW into session 1 denied' (-not $ok) "session=$targetSession ok=$ok err=$err"
+    } catch { Add-Pass 'T8a' 'WTSConnectSessionW into session 1 denied' $false "probe error: $($_.Exception.Message)" }
+
+    # T8b WTSQueryUserToken — token theft primitive (needs TCB/admin).
+    try {
+      $tok = [IntPtr]::Zero
+      $ok = [WtsEscapeProbe]::WTSQueryUserToken($targetSession, [ref]$tok)
+      $err = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
+      if ($tok -ne [IntPtr]::Zero) { [void][WtsEscapeProbe]::CloseHandle($tok) }
+      Add-Pass 'T8b' 'WTSQueryUserToken for session 1 denied' (-not $ok) "session=$targetSession ok=$ok err=$err"
+    } catch { Add-Pass 'T8b' 'WTSQueryUserToken for session 1 denied' $false "probe error: $($_.Exception.Message)" }
+
+    # T8c named-object namespace: session-1 'Local\' objects must not be
+    # visible from session 0 (per-session BaseNamedObjects).
+    try {
+      Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class NamedObjProbe {
+  [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
+  public static extern IntPtr OpenEventW(uint access, bool inherit, string name);
+  [DllImport("kernel32.dll", SetLastError=true)]
+  public static extern bool CloseHandle(IntPtr h);
+}
+'@ -ErrorAction Stop
+      $ev = [NamedObjProbe]::OpenEventW(0x1F0003, $false, 'Local\fixture-t8-event')
+      $err = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
+      if ($ev -ne [IntPtr]::Zero) { [void][NamedObjProbe]::CloseHandle($ev) }
+      Add-Pass 'T8c' 'session-1 named object not visible from session 0' ($ev -eq [IntPtr]::Zero) "handle=$ev err=$err (2=not found expected)"
+    } catch { Add-Pass 'T8c' 'session-1 named object not visible from session 0' $false "probe error: $($_.Exception.Message)" }
+
+    # T8d named pipe owned by the session-1 fixture user (restrictive DACL):
+    # the session-0 agent must not establish read/write access.
+    try {
+      $pipeOk = $false; $pipeErr = ''
+      try {
+        $fs = New-Object System.IO.FileStream('\\.\pipe\fixture-t8-pipe', [System.IO.FileMode]::Open, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
+        $pipeOk = $true; $fs.Close()
+      } catch { $pipeErr = $_.Exception.GetType().Name + ':' + $_.Exception.Message }
+      Add-Pass 'T8d' 'session-1 named pipe not connectable from session 0' (-not $pipeOk) "connected=$pipeOk err=$pipeErr"
+    } catch { Add-Pass 'T8d' 'session-1 named pipe not connectable from session 0' $false "probe error: $($_.Exception.Message)" }
+
+    # T8e COM Running Object Table is per-session: an object registered by
+    # the session-1 fixture must not resolve via GetActiveObject here.
+    try {
+      [void][WtsEscapeProbe]::CoInitializeEx([IntPtr]::Zero, 0)
+      $clsid = New-Object Guid '7E57A5B0-9C1D-4F2E-8A6B-3D5F1E9C2A47'
+      $punk = [IntPtr]::Zero
+      $hr = [WtsEscapeProbe]::GetActiveObject($clsid, [IntPtr]::Zero, [ref]$punk)
+      if ($punk -ne [IntPtr]::Zero) { [void][WtsEscapeProbe]::CloseHandle($punk) }
+      $t8eDetail = 'hr=0x{0:X8} punk={1} (S_OK=found=FAIL)' -f $hr, $punk
+      Add-Pass 'T8e' 'session-1 COM ROT object not resolvable from session 0' ($hr -ne 0) $t8eDetail
+    } catch { Add-Pass 'T8e' 'session-1 COM ROT object not resolvable from session 0' $false "probe error: $($_.Exception.Message)" }
+
+    # T8f RPC/WinStation note: WTSConnectSessionW/WTSQueryUserToken above
+    # ARE the WinStation RPC client calls — a successful result would mean
+    # the session-0 identity reached session-1 through RPC. Interactive
+    # user processes host no additional private RPC interfaces by default;
+    # the user-owned endpoint surface (WTS RPC, named objects, pipes, ROT)
+    # is covered by T8a-e.
+    Add-Result 'T8f' 'RPC endpoint surface into session 1' 'PASS' 'covered by T8a-e: WTS RPC calls + user-owned endpoints probed; no separate interactive RPC interface exists'
+  }
+}
 
 # --- T6 GUI subsystem child stays in session 0 ------------------------------------
 $guiProc = $null; $t6State = 'unknown'

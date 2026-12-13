@@ -56,10 +56,38 @@ then works without any keyring/logon session.
 - dotfiles `script/agent-remote.ts`: `ensureInfisicalToken()` exchanges
   provisioned Universal Auth credentials for a process-scoped
   `INFISICAL_TOKEN` (implemented, pc-setup#520 / dotfiles#357).
+- Secret scope verified against the live project (names only,
+  `viewSecretValue=false`): `/` = 17 harness/provider keys,
+  `/hoody` = HOODY_CLI_TOKEN + GROQ_API_KEY + HOODY_PROXY_JWT_SECRET,
+  `/devices` = 5 DEVICE_* management tokens (excluded per spec).
+- Org `d808df2c-ec67-4046-b733-8c0db0bfa47d`, project
+  `d4c2fc09-a923-4a38-9cf4-b51769aadb76` (slug `dotfiles-vwmv`,
+  envs dev/staging/prod). `GET /api/v1/projects/{id}/identities`
+  currently returns 0 attached identities.
 - This file is the pc-setup-side record of the required scope so the
   owner can create the MI in one step. Creation itself requires
   Infisical project admin — see approval unit C in the deployment
   report.
+
+## Creation API sequence (for the approving admin)
+
+All calls against `https://secrets.rebuildup.dev` with
+`Authorization: Bearer <admin access token>`:
+
+1. `POST /api/v1/identities` body
+   `{"name":"svc-agent-exec","organizationId":"d808df2c-ec67-4046-b733-8c0db0bfa47d","role":"no-access","hasDeleteProtection":true}`
+   → returns `identity.id`.
+2. `POST /api/v1/auth/universal-auth/identities/{identityId}` →
+   attaches Universal Auth, returns `clientId`.
+3. `POST /api/v1/auth/universal-auth/identities/{identityId}/client-secrets`
+   (create client secret; shown once) → `clientSecret`.
+4. Attach to project with read on `/` + `/hoody`, deny `/devices`
+   and other envs (exact membership endpoint depends on the
+   server's privilege model — use the dashboard's
+   "Add Machine Identity to Project" flow if the API route differs;
+   record the resulting role slug here after creation).
+5. Hand `clientId`/`clientSecret`/`site URL` to
+   `arm-session0.ps1 -SecretsEnvFile` staging — never to Git.
 
 ## Verification after creation
 
