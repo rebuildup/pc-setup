@@ -272,12 +272,73 @@ try {
   } finally { [SidPtr]::LocalFree($sp) | Out-Null }
 } finally { [LsaRights]::Close() }
 
+# --- ensure a real profile exists -------------------------------------------------------
+# sshd resolves ~/.ssh/authorized_keys through the user's profile path; a
+# local user that has never logged on has no profile and pubkey auth fails
+# (or the session stalls in profile load). LoadUserProfile needs a token,
+# so the throwaway password is reset in-memory, used once for a NETWORK
+# logon, then discarded — nothing is persisted.
+$profilePath = $null
+$plKey = "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\$($user.SID.Value)"
+if (Test-Path $plKey) {
+  $pp = (Get-ItemProperty $plKey -Name ProfileImagePath -ErrorAction SilentlyContinue).ProfileImagePath
+  if ($pp) { $profilePath = $pp }
+}
+if (-not $profilePath) {
+  if ($PSCmdlet.ShouldProcess("$IdentityName profile", 'create user profile via LoadUserProfile')) {
+    $profSrc = @'
+using System;
+using System.Runtime.InteropServices;
+public static class ProfApi {
+  [DllImport("advapi32.dll", SetLastError=true, CharSet=CharSet.Unicode)]
+  public static extern bool LogonUser(string user, string domain, string pass, int logonType, int logonProvider, out IntPtr token);
+  [DllImport("userenv.dll", SetLastError=true, CharSet=CharSet.Unicode)]
+  public static extern bool LoadUserProfile(IntPtr hToken, ref PROFILEINFO pi);
+  [DllImport("userenv.dll", SetLastError=true)]
+  public static extern bool UnloadUserProfile(IntPtr hToken, IntPtr hProfile);
+  [DllImport("kernel32.dll", SetLastError=true)]
+  public static extern bool CloseHandle(IntPtr h);
+  [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)]
+  public struct PROFILEINFO {
+    public int cbSize; public int dwFlags; public string lpUserName;
+    public string lpProfilePath; public string lpDefaultPath;
+    public string lpServerName; public string lpPolicyPath; public IntPtr hProfile;
+  }
+}
+'@
+    Add-Type -TypeDefinition $profSrc
+    $pwBytes = New-Object byte[] 32
+    [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($pwBytes)
+    $pw = [Convert]::ToBase64String($pwBytes) + '!aA1'
+    Set-LocalUser -Name $IdentityName -Password (ConvertTo-SecureString $pw -AsPlainText -Force)
+    $tok = [IntPtr]::Zero
+    if (-not [ProfApi]::LogonUser($IdentityName, $env:COMPUTERNAME, $pw, 3, 0, [ref]$tok)) {
+      $pw = $null
+      throw "LogonUser for profile creation failed: $([Runtime.InteropServices.Marshal]::GetLastWin32Error())"
+    }
+    $pw = $null; $pwBytes = $null
+    $pi = New-Object ProfApi+PROFILEINFO
+    $pi.cbSize = [Runtime.InteropServices.Marshal]::SizeOf([type][ProfApi+PROFILEINFO])
+    $pi.lpUserName = $IdentityName
+    try {
+      if (-not [ProfApi]::LoadUserProfile($tok, [ref]$pi)) {
+        throw "LoadUserProfile failed: $([Runtime.InteropServices.Marshal]::GetLastWin32Error())"
+      }
+      $profilePath = $pi.lpProfilePath
+      Write-Host "created profile: $profilePath"
+    } finally {
+      if ($pi.hProfile -ne [IntPtr]::Zero) { [void][ProfApi]::UnloadUserProfile($tok, $pi.hProfile) }
+      [void][ProfApi]::CloseHandle($tok)
+    }
+  }
+}
+if (-not $profilePath) { $profilePath = Get-ProfilePath $IdentityName }
+
 # --- state (early) ---------------------------------------------------------------------
 # Persist ownership evidence BEFORE the .ssh/ACL section: all fields are
 # already known, and if a later step fails (e.g. a transient SAM/LSA
 # replication lag on the fresh SID), a re-run must recognize this account
 # as script-created instead of refusing it as pre-existing.
-$profilePath = Get-ProfilePath $IdentityName
 Write-State ([ordered]@{
   script      = 'provision-identity.ps1'
   marker      = $Marker
