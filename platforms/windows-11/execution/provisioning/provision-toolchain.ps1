@@ -56,7 +56,11 @@ param(
   # `gh auth token` output (requires this script to run where gh is
   # authenticated — i.e., the interactive session, not session-0).
   [SecureString]$GhToken = $null,
-  [switch]$ReuseInteractiveGhToken
+  [switch]$ReuseInteractiveGhToken,
+  # Extra paths the execution identity must read (e.g. the dotfiles
+  # checkout that hosts agent-remote.ts). Granted RX recursively via
+  # icacls — requires this script to run elevated. '' = none.
+  [string[]]$GrantReadPaths = @()
 )
 
 $ErrorActionPreference = 'Stop'
@@ -188,6 +192,17 @@ wsl.exe -e echo WSL-DEFAULT-OK 2>&1
     $r = Invoke-Svc $wslScript 2400
     Write-Host ($r.Out.Trim())
   }
+}
+
+# --- 5b. repository read grants ---------------------------------------------------
+# svc-agent cannot traverse into C:\Users\<interactive>\... profile trees
+# for repository content (e.g. the dotfiles checkout that hosts
+# agent-remote.ts). Grant RX explicitly; idempotent via icacls /grant.
+foreach ($gp in $GrantReadPaths) {
+  if (-not (Test-Path -LiteralPath $gp)) { Write-Warning "GrantReadPaths missing: $gp"; continue }
+  Write-Host "granting $IdentityName RX on $gp ..."
+  & icacls.exe $gp /grant "${IdentityName}:(OI)(CI)RX" /T /C /Q | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw "icacls grant failed for $gp (exit=$LASTEXITCODE) — needs elevation" }
 }
 
 # --- 6. verify -------------------------------------------------------------------

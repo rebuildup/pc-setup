@@ -52,17 +52,27 @@ tool state inside that session:
 |---|---|---|
 | bun | ✅ works via `C:\ProgramData\pc-setup\exec-identity\bun.exe` (staged by arm-session0) | exec route runtime covered |
 | git, ssh, whoami | ✅ resolve (machine PATH / System32) | baseline OK |
-| gh, mise, infisical binaries | ❌ not in svc-agent PATH (per-user installs under `C:\Users\rebui`) | needs per-identity install or machine-wide channel before activation |
-| gh auth, infisical auth | ❌ no credentials (fresh profile) | gh needs token provisioning; infisical needs Machine Identity + `INFISICAL_TOKEN` via `secrets.env` (blocked on MI creation) |
-| DPAPI CurrentUser | ❌ `ProtectedData.Protect` → access denied over pubkey ssh logon | structural: network-logon session has no password-derived master-key access. **Do not rely on DPAPI for svc-agent** — use file-based or MI-injected secrets |
-| WSL | ❌ no distro registered for svc-agent (per-user registration) | out of scope unless a route needs WSL; document as unsupported for the exec identity |
-| dotfiles repo read | ✅ `C:\Users\rebui\src\dotfiles` files readable (dir listing denied, known paths OK) | remoteEntry reachable without copying the repo |
+| mise toolchain | ✅ provisioned via `provisioning/provision-toolchain.ps1` — bun/git/node/gh/claude/opencode/infisical resolve through `C:\Users\svc-agent.UUU\AppData\Local\mise\shims` | tool parity achieved (certify probe `wsl-interop`/`cred-*` all OK) |
+| gh auth | ✅ seeded (`gh auth status` → Logged in; token reused from interactive user — fine-grained PAT recommended for rotation hygiene) | `gh auth setup-git` run → git https auth works **without DPAPI** (verified `git ls-remote`) |
+| git https credentials | ✅ via gh credential helper (GCM/manager intentionally unused — it would need DPAPI) | git push/pull over https covered |
+| infisical binary | ✅ resolves via mise; `infisical --version` OK | runtime OK; **secrets still need Machine Identity + `INFISICAL_TOKEN`** (blocked on MI creation, dotfiles#357) |
+| DPAPI CurrentUser | ❌ `ProtectedData.Protect` → access denied over pubkey ssh logon (certify EXEMPT, structural) | pubkey logon never delivers a password → no master-key unwrap. **Do not rely on DPAPI for svc-agent** — all provisioned credentials use file/MI-injected paths |
+| WSL | ✅ Ubuntu noble imported per-identity via `wsl --import` (svc-agent registration); `wsl -e echo` → WSL-OK in certify | WSL interop preserved for the exec identity |
+| dotfiles repo read | ✅ `agent-remote.ts` readable after `icacls /grant svc-agent:(OI)(CI)RX` on `C:\Users\rebui\src\dotfiles` (22,762 files, 0 failures — codified as `-GrantReadPaths` in provision-toolchain.ps1) | remoteEntry reachable; arbitrary `C:\Users\rebui` paths remain denied — only explicitly granted repo trees |
 
 ## Open items
 
-- GCM/gh credential behavior under S4U is asserted from DPAPI
-  dependency but not directly tested (S4U task registration needs
-  admin) — mark per-route verification as pending.
+- ~~svc-agent toolchain parity~~ resolved 2026-12-13: mise + gh + WSL
+  provisioned and verified by certify probes; git auth via gh helper.
+- svc-agent needs explicit RX grants on repo trees it must read
+  (`-GrantReadPaths`); `C:\Users\rebui` profile root stays denied.
+  Probe scripts are staged under `C:\ProgramData\pc-setup\exec-identity\`
+  regardless (RX for svc-agent).
+- Infisical secrets injection into session-0 exec is blocked on the
+  keyring/logon-session limitation; Machine Identity provisioning is the
+  tracked fix (dotfiles#357).
+- GHA runner `.credentials` is plaintext OAuth JSON — no DPAPI
+  dependency (verified).
 - ~~Runner daemon persistence model in session-0~~ resolved 2026-12-13:
   runners already run as S4U tasks in session 0 (`Runner.Listener.exe`
   `SessionId=0`); no migration needed, only certification + admission.

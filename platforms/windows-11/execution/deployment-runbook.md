@@ -69,15 +69,39 @@ Verify: `ssh -i ~\.ssh\id_agent_exec svc-agent@127.0.0.1 "whoami /groups"`
 ## 3. Certify the boundary (#524/#529)
 
 ```powershell
-# staging compatibility first (no BoundaryIdentity):
-.\certify-session0.ps1 -User svc-agent -SshKey ~\.ssh\id_agent_exec
-# then full boundary certification:
+# 0. Stage the probe scripts where the execution identity can read them.
+#    svc-agent has no access under C:\Users\rebui — ProgramData staging
+#    is ACL'd RX for svc-agent. Re-copy whenever probes change:
+Copy-Item .\probes\session0.ps1,.\probes\boundary-tests.ps1 `
+  C:\ProgramData\pc-setup\exec-identity\probes\ -Force
+
+# 1. Collect the LSA user-rights export once, elevated (single admin op):
+#    run in an elevated shell or via the session-0 ssh route:
+secedit /export /areas USER_RIGHTS /cfg $env:TEMP\ur-inf.inf /quiet
+
+# 2. Full certification — can run unelevated (session-1) since ssh to
+#    svc-agent works from any session:
 .\certify-session0.ps1 -User svc-agent -BoundaryIdentity svc-agent `
-  -SshKey ~\.ssh\id_agent_exec
+  -SshKey ~\.ssh\id_agent_exec `
+  -RemoteScript 'C:\ProgramData\pc-setup\exec-identity\probes\session0.ps1' `
+  -BoundaryTestScript 'C:\ProgramData\pc-setup\exec-identity\probes\boundary-tests.ps1' `
+  -UserRightsExport "$env:TEMP\ur-inf.inf" `
+  -StructuralProbeExemptions cred-dpapi
 # BOUNDARY exit code 2 = not certified; 0 = certified.
 # verdict JSON: %LOCALAPPDATA%\pc-setup\winwatch\certify-verdict-*.json
 # production arm (step 2b) requires a verdict with boundary.passed=true.
 ```
+
+- `-StructuralProbeExemptions cred-dpapi`: DPAPI CurrentUser is
+  structurally unavailable to pubkey-ssh logons (no logon password is
+  ever delivered to the session, so the master key cannot be unwrapped).
+  The exemption is printed and recorded verbatim in the verdict JSON —
+  it does not hide the probe result. All provisioned credentials avoid
+  DPAPI (gh hosts.yml, gh-as-git-credential-helper, mise env, Infisical
+  Machine Identity token). Do NOT add other probes here without the same
+  structural justification.
+- Without `-UserRightsExport`, the LSA policy check runs live
+  `secedit /export` and therefore requires an elevated shell.
 
 - SID-strict identity check, elevation probe required, boundary
   negative tests (T1–T8; T3/WTSLogonSession/COM/IPC remain NOT_RUN
