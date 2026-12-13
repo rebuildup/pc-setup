@@ -40,6 +40,24 @@ Substrates compared per route:
 | R11 stale leftovers (~265) | mostly one-shot, no future triggers | none | delete via #528 (owner approval) | delete candidate |
 | WSL keepalive tasks | session-1? (wslservice is session-0) | none | keep — user infra, not managed execution | keep |
 
+## svc-agent staging measurements (2026-12-13, real provisioning)
+
+svc-agent was provisioned for real (SID
+`S-1-5-21-3608086955-217808620-105719149-1014`, profile
+`C:\Users\svc-agent.UUU`, pubkey ssh → SessionId=0, Medium IL, deny
+interactive/RDP rights verified via secedit). Measured credential and
+tool state inside that session:
+
+| Item | Result | Consequence |
+|---|---|---|
+| bun | ✅ works via `C:\ProgramData\pc-setup\exec-identity\bun.exe` (staged by arm-session0) | exec route runtime covered |
+| git, ssh, whoami | ✅ resolve (machine PATH / System32) | baseline OK |
+| gh, mise, infisical binaries | ❌ not in svc-agent PATH (per-user installs under `C:\Users\rebui`) | needs per-identity install or machine-wide channel before activation |
+| gh auth, infisical auth | ❌ no credentials (fresh profile) | gh needs token provisioning; infisical needs Machine Identity + `INFISICAL_TOKEN` via `secrets.env` (blocked on MI creation) |
+| DPAPI CurrentUser | ❌ `ProtectedData.Protect` → access denied over pubkey ssh logon | structural: network-logon session has no password-derived master-key access. **Do not rely on DPAPI for svc-agent** — use file-based or MI-injected secrets |
+| WSL | ❌ no distro registered for svc-agent (per-user registration) | out of scope unless a route needs WSL; document as unsupported for the exec identity |
+| dotfiles repo read | ✅ `C:\Users\rebui\src\dotfiles` files readable (dir listing denied, known paths OK) | remoteEntry reachable without copying the repo |
+
 ## Open items
 
 - GCM/gh credential behavior under S4U is asserted from DPAPI
@@ -52,3 +70,7 @@ Substrates compared per route:
 - Infisical secrets injection into session-0 exec is blocked on the
   keyring/logon-session limitation; Machine Identity provisioning is the
   tracked fix (dotfiles#357).
+- svc-agent toolchain parity is incomplete: gh/mise/infisical binaries
+  and gh auth must be provisioned (per-identity install or machine-wide
+  channel) before `-Activate`; WSL and DPAPI are documented unsupported
+  for this identity.
