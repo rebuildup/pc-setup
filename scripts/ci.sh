@@ -559,6 +559,36 @@ grep -Fq 'fixture-config' platforms/macos/cuavisor-qualify.sh
 grep -Fq 'set_value' platforms/macos/cuavisor-qualify.sh
 python3 -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' platforms/macos/cuavisor.py
 
+printf 'Checking macOS hoxay install flavor resolution...\n'
+python3 - <<'PYTEST'
+import os
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
+
+with TemporaryDirectory() as tmp:
+    state = Path(tmp) / "state"
+    apps = Path(tmp) / "apps"
+    env = {key: value for key, value in os.environ.items() if key != "HOXAY_FLAVOR"}
+    env.update(HOXAY_STATE_DIR=str(state), HOXAY_APPS_DIR=str(apps))
+    # A nonempty invalid ref stops at validation, before a checkout or build.
+    def check(args, expected, **overrides):
+        result = subprocess.run(
+            ["bash", "hoxay/lifecycle/install.sh", *args, "invalid-ref"],
+            env={**env, **overrides}, capture_output=True, text=True, timeout=10,
+        )
+        assert result.returncode == 1 and expected in result.stderr, result
+        assert not (state / "current").exists() and not any(apps.iterdir())
+
+    invalid_ref = "ref must be a v* tag or a full 40-char SHA"
+    check(["--flavor", "cpui"], invalid_ref)
+    check([], invalid_ref)
+    (state / "flavor").write_text("invalid-saved-flavor\n")
+    check([], "unknown flavor: invalid-saved-flavor")
+    check(["--flavor", "cpui"], invalid_ref)
+    check([], invalid_ref, HOXAY_FLAVOR="cpui")
+PYTEST
+
 printf 'Checking the hoxay launch-candidate sweep contract...\n'
 # The hourly converge sweep re-asserts the #479 single-candidate contract
 # between lifecycle runs: it must run before verify, stay Darwin-only, map
