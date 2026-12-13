@@ -52,7 +52,14 @@ param(
   # Forwarded to boundary-tests.ps1: permits the dangerous T3 probe that
   # would spawn an interactive cmd if the boundary were broken. Only for
   # isolated fixtures — see probes/boundary-tests.ps1.
-  [switch]$AllowInteractiveTaskProbe
+  [switch]$AllowInteractiveTaskProbe,
+  # Credential/exec probe names allowed to be non-OK without failing
+  # EXEC_COMPAT, for substrates that are structurally unavailable to the
+  # identity (e.g. 'cred-dpapi' for pubkey-ssh identities that never receive
+  # a logon password). Every exemption is recorded verbatim in the verdict
+  # JSON and printed — nothing is silently skipped. Do NOT use this to
+  # paper over a probe that should pass.
+  [string[]]$StructuralProbeExemptions = @()
 )
 
 if (-not $RemoteScript) {
@@ -179,6 +186,15 @@ $probeOut | ForEach-Object { Write-Host "  remote: $_" }
 AssertExec ($probeRes.Exit -eq 0) 'remote transport (probes)' "ssh exit=$($probeRes.Exit) — results may be truncated"
 Start-Sleep -Seconds 2
 $scan = WinWatch-Scan $t0
+if ($scan.Files.Count -eq 0 -and (WinWatch-Alive)) {
+  # Same transient as the continuity scan: an empty file set makes the
+  # zero-console-events assertion vacuous. Wait one heartbeat period and
+  # rescan once so the check actually covers the window.
+  Write-Host '  (scan saw no event files — waiting one heartbeat period and rescanning)'
+  Start-Sleep -Seconds 35
+  $scan = WinWatch-Scan $t0
+}
+AssertExec ($scan.Files.Count -gt 0) 'WinWatch scan coverage' 'no events-*.jsonl file written in window — zero-event result would be vacuous'
 AssertExec ($scan.ConsoleEvents -eq 0) 'zero desktop console-window events' "$($scan.ConsoleEvents) console-class event(s) between $t0 and now (all event files)"
 
 $probeResults = @{}
@@ -189,14 +205,23 @@ foreach ($line in $probeOut) {
   }
 }
 # Required probes must emit OK — missing result or INFO/FAIL all fail exec.
+# Explicitly exempted structural probes still print their real status but
+# do not fail EXEC_COMPAT; the exemption is recorded in the verdict.
+$execExemptions = New-Object System.Collections.Generic.List[string]
 foreach ($name in 'session-id','interactive-flag','main-window',
                'new-console-child','freeconsole-realloc','create-new-console',
                'gui-subsystem-exe','indirect-chain','unknown-exe','wsl-interop',
                'cred-gh','cred-git','cred-mise','cred-bun','cred-infisical','cred-ssh','cred-dpapi') {
   $r = $probeResults[$name]
-  if ($null -eq $r) { AssertExec $false "probe:$name" 'no result emitted' }
-  elseif ($r.status -ne 'OK') { AssertExec $false "probe:$name" "$($r.status): $($r.detail)" }
-  else { Write-Host ("PASS  probe:{0}  {1}" -f $name, $r.detail) -ForegroundColor Green }
+  $label = "probe:$name"
+  if ($StructuralProbeExemptions -contains $name -and $null -ne $r -and $r.status -ne 'OK') {
+    $execExemptions.Add("$label ($($r.status): $($r.detail))")
+    Write-Host ("EXEMPT {0}  {1} — structural, see verdict" -f $label, $r.detail) -ForegroundColor Magenta
+    continue
+  }
+  if ($null -eq $r) { AssertExec $false $label 'no result emitted' }
+  elseif ($r.status -ne 'OK') { AssertExec $false $label "$($r.status): $($r.detail)" }
+  else { Write-Host ("PASS  {0}  {1}" -f $label, $r.detail) -ForegroundColor Green }
 }
 $elev = $probeResults['elevation']
 $elevAdmin = $null
@@ -347,6 +372,15 @@ if ($BoundaryIdentity) {
 # Heartbeat period is 30 s; a gap >75 s means at least ~2 beats were lost
 # and the window is not fully observed -> BOUNDARY fails.
 $scanC = WinWatch-Scan $t0
+if ($scanC.Beats -eq 0 -and (WinWatch-Alive)) {
+  # Observed intermittently: the scan can race the heartbeat flush/file
+  # visibility and see zero beats while WinWatch is alive. Wait one full
+  # heartbeat period and rescan once — a genuinely dead collector still
+  # fails on the second scan.
+  Write-Host '  (zero beats on first scan — waiting one heartbeat period and rescanning)'
+  Start-Sleep -Seconds 35
+  $scanC = WinWatch-Scan $t0
+}
 $nowUtc = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
 $lastBeatOk = ($scanC.LastBeat -ge $t0) -and ($scanC.LastBeat -le $nowUtc)
 $gapOk = ($scanC.MaxBeatGapSec -le 75)
@@ -365,7 +399,8 @@ $verdict = [ordered]@{
   user           = $User
   host           = $HostName
   boundaryIdentity = $BoundaryIdentity
-  execCompat     = @{ passed = ($execFailures.Count -eq 0); failures = @($execFailures) }
+  execCompat     = @{ passed = ($execFailures.Count -eq 0); failures = @($execFailures)
+                      structuralExemptions = @($execExemptions) }
   boundary       = @{ requested = [bool]$BoundaryIdentity; passed = ($boundaryFailures.Count -eq 0 -and [bool]$BoundaryIdentity);
                      failures = @($boundaryFailures); probeResults = @($boundaryResults | ForEach-Object { $_ }) }
   observation    = @{ beats = $scanC.Beats; lastBeat = $scanC.LastBeat; maxBeatGapSec = $scanC.MaxBeatGapSec; files = @($scanC.Files); consoleEvents = $scanC.ConsoleEvents }
@@ -380,6 +415,10 @@ if ($execFailures.Count -eq 0) {
 } else {
   Write-Host "EXEC_COMPAT: FAILED ($($execFailures.Count))" -ForegroundColor Red
   $execFailures | ForEach-Object { Write-Host "  - $_" }
+}
+if ($execExemptions.Count -gt 0) {
+  Write-Host "EXEC_COMPAT: $($execExemptions.Count) structural probe exemption(s) applied:" -ForegroundColor Magenta
+  $execExemptions | ForEach-Object { Write-Host "  - $_" }
 }
 if (-not $BoundaryIdentity) {
   Write-Host 'BOUNDARY: NOT EVALUATED (no -BoundaryIdentity)' -ForegroundColor DarkYellow
