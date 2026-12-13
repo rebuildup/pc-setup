@@ -1,0 +1,49 @@
+# Non-SSH route migration + credential comparison (pc-setup#526 / ADR-0037 §3)
+
+Substrates compared per route:
+
+- **sshd-session-0**: exec inside session-0 sshd (:22). Verified
+  2026-12-13: user `basic` token, DPAPI CurrentUser round-trip,
+  gh/git/mise/bun/infisical/ssh all reachable, PTY works. Token is
+  elevated admin (interim; see guard.md).
+- **S4U task**: session-0, user context, no stored password. Cannot
+  reach DPAPI master key or saved network credentials (Microsoft
+  documented limitation). Task registration requires admin.
+- **service**: virtual account/SYSTEM cannot reach user profile
+  secrets; user-context service requires stored password — rejected
+  by ADR-0037 §3.
+
+## Credential requirement matrix
+
+| Credential | sshd-session-0 (basic) | S4U task | service (virtual/SYSTEM) |
+|---|---|---|---|
+| DPAPI CurrentUser blob | ✅ verified | ❌ no master key | ❌ |
+| gh `hosts.yml` token | ✅ verified (`gh auth status`) | ⚠️ file readable but gh may need keyring — per-route test needed | ❌ no profile |
+| git https credentials (GCM/manager) | ✅ `git ls-remote` verified | ⚠️ GCM uses DPAPI → likely ❌ | ❌ |
+| mise/bun/node shims | ✅ PATH resolves | ✅ if machine PATH | ✅ |
+| infisical CLI auth | ✅ binary resolves; login state is per-user file/DPAPI — verify per route | ⚠️ likely ❌ (DPAPI) | ❌ |
+| ssh private keys (`~/.ssh`) | ✅ readable | ✅ file ACLs (user profile readable by task running as user? S4U loads profile partially — verify) | ❌ |
+| GHA runner `.credentials` | ✅ user profile path | ⚠️ DPAPI-protected? verify | ❌ |
+
+## Route-by-route decision
+
+| Route (registry id) | Current state | Credential needs | Migration target | Decision |
+|---|---|---|---|---|
+| R10 `GHActionsRunner-{Core,Desktop,Root}` | session-1 tasks, Running, `-WindowStyle Hidden` (non-compliant, mitigated only) | runner `.credentials` + repo secrets at runtime; long-running daemon | **sshd-session-0 persistent exec** or dedicated session-0 service under the execution identity. NOT S4U (DPAPI/GCM risk). Daemon persistence needs a supervisor that survives ssh disconnect — candidate: herdr server in session-0 hosting runner panes, or a session-0 scheduled task launching `ssh localhost` keepalive — both need design + admin for task registration | migrate; blocked on #525 server placement decision |
+| R9 `cua-driver-serve` | session-1 task, hidden console | unknown; likely needs interactive desktop for UI automation | **exception candidate** — if it drives GUI it inherently needs session 1; requires #263-style explicit approval contract, else retire | owner confirm required |
+| R5 `HerdrServer` task / `ensure-server.ps1` | session-1 WMI spawn (detached) | none beyond user profile | herdr server → session-0 (see #525); panes then inherit session-0 boundary | migrate with #525 |
+| `res-collect` (containment-disabled) | PT4M recurring, disabled | unknown | owner confirm purpose first; if agent infra → session-0 exec; if obsolete → delete via #528 | pending owner |
+| `SecurityPathGuard-Every5Min` | disabled | unknown | same as res-collect | pending owner |
+| `DiagSpawn*` leftovers | Ready, one-shot diagnostics | none | delete via #528 | delete candidate |
+| R11 stale leftovers (~265) | mostly one-shot, no future triggers | none | delete via #528 (owner approval) | delete candidate |
+| WSL keepalive tasks | session-1? (wslservice is session-0) | none | keep — user infra, not managed execution | keep |
+
+## Open items
+
+- GCM/gh credential behavior under S4U is asserted from DPAPI
+  dependency but not directly tested (S4U task registration needs
+  admin) — mark per-route verification as pending.
+- Runner daemon persistence model in session-0 unresolved: ssh
+  keepalive vs herdr-hosted vs service — decide with #525 server
+  placement.
+- `cua-driver-serve` purpose/GUI dependency unknown — owner confirm.
