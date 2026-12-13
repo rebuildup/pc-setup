@@ -301,7 +301,10 @@ if ($BoundaryIdentity) {
         )) {
           $m = [regex]::Match($inf, "(?m)^$($pair.Right)\s*=\s*(.*)$")
           $rhs = if ($m.Success) { $m.Groups[1].Value } else { '' }
-          $present = ($rhs -match $sidEsc)
+          # secedit emits account names for local users and *SID for
+          # groups/unresolvable SIDs — match either form.
+          $nameEsc = [regex]::Escape($BoundaryIdentity)
+          $present = ($rhs -match $sidEsc) -or ($rhs -match "\b$nameEsc\b")
           AssertBoundary (($present -eq $pair.Want)) "LSA right $($pair.Right)" "sid present=$present (expected $($pair.Want)) rhs=$($rhs.Substring(0, [Math]::Min(120, $rhs.Length)))"
         }
       } finally {
