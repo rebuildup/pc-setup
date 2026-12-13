@@ -288,9 +288,9 @@ $acl.SetAccessRuleProtection($true, $false)
 foreach ($r in @($acl.Access)) { $acl.RemoveAccessRule($r) | Out-Null }
 $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule(
   $svcNtAccount, 'ReadAndExecute', 'ContainerInherit,ObjectInherit', 'None', 'Allow')))
-$userRule = New-Object System.Security.AccessControl.FileSystemAccessRule(
-  "*$([Security.Principal.WindowsIdentity]::GetCurrent().User.Value)", 'ReadAndExecute', 'ContainerInherit,ObjectInherit', 'None', 'Allow')
-$acl.AddAccessRule($userRule)
+$interactiveNt = ([Security.Principal.WindowsIdentity]::GetCurrent().User).Translate([Security.Principal.NTAccount]).Value
+$acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule(
+  $interactiveNt, 'ReadAndExecute', 'ContainerInherit,ObjectInherit', 'None', 'Allow')))
 foreach ($who in @('NT AUTHORITY\SYSTEM', 'BUILTIN\Administrators')) {
   $rule = New-Object System.Security.AccessControl.FileSystemAccessRule(
     $who, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow')
