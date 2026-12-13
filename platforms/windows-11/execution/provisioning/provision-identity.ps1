@@ -272,8 +272,38 @@ try {
   } finally { [SidPtr]::LocalFree($sp) | Out-Null }
 } finally { [LsaRights]::Close() }
 
-# --- ssh authorized_keys (real profile path, restricted ACL) ---------------------------
+# --- state (early) ---------------------------------------------------------------------
+# Persist ownership evidence BEFORE the .ssh/ACL section: all fields are
+# already known, and if a later step fails (e.g. a transient SAM/LSA
+# replication lag on the fresh SID), a re-run must recognize this account
+# as script-created instead of refusing it as pre-existing.
 $profilePath = Get-ProfilePath $IdentityName
+Write-State ([ordered]@{
+  script      = 'provision-identity.ps1'
+  marker      = $Marker
+  sid         = $user.SID.Value
+  profilePath = $profilePath
+  keySha256   = $keySha256
+  createdUtc  = (Get-Date).ToUniversalTime().ToString('o')
+})
+
+# The fresh SID can lag in SAM/LSA replication; authorization APIs that
+# translate "*SID" identity references fail with IdentityNotMapped even
+# after the SID itself resolves, so ACL rules must use the NTAccount
+# form. Wait for the translation, then keep the account name for rules.
+$svcNtAccount = $null
+$deadline = (Get-Date).AddSeconds(30)
+while ($true) {
+  try {
+    $svcNtAccount = ([System.Security.Principal.SecurityIdentifier]::new($user.SID.Value)).Translate([System.Security.Principal.NTAccount]).Value
+    break
+  } catch {
+    if ((Get-Date) -ge $deadline) { throw "SID $($user.SID.Value) still not resolvable after 30s: $($_.Exception.Message)" }
+    Start-Sleep -Seconds 2
+  }
+}
+
+# --- ssh authorized_keys (real profile path, restricted ACL) ---------------------------
 $sshDir  = Join-Path $profilePath '.ssh'
 $akFile  = Join-Path $sshDir 'authorized_keys'
 if ($PSCmdlet.ShouldProcess($akFile, 'write authorized_keys (dedicated agent key)')) {
@@ -282,7 +312,7 @@ if ($PSCmdlet.ShouldProcess($akFile, 'write authorized_keys (dedicated agent key
   $acl = Get-Acl $sshDir
   $acl.SetAccessRuleProtection($true, $false)
   foreach ($r in @($acl.Access)) { $acl.RemoveAccessRule($r) | Out-Null }
-  foreach ($who in @("*$($user.SID.Value)", 'NT AUTHORITY\SYSTEM', 'BUILTIN\Administrators')) {
+  foreach ($who in @($svcNtAccount, 'NT AUTHORITY\SYSTEM', 'BUILTIN\Administrators')) {
     $rule = New-Object System.Security.AccessControl.FileSystemAccessRule(
       $who, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow')
     $acl.AddAccessRule($rule)
@@ -292,7 +322,7 @@ if ($PSCmdlet.ShouldProcess($akFile, 'write authorized_keys (dedicated agent key
   $fakl = Get-Acl $akFile
   $fakl.SetAccessRuleProtection($true, $false)
   foreach ($r in @($fakl.Access)) { $fakl.RemoveAccessRule($r) | Out-Null }
-  foreach ($who in @("*$($user.SID.Value)", 'NT AUTHORITY\SYSTEM', 'BUILTIN\Administrators')) {
+  foreach ($who in @($svcNtAccount, 'NT AUTHORITY\SYSTEM', 'BUILTIN\Administrators')) {
     $rule = New-Object System.Security.AccessControl.FileSystemAccessRule(
       $who, 'FullControl', 'None', 'None', 'Allow')
     $fakl.AddAccessRule($rule)
@@ -301,16 +331,7 @@ if ($PSCmdlet.ShouldProcess($akFile, 'write authorized_keys (dedicated agent key
   Write-Host "wrote authorized_keys for $IdentityName (profile: $profilePath)"
 }
 
-# --- state + post-checks -----------------------------------------------------------------
-Write-State ([ordered]@{
-  script     = 'provision-identity.ps1'
-  marker     = $Marker
-  sid        = $user.SID.Value
-  profilePath = $profilePath
-  keySha256  = $keySha256
-  createdUtc = (Get-Date).ToUniversalTime().ToString('o')
-})
-
+# --- post-checks -------------------------------------------------------------------------
 $inAdmin = (Get-LocalGroupMember -Group 'Administrators' -ErrorAction SilentlyContinue |
   Where-Object { $_.SID.Value -eq $user.SID.Value }).Count -gt 0
 Write-Host ''

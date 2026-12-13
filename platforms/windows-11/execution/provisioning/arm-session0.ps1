@@ -197,6 +197,9 @@ if (-not $user) { throw "user $IdentityName not found — run provision-identity
 $stateFile = Join-Path $ExecDir "$IdentityName.state.json"
 if (-not (Test-Path $stateFile)) { throw "no state file $stateFile — $IdentityName was not created by provision-identity.ps1" }
 $sid = $user.SID.Value
+# "*SID" ACL identities can fail to translate for freshly created
+# accounts; use the NTAccount form for svc-agent rules.
+$svcNtAccount = ([System.Security.Principal.SecurityIdentifier]::new($sid)).Translate([System.Security.Principal.NTAccount]).Value
 
 if ([string]::IsNullOrWhiteSpace($IdentityKeyPrivate) -or [string]::IsNullOrWhiteSpace($IdentityKeyPublic)) {
   throw 'IdentityKeyPrivate and IdentityKeyPublic are required (dedicated agent keypair; NOT the management id_ed25519_devices)'
@@ -280,9 +283,8 @@ if ($PSCmdlet.ShouldProcess($BunTarget, 'stage bun.exe for svc-agent')) {
 $acl = Get-Acl $ExecDir
 $acl.SetAccessRuleProtection($true, $false)
 foreach ($r in @($acl.Access)) { $acl.RemoveAccessRule($r) | Out-Null }
-$rxRule = New-Object System.Security.AccessControl.FileSystemAccessRule(
-  "*$($user.SID.Value)", 'ReadAndExecute', 'ContainerInherit,ObjectInherit', 'None', 'Allow')
-$acl.AddAccessRule($rxRule)
+$acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule(
+  $svcNtAccount, 'ReadAndExecute', 'ContainerInherit,ObjectInherit', 'None', 'Allow')))
 $userRule = New-Object System.Security.AccessControl.FileSystemAccessRule(
   "*$([Security.Principal.WindowsIdentity]::GetCurrent().User.Value)", 'ReadAndExecute', 'ContainerInherit,ObjectInherit', 'None', 'Allow')
 $acl.AddAccessRule($userRule)
@@ -310,7 +312,7 @@ if ($SecretsEnvFile) {
     $sacl = Get-Acl $SecretsTarget
     $sacl.SetAccessRuleProtection($true, $false)
     foreach ($r in @($sacl.Access)) { $sacl.RemoveAccessRule($r) | Out-Null }
-    foreach ($who in @("*$($user.SID.Value)", 'NT AUTHORITY\SYSTEM', 'BUILTIN\Administrators')) {
+    foreach ($who in @($svcNtAccount, 'NT AUTHORITY\SYSTEM', 'BUILTIN\Administrators')) {
       $rule = New-Object System.Security.AccessControl.FileSystemAccessRule(
         $who, 'FullControl', 'None', 'None', 'Allow')
       $sacl.AddAccessRule($rule)
