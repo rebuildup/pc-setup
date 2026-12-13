@@ -21,15 +21,15 @@ Substrates compared per route:
 | gh `hosts.yml` token | ✅ verified (`gh auth status`) | ⚠️ file readable but gh may need keyring — per-route test needed | ❌ no profile |
 | git https credentials (GCM/manager) | ✅ `git ls-remote` verified | ⚠️ GCM uses DPAPI → likely ❌ | ❌ |
 | mise/bun/node shims | ✅ PATH resolves | ✅ if machine PATH | ✅ |
-| infisical CLI auth | ✅ binary resolves; login state is per-user file/DPAPI — verify per route | ⚠️ likely ❌ (DPAPI) | ❌ |
+| infisical CLI auth | ⚠️ binary resolves but `infisical run` FAILS: keyring backend needs an interactive logon session (`failed to retrieve value from system keyring ... logon session does not exist`, measured 2026-12-13 via relocated agent exec). Needs Machine Identity + `INFISICAL_TOKEN` (dotfiles#357) | ❌ same keyring limitation | ❌ |
 | ssh private keys (`~/.ssh`) | ✅ readable | ✅ file ACLs (user profile readable by task running as user? S4U loads profile partially — verify) | ❌ |
-| GHA runner `.credentials` | ✅ user profile path | ⚠️ DPAPI-protected? verify | ❌ |
+| GHA runner `.credentials` | ✅ user profile path; file is plaintext OAuth JSON (verified 2026-12-13) | ✅ plaintext — no DPAPI dependency (verified) | ❌ |
 
 ## Route-by-route decision
 
 | Route (registry id) | Current state | Credential needs | Migration target | Decision |
 |---|---|---|---|---|
-| R10 `GHActionsRunner-{Core,Desktop,Root}` | session-1 tasks, Running, `-WindowStyle Hidden` (non-compliant, mitigated only) | runner `.credentials` + repo secrets at runtime; long-running daemon | **sshd-session-0 persistent exec** or dedicated session-0 service under the execution identity. NOT S4U (DPAPI/GCM risk). Daemon persistence needs a supervisor that survives ssh disconnect — candidate: herdr server in session-0 hosting runner panes, or a session-0 scheduled task launching `ssh localhost` keepalive — both need design + admin for task registration | migrate; blocked on #525 server placement decision |
+| R10 `GHActionsRunner-{Core,Desktop,Root}` | **already session-0**: S4U tasks (`LogonType=S4U`, `RunLevel=HighestAvailable`), `Runner.Listener.exe` verified `SessionId=0` live 2026-12-13 | runner `.credentials` is **plaintext OAuth JSON** (not DPAPI) — readable under S4U and session-0; repo secrets fetched at runtime by the runner | **already compliant** — no migration needed; certify + admit. Job steps inherit session 0 by OS session semantics | certify as session-0 S4U route; residual = elevated-token interim caveat (same as R12) until execution-identity provisioning |
 | R9 `cua-driver-serve` | session-1 task, hidden console | unknown; likely needs interactive desktop for UI automation | **exception candidate** — if it drives GUI it inherently needs session 1; requires #263-style explicit approval contract, else retire | owner confirm required |
 | R5 `HerdrServer` task / `ensure-server.ps1` | session-1 WMI spawn (detached) | none beyond user profile | herdr server → session-0 (see #525); panes then inherit session-0 boundary | migrate with #525 |
 | `res-collect` (containment-disabled) | PT4M recurring, disabled — **purpose confirmed**: `res.exe collect` resource telemetry → `%LOCALAPPDATA%\res\resources.sqlite3` | user profile file write only; no DPAPI observed | **sshd-session-0 exec** (same user profile reachable; or S4U if DPAPI unneeded — verify) | migrate to session-0 |
@@ -45,7 +45,10 @@ Substrates compared per route:
 - GCM/gh credential behavior under S4U is asserted from DPAPI
   dependency but not directly tested (S4U task registration needs
   admin) — mark per-route verification as pending.
-- Runner daemon persistence model in session-0 unresolved: ssh
-  keepalive vs herdr-hosted vs service — decide with #525 server
-  placement.
+- ~~Runner daemon persistence model in session-0~~ resolved 2026-12-13:
+  runners already run as S4U tasks in session 0 (`Runner.Listener.exe`
+  `SessionId=0`); no migration needed, only certification + admission.
 - `cua-driver-serve` purpose/GUI dependency unknown — owner confirm.
+- Infisical secrets injection into session-0 exec is blocked on the
+  keyring/logon-session limitation; Machine Identity provisioning is the
+  tracked fix (dotfiles#357).

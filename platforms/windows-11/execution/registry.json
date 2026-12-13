@@ -114,13 +114,14 @@
     {
       "id": "R10",
       "name": "GHActionsRunner-{Core,Desktop,Root} self-hosted runners",
-      "entrypoint": "Task Scheduler -> powershell -WindowStyle Hidden -> Runner.Worker -> job steps",
-      "boundary": "session1-interactive",
-      "console_model": "-WindowStyle Hidden does not hide console windows",
-      "certification": "mitigated",
-      "admission": "pending",
-      "credential_requirements": ["runner registration token", "repo secrets"],
-      "notes": "relies on janitor SYSTEM-ancestor heuristic; migration target per #526"
+      "entrypoint": "Task Scheduler (S4U) -> powershell -WindowStyle Hidden -> start-runner.ps1 -> Runner.Listener/Worker -> job steps",
+      "boundary": "session0-s4u-task",
+      "console_model": "session-0 winsta; console allocations invisible by construction",
+      "certification": "certified-exec",
+      "admission": "admitted-conditional",
+      "credential_requirements": ["runner .credentials (plaintext OAuth JSON, no DPAPI)", "repo secrets at runtime"],
+      "execution_identity": "S-1-5-21-...-1001 (basic) via S4U, RunLevel=HighestAvailable — elevated token, interim caveat same as R12",
+      "notes": "verified 2026-12-13: task LogonType=S4U, Runner.Listener.exe SessionId=0 live; job steps inherit session 0 by OS session semantics; corrected from earlier session-1/-WindowStyle-Hidden classification"
     },
     {
       "id": "R11",
@@ -141,7 +142,7 @@
       "console_model": "consoles land in session-0 winsta; invisible by construction",
       "certification": "certified-exec",
       "admission": "admitted-conditional",
-      "credential_requirements": ["ssh pubkey id_ed25519_devices", "DPAPI/gh/git/mise/bun/infisical reachable"],
+      "credential_requirements": ["ssh pubkey id_ed25519_devices", "DPAPI/gh/git/mise/bun reachable", "infisical run BLOCKED: keyring needs interactive logon session — Machine Identity required (dotfiles#357)"],
       "execution_identity": "UUU\\basic via sshd logon — ELEVATED admin token (High IL, Administrators enabled), interim only",
       "admission_conditions": [
         "interference boundary = session isolation + #529 session-1 delegation guard; NOT token privilege",
