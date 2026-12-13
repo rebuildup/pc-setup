@@ -21,7 +21,7 @@ the review surface, not authorization.
 | wsl-keepalive | 3 | `WSL * KeepAlive`, `WSL-Ubuntu-Autostart` | **keep** — user WSL infra |
 | agent-launcher | 1 | `AE-Launch-Devin` | **keep** — launches After Effects (user app), not managed execution |
 | active-agent-unmanaged | 1 | `cua-driver-serve` | **session-1 exception candidate** — self-described "auto-start at interactive logon, RunLevel=Highest for UWP/AppContainer support"; UI automation inherently needs the interactive desktop → requires #263-style explicit approval contract or retirement |
-| agent-gateway | 1 | `OpenClaw Gateway` | **investigated**: `gateway.vbs`→`gateway.cmd`→`bun openclaw gateway --port 18789`, logon-launched daemon. Long-running agent gateway whose children inherit session-1 console state → **#526 migration candidate** (session-0 or certified boundary); not a delete candidate |
+| agent-gateway | 1 | `OpenClaw Gateway` | **investigated**: `gateway.vbs`→`gateway.cmd`→`bun openclaw gateway --port 18789`, LogonTrigger + InteractiveToken daemon. **Currently dead**: no listener on :18789 and no bun/openclaw process as of 2026-12-13 (last run 2026-12-12 17:56, result 0). Long-running agent gateway whose children would inherit session-1 console state → **#526 migration candidate** (session-0 or certified boundary) if still needed; not a delete candidate while owner confirms use |
 | agent-user-automation | 2 | `IdoBata-HealthCheck`, `IdoBata-U3-Backup` | **keep** — daily Discord project healthcheck (`run-ido-healthcheck.sh`) and backup (`run-ido-backup.cmd` via run-hidden.ps1) under `D:\1_projects\discord`; active user automation with future triggers, misclassified by name pattern |
 | pc-setup-managed | 1 | `pc-setup-converge` | **keep** — repository-managed converge task |
 

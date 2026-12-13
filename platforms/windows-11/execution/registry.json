@@ -103,13 +103,13 @@
     {
       "id": "R9",
       "name": "cua-driver-serve scheduled task",
-      "entrypoint": "Task Scheduler -> powershell Start-Process cua-driver.exe serve",
+      "entrypoint": "Task Scheduler (InteractiveToken) -> powershell Start-Process cua-driver.exe serve",
       "boundary": "session1-interactive",
       "console_model": "hidden console held by cua-driver",
       "certification": "unmanaged-observed",
       "admission": "pending",
       "credential_requirements": [],
-      "notes": "hidden-window mechanism unverified"
+      "notes": "purpose confirmed 2026-12-13: CUA (computer-use) UI automation driver, pid live in session 1 — inherently needs the interactive desktop; exception candidate requiring #263-style explicit approval contract or retirement; hidden-window mechanism still unverified"
     },
     {
       "id": "R10",
