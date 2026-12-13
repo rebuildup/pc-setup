@@ -22,10 +22,10 @@
 
 .EXAMPLE
   # elevated PowerShell:
-  .\provision-execution-identity.ps1 -AuthorizedKeyPub (Get-Content ~\.ssh\id_agent.pub)
+  .\provision-identity.ps1 -AuthorizedKeyPub (Get-Content ~\.ssh\id_agent.pub)
 
 .EXAMPLE
-  .\provision-execution-identity.ps1 -Rollback
+  .\provision-identity.ps1 -Rollback
 #>
 [CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = 'High')]
 param(
@@ -134,4 +134,4 @@ Write-Host "  1. from an admin shell: ssh $IdentityName@127.0.0.1 'whoami /group
 Write-Host '  2. negative tests from the new identity (WTS/task/runas denials)'
 Write-Host '  3. credential seeding decision (DPAPI is per-user; do NOT copy stores)'
 Write-Host '  4. certify: .\certify-session0.ps1 -User svc-agent -BoundaryIdentity svc-agent -SshKey <agent-key>'
-Write-Host '  5. rollback if needed: .\provision-execution-identity.ps1 -Rollback'
+Write-Host '  5. rollback if needed: .\provision-identity.ps1 -Rollback'

@@ -47,7 +47,7 @@ param(
 )
 
 if (-not $RemoteScript) {
-  $RemoteScript = Join-Path (Split-Path -Parent $PSCommandPath) 'session0-probes.ps1'
+  $RemoteScript = Join-Path (Split-Path -Parent $PSCommandPath) 'probes\session0.ps1'
 }
 $ErrorActionPreference = 'Continue'
 $execFailures = New-Object System.Collections.Generic.List[string]

@@ -101,10 +101,17 @@ approval.
 - [ ] verify from svc-agent session-0 ssh: `whoami /groups` shows
       Medium IL, no Administrators, no interactive session exists
       (`query session` shows only console session for basic)
-- [ ] negative tests FROM svc-agent (must all be denied):
-      `WTSConnectSession`/`CreateProcessAsUser` into session 1,
-      register+run InteractiveToken task, `runas`, ShellExecute to
-      session-1 explorer
+- [ ] negative tests FROM svc-agent via `probes/boundary-tests.ps1`
+      (T1 identity/session, T2 winsta isolation, T3 InteractiveToken
+      task dead-end, T4 runas, T5 cross-user OpenProcess denial, T6
+      GUI-subsystem session containment — all must PASS). WTSConnect-
+      Session is deliberately not probed: a successful call could rewire
+      the user's console session; OpenProcess denial is the safe
+      equivalent. **Interim evidence 2026-12-13**: the same suite run
+      under elevated `basic` FAILS T1/T3/T5 — T5 opened 9/9 session-1
+      processes and T3's InteractiveToken task fired — directly
+      demonstrating why the elevated interim token cannot satisfy
+      BOUNDARY.
 - [ ] update Infisical `/devices` ONLY if the ssh user changes —
       do NOT bulk-replace the management identity entry; add a
       separate device/route entry for the execution identity
