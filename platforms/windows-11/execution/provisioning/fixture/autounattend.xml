@@ -73,6 +73,17 @@
         <FullName>Fixture Owner</FullName>
         <Organization>fixture</Organization>
       </UserData>
+      <!-- Skip dynamic update + compatibility scan: under TCG the
+           appraiser/driver-catalog scan alone ran 5+ hours in the
+           2026-12 build. The fixture does not need hardware compat
+           results. -->
+      <DynamicUpdate>
+        <Enable>false</Enable>
+        <WillShowUI>Never</WillShowUI>
+      </DynamicUpdate>
+      <Diagnostics>
+        <OptIn>false</OptIn>
+      </Diagnostics>
       <!-- Win11 hardware checks bypass for the disposable fixture VM.
            LabConfig keys are read by setup during this same PE phase. -->
       <RunSynchronous>

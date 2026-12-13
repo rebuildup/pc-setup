@@ -124,8 +124,15 @@ Known ACCEPTED differences (record, do not treat as failures):
   mechanism; the probes exercise OS session/token primitives, not sshd
   policy.
 
-Timing under TCG: POST ~1 min, boot to setup ~15 min, unattended install
-~30–60 min.
+Timing under TCG: POST ~1 min, boot to setup ~15 min. The windowsPE
+compatibility/appraiser scan is the long pole — in the 2026-12 build it
+ran 5+ hours of continuous install-media reads with zero target-disk
+writes (verified via monitor `pmemsave` string diffs: compat/appraiser
+state accumulates, Panther logs appear, no reboot loop). The template now
+sets `<DynamicUpdate><Enable>false</Enable>` + `<Diagnostics><OptIn>
+false</OptIn>` to skip it on future builds; expect a much shorter PE
+phase for rebuilds. hd0 writes mark the apply phase; specialize runs
+`setup.ps1`, oobeSystem autologs-on `fixture`.
 
 Accelerator findings (2026-12-14): WHPX does not work on this host.
 `-cpu host` triple-faults inside OVMF `PlatformPei` (firmware PEI phase,
