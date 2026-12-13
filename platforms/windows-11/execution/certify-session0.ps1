@@ -149,20 +149,26 @@ function Resolve-LocalSid([string]$name) {
 # remote call runs under a timeout; a timed-out attempt is retried once.
 function Invoke-SshBounded([string[]]$argv, [int]$timeoutSec) {
   $argLine = ($argv | ForEach-Object { if ($_ -match '\s') { '"' + $_ + '"' } else { $_ } }) -join ' '
-  $outFile = [IO.Path]::GetTempFileName()
-  $errFile = [IO.Path]::GetTempFileName()
-  $p = Start-Process -FilePath 'ssh' -ArgumentList $argLine -NoNewWindow -PassThru `
-       -RedirectStandardOutput $outFile -RedirectStandardError $errFile
-  if (-not $p.WaitForExit($timeoutSec * 1000)) {
-    try { $p.Kill() } catch {}
-    $partial = @(Get-Content $outFile -ErrorAction SilentlyContinue)
-    Remove-Item $outFile, $errFile -Force -ErrorAction SilentlyContinue
-    return @{ Out = $partial; Exit = -1; TimedOut = $true }
+  $psi = New-Object System.Diagnostics.ProcessStartInfo
+  $psi.FileName = 'ssh'
+  $psi.Arguments = $argLine
+  $psi.UseShellExecute = $false
+  $psi.RedirectStandardOutput = $true
+  $psi.RedirectStandardError = $true
+  $psi.CreateNoWindow = $true
+  $proc = [System.Diagnostics.Process]::Start($psi)
+  # Async drains: a remote command emitting >pipe-buffer output must not
+  # deadlock against our own WaitForExit.
+  $outTask = $proc.StandardOutput.ReadToEndAsync()
+  $errTask = $proc.StandardError.ReadToEndAsync()
+  if (-not $proc.WaitForExit($timeoutSec * 1000)) {
+    try { $proc.Kill() } catch {}
+    return @{ Out = @($outTask.Result -split "`r?`n" | Where-Object { $_ -ne '' }); Exit = -1; TimedOut = $true }
   }
-  $p.WaitForExit()
-  $out = @(Get-Content $outFile -ErrorAction SilentlyContinue)
-  $code = $p.ExitCode
-  Remove-Item $outFile, $errFile -Force -ErrorAction SilentlyContinue
+  $proc.WaitForExit()
+  $out = @($outTask.Result -split "`r?`n" | Where-Object { $_ -ne '' })
+  $code = $proc.ExitCode
+  $proc.Dispose()
   return @{ Out = $out; Exit = $code; TimedOut = $false }
 }
 
