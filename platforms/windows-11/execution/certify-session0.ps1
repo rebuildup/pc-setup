@@ -53,6 +53,11 @@ param(
   # would spawn an interactive cmd if the boundary were broken. Only for
   # isolated fixtures — see probes/boundary-tests.ps1.
   [switch]$AllowInteractiveTaskProbe,
+  # Path to a previously collected `secedit /export /areas USER_RIGHTS`
+  # .inf file. Lets an operator run certification unelevated: collect the
+  # export once via a single elevated command, then certify against it.
+  # The file must be fresh for the run — stale policy is stale evidence.
+  [string]$UserRightsExport = '',
   # Credential/exec probe names allowed to be non-OK without failing
   # EXEC_COMPAT, for substrates that are structurally unavailable to the
   # identity (e.g. 'cred-dpapi' for pubkey-ssh identities that never receive
@@ -163,13 +168,15 @@ function Invoke-SshBounded([string[]]$argv, [int]$timeoutSec) {
   $errTask = $proc.StandardError.ReadToEndAsync()
   if (-not $proc.WaitForExit($timeoutSec * 1000)) {
     try { $proc.Kill() } catch {}
-    return @{ Out = @($outTask.Result -split "`r?`n" | Where-Object { $_ -ne '' }); Exit = -1; TimedOut = $true }
+    $errHead = (($errTask.Result -split "`r?`n" | Where-Object { $_ -ne '' }) | Select-Object -First 1)
+    return @{ Out = @($outTask.Result -split "`r?`n" | Where-Object { $_ -ne '' }); Err = $errHead; Exit = -1; TimedOut = $true }
   }
   $proc.WaitForExit()
   $out = @($outTask.Result -split "`r?`n" | Where-Object { $_ -ne '' })
+  $errHead = (($errTask.Result -split "`r?`n" | Where-Object { $_ -ne '' }) | Select-Object -First 1)
   $code = $proc.ExitCode
   $proc.Dispose()
-  return @{ Out = $out; Exit = $code; TimedOut = $false }
+  return @{ Out = $out; Err = $errHead; Exit = $code; TimedOut = $false }
 }
 
 function Invoke-RemotePS([string]$command, [int]$timeoutSec = 60) {
@@ -178,7 +185,7 @@ function Invoke-RemotePS([string]$command, [int]$timeoutSec = 60) {
   $argv = $script:sshArgs + @("powershell -NoProfile -EncodedCommand $enc")
   $r = Invoke-SshBounded $argv $timeoutSec
   if ($r.TimedOut) { Write-Host '  (remote call timed out — retrying once)' -ForegroundColor DarkYellow; $r = Invoke-SshBounded $argv $timeoutSec }
-  return @{ Out = $r.Out; Exit = $r.Exit }
+  return @{ Out = $r.Out; Err = $r.Err; Exit = $r.Exit }
 }
 
 function Invoke-RemoteScript([string]$path, [string]$extraArgs = '', [int]$timeoutSec = 300) {
@@ -187,7 +194,7 @@ function Invoke-RemoteScript([string]$path, [string]$extraArgs = '', [int]$timeo
   $argv = $script:sshArgs + @("powershell -NoProfile -ExecutionPolicy Bypass -EncodedCommand $enc")
   $r = Invoke-SshBounded $argv $timeoutSec
   if ($r.TimedOut) { Write-Host '  (remote script timed out — retrying once)' -ForegroundColor DarkYellow; $r = Invoke-SshBounded $argv $timeoutSec }
-  return @{ Out = $r.Out; Exit = $r.Exit }
+  return @{ Out = $r.Out; Err = $r.Err; Exit = $r.Exit }
 }
 
 $sshArgs = @(
@@ -209,7 +216,7 @@ $out = $idRes.Out
 $sessionId = ($out | Where-Object { $_ -match 'SESSIONID=(\d+)' } | ForEach-Object { $Matches[1] })
 $whoami = ($out | Where-Object { $_ -match 'WHOAMI=(.+)$' } | ForEach-Object { $Matches[1].Trim() })
 $remoteSid = ($out | Where-Object { $_ -match 'SID=(S-1-[\d-]+)' } | ForEach-Object { $Matches[1].Trim() })
-AssertExec ($idRes.Exit -eq 0) 'remote transport (identity)' "ssh exit=$($idRes.Exit)"
+AssertExec ($idRes.Exit -eq 0) 'remote transport (identity)' "ssh exit=$($idRes.Exit) err=$($idRes.Err)"
 AssertExec ($sessionId -eq '0') 'session-0 identity' "SessionId=$sessionId"
 
 # --- counter-example probe suite ------------------------------------------------
@@ -217,7 +224,7 @@ Write-Host "running remote probes (window opens $t0) ..."
 $probeRes = Invoke-RemoteScript $RemoteScript
 $probeOut = $probeRes.Out
 $probeOut | ForEach-Object { Write-Host "  remote: $_" }
-AssertExec ($probeRes.Exit -eq 0) 'remote transport (probes)' "ssh exit=$($probeRes.Exit) — results may be truncated"
+AssertExec ($probeRes.Exit -eq 0) 'remote transport (probes)' "ssh exit=$($probeRes.Exit) err=$($probeRes.Err) — results may be truncated"
 Start-Sleep -Seconds 2
 $scan = WinWatch-Scan $t0
 if ($scan.Files.Count -eq 0 -and (WinWatch-Alive)) {
@@ -343,12 +350,23 @@ if ($BoundaryIdentity) {
     # interactive logon, and absent from the corresponding allow rights.
     # secedit export requires elevation — an unreadable policy is a
     # boundary failure, not a skip.
-    $infFile = Join-Path $env:TEMP ("secedit-ur-{0}.inf" -f $PID)
-    & secedit.exe /export /areas USER_RIGHTS /cfg $infFile /quiet 2>$null | Out-Null
-    $infOk = ($LASTEXITCODE -eq 0) -and (Test-Path -LiteralPath $infFile)
-    if (-not $infOk) {
-      AssertBoundary $false 'LSA logon-rights policy' "secedit /export USER_RIGHTS failed (exit=$LASTEXITCODE) — run elevated"
+    $infFile = $null
+    if ($UserRightsExport) {
+      if (Test-Path -LiteralPath $UserRightsExport) {
+        $infFile = $UserRightsExport
+      } else {
+        AssertBoundary $false 'LSA logon-rights policy' "-UserRightsExport not found: $UserRightsExport"
+      }
     } else {
+      $infFile = Join-Path $env:TEMP ("secedit-ur-{0}.inf" -f $PID)
+      & secedit.exe /export /areas USER_RIGHTS /cfg $infFile /quiet 2>$null | Out-Null
+      $infOk = ($LASTEXITCODE -eq 0) -and (Test-Path -LiteralPath $infFile)
+      if (-not $infOk) {
+        AssertBoundary $false 'LSA logon-rights policy' "secedit /export USER_RIGHTS failed (exit=$LASTEXITCODE) — run elevated or pass -UserRightsExport"
+        $infFile = $null
+      }
+    }
+    if ($null -ne $infFile) {
       try {
         $inf = Get-Content -LiteralPath $infFile -Raw
         $sidEsc = [regex]::Escape($expectedSid)
@@ -367,7 +385,9 @@ if ($BoundaryIdentity) {
           AssertBoundary (($present -eq $pair.Want)) "LSA right $($pair.Right)" "sid present=$present (expected $($pair.Want)) rhs=$($rhs.Substring(0, [Math]::Min(120, $rhs.Length)))"
         }
       } finally {
-        Remove-Item -LiteralPath $infFile -Force -ErrorAction SilentlyContinue
+        if (-not $UserRightsExport) {
+          Remove-Item -LiteralPath $infFile -Force -ErrorAction SilentlyContinue
+        }
       }
     }
 
@@ -377,7 +397,7 @@ if ($BoundaryIdentity) {
     foreach ($grp in @('Administrators', 'Remote Desktop Users')) {
       # A group that does not exist on this machine cannot contain the
       # identity — absence is the desired state, not an enumeration gap.
-      $groupExists = $null -ne (Get-LocalGroup -Group $grp -ErrorAction SilentlyContinue)
+      $groupExists = $null -ne (Get-LocalGroup -Name $grp -ErrorAction SilentlyContinue)
       if (-not $groupExists) {
         AssertBoundary $true "not in $grp" 'group absent on this machine'
         continue
