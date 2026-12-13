@@ -1,0 +1,210 @@
+{
+  "version": 1,
+  "issue": "rebuildup/pc-setup#520",
+  "adr": "ADR-0037",
+  "updated": "2026-12-13",
+  "certification_states": ["certified", "certified-exec", "mitigated", "unmanaged-observed", "interactive-user", "unknown", "retired-pending-removal", "needs-certification"],
+  "admission_states": ["admitted", "pending", "denied", "retired"],
+  "boundaries": {
+    "session0-sshd": "session 0 / Service-0x0-* winsta / non-interactive — certified execution body (R12)",
+    "session1-interactive": "session 1 / WinSta0 / Default — interactive desktop, NOT a certified boundary",
+    "session0-service": "session 0 service context — boundary depends on spawning service"
+  },
+  "routes": [
+    {
+      "id": "R1",
+      "name": "user-session sshd :22222 + HerdrBridgeWrapper forced command",
+      "entrypoint": "devices -> tailnet sshd :22222 -> HerdrBridgeWrapper.exe -> AllocConsole -> SSH_ORIGINAL_COMMAND",
+      "boundary": "session1-interactive",
+      "console_model": "AllocConsole per connection, post-hoc hidden; WT delegation amplifies to CASCADIA windows",
+      "certification": "retired-pending-removal",
+      "admission": "retired",
+      "credential_requirements": ["ssh pubkey (id_ed25519_devices)"],
+      "notes": "listener offline 2026-12-13; payload/tasks inert pending #528 physical removal; module deleted from repo (#527)"
+    },
+    {
+      "id": "R2",
+      "name": "sshd :22222 pty/interactive sessions",
+      "entrypoint": "same as R1, pty requests",
+      "boundary": "session1-interactive",
+      "console_model": "sshd pty + wrapper AllocConsole",
+      "certification": "retired-pending-removal",
+      "admission": "retired",
+      "credential_requirements": ["ssh pubkey"],
+      "notes": "offline with R1"
+    },
+    {
+      "id": "R3",
+      "name": "HerdrConsoleJanitor scheduled task",
+      "entrypoint": "Task Scheduler -> console-janitor.ps1 -> SshConsoleJanitor.exe",
+      "boundary": "session1-interactive",
+      "console_model": "own hidden console; post-hoc sweeper",
+      "certification": "mitigated",
+      "admission": "retired",
+      "credential_requirements": [],
+      "notes": "task disabled; existed only to hide R1 consoles; removal pending #528"
+    },
+    {
+      "id": "R4",
+      "name": "HerdrSshListener scheduled task -> start-sshd.ps1",
+      "entrypoint": "Task Scheduler -> powershell -> sshd.exe -D :22222",
+      "boundary": "session1-interactive",
+      "console_model": "script console, self-hides",
+      "certification": "retired-pending-removal",
+      "admission": "retired",
+      "credential_requirements": [],
+      "notes": "task disabled; script renamed .disabled-520; removal pending #528"
+    },
+    {
+      "id": "R5",
+      "name": "HerdrServer task -> ensure-server.ps1 -> WMI spawn herdr server",
+      "entrypoint": "Task Scheduler -> powershell -> Win32_Process.Create DETACHED -> herdr.exe server -> ConPTY panes",
+      "boundary": "session1-interactive",
+      "console_model": "headless ConPTY panes; interactive frontend (user-visible)",
+      "certification": "needs-certification",
+      "admission": "pending",
+      "credential_requirements": ["user profile (interactive logon)"],
+      "notes": "interactive frontend per ADR-0037; panes preserved; task currently Disabled — server runs via other path (session-1 herdr.exe server pid observed)"
+    },
+    {
+      "id": "R6",
+      "name": "herdr remote-api-bridge / remote-client-bridge",
+      "entrypoint": "herdr internal spawn (server-side or ssh remote command)",
+      "boundary": "mixed: remote-client-bridge now executes inside session-0 sshd (:22); api-bridge inside session-1 server",
+      "console_model": "inherits parent; stdio pipes",
+      "certification": "certified-exec",
+      "admission": "admitted",
+      "credential_requirements": ["ssh pubkey via R12"],
+      "notes": "verified end-to-end 2026-12-13: herdr --machine Windows status server = running/compatible"
+    },
+    {
+      "id": "R7",
+      "name": "Devin CLI / agent harness sessions",
+      "entrypoint": "devin.exe --resume/acp from WT tab or herdr pane -> tool-call children",
+      "boundary": "session1-interactive (frontend) — execution body migration is #525 scope",
+      "console_model": "inherits launcher console/ConPTY",
+      "certification": "unknown",
+      "admission": "pending",
+      "credential_requirements": ["user profile secrets (gh/infisical/DPAPI)"],
+      "notes": "dotfiles#357 audit: no per-site flags; root must run inside certified body"
+    },
+    {
+      "id": "R8",
+      "name": "Codex CLI + codex-windows-sandbox-service",
+      "entrypoint": "codex.exe sessions; sandbox service session 0",
+      "boundary": "mixed",
+      "console_model": "unknown",
+      "certification": "unknown",
+      "admission": "pending",
+      "credential_requirements": [],
+      "notes": "sandbox service session-0 (safe); CLI spawn path not audited"
+    },
+    {
+      "id": "R9",
+      "name": "cua-driver-serve scheduled task",
+      "entrypoint": "Task Scheduler -> powershell Start-Process cua-driver.exe serve",
+      "boundary": "session1-interactive",
+      "console_model": "hidden console held by cua-driver",
+      "certification": "unmanaged-observed",
+      "admission": "pending",
+      "credential_requirements": [],
+      "notes": "hidden-window mechanism unverified"
+    },
+    {
+      "id": "R10",
+      "name": "GHActionsRunner-{Core,Desktop,Root} self-hosted runners",
+      "entrypoint": "Task Scheduler -> powershell -WindowStyle Hidden -> Runner.Worker -> job steps",
+      "boundary": "session1-interactive",
+      "console_model": "-WindowStyle Hidden does not hide console windows",
+      "certification": "mitigated",
+      "admission": "pending",
+      "credential_requirements": ["runner registration token", "repo secrets"],
+      "notes": "relies on janitor SYSTEM-ancestor heuristic; migration target per #526"
+    },
+    {
+      "id": "R11",
+      "name": "agent-created leftover scheduled tasks (~117 classified + res-collect + diag tasks)",
+      "entrypoint": "Task Scheduler -> console exe",
+      "boundary": "session1-interactive",
+      "console_model": "fresh console per run",
+      "certification": "unmanaged-observed",
+      "admission": "denied",
+      "credential_requirements": [],
+      "notes": "res-collect/DiagSshdDirect disabled 2026-12-13; ~115 stale one-shot tasks reclamation = #528 (owner approval); new-task admission = #529"
+    },
+    {
+      "id": "R12",
+      "name": "session-0 OpenSSH service sshd :22",
+      "entrypoint": "devices -> tailnet sshd :22 -> session-0 exec (pipes) / ConPTY",
+      "boundary": "session0-sshd",
+      "console_model": "consoles land in session-0 winsta; invisible by construction",
+      "certification": "certified-exec",
+      "admission": "admitted",
+      "credential_requirements": ["ssh pubkey id_ed25519_devices", "DPAPI/gh/git/mise/bun/infisical reachable", "elevated admin token"],
+      "notes": "LIVE since 2026-12-13; probe suite all-OK + zero window events; PTY (ssh -tt) FAILS = open finding (#524/#525)"
+    },
+    {
+      "id": "R13",
+      "name": "WSL interop (wslservice/wsl.exe/wslhost)",
+      "entrypoint": "parent-dependent; wsl.exe console-subsystem",
+      "boundary": "mixed",
+      "console_model": "inherits or allocates console",
+      "certification": "unknown",
+      "admission": "pending",
+      "credential_requirements": [],
+      "notes": "session-0 wsl.exe verified contained (probe wsl-interop OK); session-1 console-less parent path unverified"
+    },
+    {
+      "id": "R14",
+      "name": "misc user agents holding hidden consoles (unicd, cua-driver)",
+      "entrypoint": "user/agent launch",
+      "boundary": "session1-interactive",
+      "console_model": "own consoles, currently hidden",
+      "certification": "unmanaged-observed",
+      "admission": "pending",
+      "credential_requirements": [],
+      "notes": "visibility depends on their own logic"
+    },
+    {
+      "id": "R15",
+      "name": "Windows Terminal default-terminal delegation (HKCU Console %%Startup)",
+      "entrypoint": "OS console delegation for ANY console allocation on WinSta0",
+      "boundary": "session1-interactive",
+      "console_model": "delegates console hosting to WindowsTerminal.exe",
+      "certification": "unmanaged-observed",
+      "admission": "pending",
+      "credential_requirements": [],
+      "notes": "amplifier for all session-1 console routes; user preference — boundary must confine regardless of host"
+    },
+    {
+      "id": "R16",
+      "name": "dotfiles harness/launcher paths (script/agent*.ts spawn sites)",
+      "entrypoint": "Bun.spawn/powershell -File inheriting parent console state",
+      "boundary": "session1-interactive (local) / R12 (remote)",
+      "console_model": "inherits parent; no per-site flags exist",
+      "certification": "unmanaged-observed",
+      "admission": "pending",
+      "credential_requirements": [],
+      "notes": "dotfiles#357; lever = run agent.ts root inside certified body; ocr-key.ts windowsHide unverified"
+    },
+    {
+      "id": "R17",
+      "name": "user interactive terminals (WT tabs, herdr panes, manual shells)",
+      "entrypoint": "user input",
+      "boundary": "session1-interactive",
+      "console_model": "interactive",
+      "certification": "interactive-user",
+      "admission": "admitted",
+      "credential_requirements": [],
+      "notes": "preserved by contract; must not be broken"
+    }
+  ],
+  "open_findings": [
+    "PTY (ssh -tt) on session-0 sshd :22 emits ConPTY negotiation then closes with no command I/O — blocks TUI interactive attach (#524/#525)",
+    "session-0 sshd exec token is elevated admin — guard design (#529) must assume elevation",
+    "CreateProcessW(CREATE_NEW_CONSOLE) probe returned win32=123 (harness artifact); containment proven via start-spawned console child + WinWatch",
+    "Windows->hoody ssh Permission denied (publickey) — unrelated pre-existing?",
+    "win-sshd payload files + disabled Herdr* tasks await physical removal (#528)",
+    "~/.ssh/win-sshd/env.txt plaintext secret remediation — owner decision"
+  ]
+}
