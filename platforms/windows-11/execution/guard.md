@@ -79,9 +79,10 @@ Until then BOUNDARY stays NOT CERTIFIED.
 ## Identity migration checklist (single admin-gated provisioning)
 
 All steps in ONE reviewable, idempotent, rollback-able script —
-`provision-identity.ps1` (to be added under
-`platforms/windows-11/execution/`). Nothing here runs without explicit
-approval.
+`provisioning/provision-identity.ps1` (interactive/RDP logon denied at
+OS level via LSA rights; state-file-scoped rollback), followed by
+`provisioning/arm-session0.ps1` for the trusted-admission route.
+Nothing here runs without explicit approval.
 
 - [ ] create `svc-agent` local user: NOT in Administrators, NO
       interactive logon rights exercised (ssh network logon only),

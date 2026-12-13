@@ -32,7 +32,7 @@ Substrates compared per route:
 | R10 `GHActionsRunner-{Core,Desktop,Root}` | **already session-0**: S4U tasks (`LogonType=S4U`, `RunLevel=HighestAvailable`), `Runner.Listener.exe` verified `SessionId=0` live 2026-12-13 | runner `.credentials` is **plaintext OAuth JSON** (not DPAPI) — readable under S4U and session-0; repo secrets fetched at runtime by the runner | **already compliant** — no migration needed; certify + admit. Job steps inherit session 0 by OS session semantics | certify as session-0 S4U route; residual = elevated-token interim caveat (same as R12) until execution-identity provisioning |
 | R9 `cua-driver-serve` | session-1 task, hidden console | unknown; likely needs interactive desktop for UI automation | **exception candidate** — if it drives GUI it inherently needs session 1; requires #263-style explicit approval contract, else retire | owner confirm required |
 | R5 `HerdrServer` task / `ensure-server.ps1` | session-1 WMI spawn (detached) | none beyond user profile | herdr server → session-0 (see #525); panes then inherit session-0 boundary | migrate with #525 |
-| `res-collect` (containment-disabled) | PT4M recurring, disabled — **purpose confirmed**: `res.exe collect` resource telemetry → `%LOCALAPPDATA%\res\resources.sqlite3` | user profile file write only; no DPAPI observed (res.exe = local telemetry) | **S4U task `\res-collect-s0`** — `migrate-rescollect.ps1` ready (admin-gated, exports backup XML, `schtasks /np`, post-checks LastTaskResult + sqlite mtime) | migrate via script on approval |
+| `res-collect` (containment-disabled) | PT4M recurring, disabled — **purpose confirmed**: `res.exe collect` resource telemetry → `%LOCALAPPDATA%\res\resources.sqlite3` | user profile file write only; no DPAPI observed (res.exe = local telemetry) | **S4U task `\res-collect-s0`** — `provisioning/migrate-rescollect.ps1` ready (admin-gated, exports backup XML, `schtasks /np`, post-checks LastTaskResult + sqlite mtime) | migrate via script on approval |
 | `SecurityPathGuard-Every5Min` | disabled — **payload missing** (`C:\Users\rebui\Security\start_watchdog.vbs` absent) | n/a | dead task → #528 delete | delete candidate |
 | `OpenClaw Gateway` | logon-launched bun gateway :18789, session-1 hidden | user profile + bun global modules | session-0 migration candidate (#526); children inherit boundary | migrate pending design |
 | `IdoBata-HealthCheck` / `IdoBata-U3-Backup` | daily Discord project healthcheck/backup, session-1 InteractiveToken, future triggers | git-bash scripts under `D:\1_projects\discord` | **keep** — active user automation; note console-flash exposure is bounded (daily) but unmanaged → candidate for session-0 wrap later | keep + monitor |
@@ -48,7 +48,7 @@ Substrates compared per route:
 - ~~Runner daemon persistence model in session-0~~ resolved 2026-12-13:
   runners already run as S4U tasks in session 0 (`Runner.Listener.exe`
   `SessionId=0`); no migration needed, only certification + admission.
-- `cua-driver-serve` purpose/GUI dependency unknown — owner confirm.
+- `cua-driver-serve` purpose confirmed (CUA computer-use UI automation) — admission only via a #263-style explicit approval contract; OpenClaw Gateway is currently dead (no listener/process) but not proven unneeded — owner confirm before any retirement.
 - Infisical secrets injection into session-0 exec is blocked on the
   keyring/logon-session limitation; Machine Identity provisioning is the
   tracked fix (dotfiles#357).
