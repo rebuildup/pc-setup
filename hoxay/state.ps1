@@ -116,10 +116,15 @@ function Get-BuiltExecutable {
     return $null
 }
 
-# Print the process name of an executable (herdr-t3.exe -> herdr-t3).
-function Get-ProcessName {
+function Get-HoxayProcess {
     param([Parameter(Mandatory = $true)][string]$ExePath)
-    return [System.IO.Path]::GetFileNameWithoutExtension($ExePath)
+    $path = Convert-Path -LiteralPath $ExePath -ErrorAction SilentlyContinue
+    if (-not $path) { return }
+
+    $name = [IO.Path]::GetFileNameWithoutExtension($path)
+    Get-Process -Name $name -ErrorAction SilentlyContinue | Where-Object {
+        [string]::Equals($_.Path, $path, [StringComparison]::OrdinalIgnoreCase)
+    }
 }
 
 # Print the flavor a built executable belongs to based on its location

@@ -479,6 +479,7 @@ printf 'Running the guard-adopt converge contract tests...\n'
 bash scripts/testGuardAdopt.sh
 if command -v pwsh >/dev/null 2>&1; then
   pwsh -NoProfile -File platforms/windows-11/tests/testGuardAdopt.ps1
+  pwsh -NoProfile -NonInteractive -File platforms/windows-11/tests/testHoxayLifecycle.ps1
 else
   printf 'pwsh not found; windows converge contract test skipped locally\n'
 fi

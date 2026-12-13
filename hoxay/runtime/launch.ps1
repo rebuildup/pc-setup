@@ -1,6 +1,6 @@
 # Launch the stable hoxay desktop app (Windows 11).
 #
-# Idempotent: if the app is already running it is simply activated. No
+# Idempotent: an already-running selected executable is left running. No
 # bridge, port or browser is involved — the app embeds the bridge in its
 # Main process and connects to herdr directly (native or WSL socket path
 # resolved inside the app).
@@ -28,10 +28,8 @@ if (-not $exe -or -not (Test-Path $exe)) {
 }
 if (-not $exe) { Die "release $name has no built app; reinstall" }
 
-$processName = Get-ProcessName $exe
-$running = Get-Process -Name $processName -ErrorAction SilentlyContinue
-if ($running) {
-  Log "already running; activating"
+if (Get-HoxayProcess $exe) {
+  Log "already running: $exe"
 } else {
   Start-Process $exe
 }
