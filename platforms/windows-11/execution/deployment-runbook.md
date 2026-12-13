@@ -43,15 +43,24 @@ Verify: `ssh -i ~\.ssh\id_agent_exec svc-agent@127.0.0.1 "whoami /groups"`
 # optional: -SecretsEnvFile <file-with-INFISICAL_TOKEN> after step 4
 ```
 
-- Writes `armed.json` + dedicated `ssh_config` (`agent-exec` alias:
-  User svc-agent, dedicated key, pinned known_hosts, StrictHostKeyChecking)
-  + staged `bun.exe` under `C:\ProgramData\pc-setup\exec-identity\`.
+- Writes `armed.json` + `boundary.json` (policy `state=armed`) +
+  dedicated `ssh_config` (`agent-exec` alias: User svc-agent, dedicated
+  key, pinned known_hosts, StrictHostKeyChecking) + staged `bun.exe`
+  under `C:\ProgramData\pc-setup\exec-identity\`.
+- ExecDir ACL: SYSTEM/Admins FullControl; svc-agent + interactive user
+  **ReadAndExecute only** — the admission/policy files cannot be
+  rewritten by an unelevated session-1 process (a writable
+  armed.json/ssh_config would let one redirect the "trusted" route).
 - Grants svc-agent RX on the dotfiles repo; copies optional
   `secrets.env` with svc-agent-only ACL.
 - Does NOT touch the management `device-windows` alias or user ssh
   config — human shell and management route preserved.
-- `-Disarm` removes `armed.json` (launcher returns to legacy local
-  behavior; fail-closed direction is toward NOT relocating).
+- `-Disarm` is a **safe stop, not a fallback**: writes
+  `boundary.json {"state":"halted"}` and removes `armed.json`; every
+  managed exec route then REFUSES (exit 42) — it never returns to the
+  legacy session-1 route. Re-arm by re-running this script.
+- `-Retire` is the ONLY path back to legacy local execution (explicit
+  admin decommission; removes both files).
 
 ## 3. Certify the boundary (#524/#529)
 
@@ -63,11 +72,29 @@ Verify: `ssh -i ~\.ssh\id_agent_exec svc-agent@127.0.0.1 "whoami /groups"`
 ```
 
 - SID-strict identity check, elevation probe required, boundary
-  negative tests (T1–T6; T3/WTS/COM/IPC are NOT_RUN without an isolated
-  fixture — resolve before claiming full BOUNDARY), WinWatch coverage
-  of the whole window with heartbeat-gap check.
+  negative tests (T1–T8; T3/WTSLogonSession/COM/IPC remain NOT_RUN
+  without an isolated fixture — see below), admin-side LSA
+  logon-rights + privileged-group policy assertions (requires an
+  elevated shell), WinWatch coverage of the whole window with
+  heartbeat-gap check.
 - Only after BOUNDARY PASSED: dotfiles launcher relocates automatically
-  (armed.json is the only gate — no env flag).
+  (boundary.json state=armed is the gate — no env flag). If the policy
+  file is later halted/corrupted, exec routes refuse; they never fall
+  back to session-1.
+
+### Remaining NOT_RUN probes — required additional environment
+
+T3 (InteractiveToken task firing), COM activation into session 1,
+named-pipe/RPC endpoints owned by interactive processes, and
+WTSLogonSession cannot be exercised safely on the live desktop: if the
+boundary were broken they would touch the user's session. They require
+an **isolated fixture**: a second interactive Windows session, a VM,
+or a sacrificial test account that can be logged on interactively
+while the probes fire. Until that fixture exists these stay NOT_RUN
+and BOUNDARY remains NOT CERTIFIED — by design, NOT_RUN is never
+counted as PASS. Staging the identity (step 1) and arming the
+production route (step 2) are separate approvals; step 2 does not
+enable relocation until step 3 certifies.
 
 ## 4. Secrets for session-0 (dotfiles#357 / #526)
 
@@ -106,7 +133,8 @@ Verify: `ssh -i ~\.ssh\id_agent_exec svc-agent@127.0.0.1 "whoami /groups"`
 
 | Step | Rollback |
 |---|---|
-| arm | `provisioning\arm-session0.ps1 -Disarm` |
+| arm | `provisioning\arm-session0.ps1 -Disarm` — safe stop: exec routes REFUSE (exit 42), never legacy fallback |
+| retire to legacy | `provisioning\arm-session0.ps1 -Retire` — explicit admin decommission, removes boundary.json + armed.json |
 | identity | `provisioning\provision-identity.ps1 -Rollback` (state-file scoped) |
 | res-collect | `Disable-ScheduledTask res-collect-s0`; legacy stays Disabled — re-enable manually only after re-certification |
 | task deletes | `schtasks /create /xml` per manifest row |

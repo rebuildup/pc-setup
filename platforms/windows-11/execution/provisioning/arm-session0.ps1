@@ -29,9 +29,25 @@
   device-windows alias, id_ed25519_devices) is NOT touched — the
   management route and the agent-exec route stay separate.
 
-  Idempotent: re-running rewrites the same files. -Disarm removes the
-  armed.json admission file (boundary returns to unarmed = legacy local
-  execution) and leaves the rest for manual cleanup.
+  Idempotent: re-running rewrites the same files.
+
+  STOP / RETIRE semantics (pc-setup PR #521 review — no silent fallback):
+    -Disarm  -> SAFE STOP. Writes boundary.json {"state":"halted"} and
+                removes armed.json. The dotfiles launcher then REFUSES
+                every managed exec route (exit 42) instead of falling
+                back to the legacy session-1 route. Meta commands
+                (help/list/check/...) keep working. Re-arm by running
+                this script again without -Disarm.
+    -Retire  -> explicit admin decommission. Removes boundary.json and
+                armed.json, returning the launcher to legacy local
+                execution. This is the ONLY path back to legacy and is
+                deliberately a separate, named operation.
+
+  TRUSTED POLICY ACL: everything under $ExecDir is ACL'd so the
+  interactive user gets ReadAndExecute only — armed.json,
+  boundary.json and ssh_config cannot be rewritten by an unelevated
+  process (a writable admission file would let a session-1 process
+  redirect the "trusted" route).
 
 .EXAMPLE
   .\arm-session0.ps1 -IdentityKeyPrivate ~\.ssh\id_agent_exec `
@@ -51,7 +67,8 @@ param(
   [string]$HostKeyLine = '',
   [string]$KnownHostsSource = "$env:USERPROFILE\.ssh\known_hosts",
   [string]$SecretsEnvFile = '',
-  [switch]$Disarm
+  [switch]$Disarm,
+  [switch]$Retire
 )
 
 $ErrorActionPreference = 'Stop'
@@ -63,19 +80,63 @@ function Test-Admin {
 if (-not (Test-Admin)) { throw 'must run elevated (local admin)' }
 
 $ArmedFile   = Join-Path $ExecDir 'armed.json'
+$PolicyFile  = Join-Path $ExecDir 'boundary.json'
 $SshConfig   = Join-Path $ExecDir 'ssh_config'
 $KnownHosts  = Join-Path $ExecDir 'known_hosts'
 $BunTarget   = Join-Path $ExecDir 'bun.exe'
 $SecretsTarget = Join-Path $ExecDir 'secrets.env'
 $SshAlias    = 'agent-exec'
 
-if ($Disarm) {
-  if (Test-Path $ArmedFile) {
-    if ($PSCmdlet.ShouldProcess($ArmedFile, 'disarm session-0 exec route')) {
-      Remove-Item $ArmedFile -Force
-      Write-Host "removed $ArmedFile — launcher returns to unarmed (legacy local) behavior"
+if ($Retire) {
+  # Explicit admin decommission — the ONLY way back to legacy local
+  # execution. Removes the policy marker and the admission file; the
+  # launcher then observes "no policy file" = never deployed.
+  foreach ($f in @($PolicyFile, $ArmedFile)) {
+    if (Test-Path $f) {
+      if ($PSCmdlet.ShouldProcess($f, 'retire session-0 exec route (return to legacy)')) {
+        Remove-Item $f -Force
+      }
     }
-  } else { Write-Host 'not armed' }
+  }
+  Write-Host 'retired: boundary.json + armed.json removed — launcher returns to legacy local execution'
+  Write-Host 'note: ssh_config/known_hosts/bun.exe/secrets.env left in place; remove manually if unwanted'
+  return
+}
+
+if ($Disarm) {
+  # SAFE STOP, not legacy fallback: policy -> halted, admission removed.
+  # Exec routes refuse (exit 42) until re-armed or explicitly retired.
+  New-Item -ItemType Directory -Path $ExecDir -Force | Out-Null
+  $halted = [ordered]@{
+    version   = 1
+    state     = 'halted'
+    haltedUtc = (Get-Date).ToUniversalTime().ToString('o')
+    reason    = 'disarm via arm-session0.ps1 -Disarm'
+  }
+  if ($PSCmdlet.ShouldProcess($PolicyFile, 'write halted boundary policy (safe stop)')) {
+    $halted | ConvertTo-Json | Set-Content $PolicyFile -Encoding utf8
+    # The halted marker must be just as tamper-resistant as the armed
+    # one: write only by SYSTEM/Admins, read by everyone else. Without
+    # this a first-run -Disarm on a default-ACL directory could leave a
+    # user-deletable policy file (delete -> "legacy" -> bypass).
+    $pacl = Get-Acl $PolicyFile
+    $pacl.SetAccessRuleProtection($true, $false)
+    foreach ($r in @($pacl.Access)) { $pacl.RemoveAccessRule($r) | Out-Null }
+    foreach ($who in @('NT AUTHORITY\SYSTEM', 'BUILTIN\Administrators')) {
+      $pacl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule(
+        $who, 'FullControl', 'None', 'None', 'Allow')))
+    }
+    $pacl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule(
+      'NT AUTHORITY\Authenticated Users', 'ReadAndExecute', 'None', 'None', 'Allow')))
+    Set-Acl $PolicyFile $pacl
+  }
+  if (Test-Path $ArmedFile) {
+    if ($PSCmdlet.ShouldProcess($ArmedFile, 'remove admission file (safe stop)')) {
+      Remove-Item $ArmedFile -Force
+    }
+  }
+  Write-Host "halted: $PolicyFile state=halted — exec routes now REFUSE (exit 42), no legacy fallback"
+  Write-Host '  re-arm: .\arm-session0.ps1 <same args>   retire to legacy: .\arm-session0.ps1 -Retire'
   return
 }
 
@@ -156,11 +217,25 @@ if ($PSCmdlet.ShouldProcess($BunTarget, 'stage bun.exe for svc-agent')) {
   Copy-Item -LiteralPath $BunExe -Destination $BunTarget -Force
 }
 
-# svc-agent + SYSTEM + Administrators only on everything under ExecDir.
+# Trusted-policy ACL: the admission/policy material must NOT be writable
+# by the interactive user — a session-1 process that could rewrite
+# armed.json/ssh_config could redirect the "trusted" route (e.g. via a
+# crafted ssh_config PermitLocalCommand). Grants:
+#   SYSTEM / Administrators : FullControl (provisioning + admin ops)
+#   svc-agent                : ReadAndExecute (remote entry reads
+#                              armed.json/boundary.json/secrets.env)
+#   interactive user        : ReadAndExecute only (launcher + local ssh
+#                              read the files; cannot modify them)
 $acl = Get-Acl $ExecDir
 $acl.SetAccessRuleProtection($true, $false)
 foreach ($r in @($acl.Access)) { $acl.RemoveAccessRule($r) | Out-Null }
-foreach ($who in @("*$($user.SID.Value)", 'NT AUTHORITY\SYSTEM', 'BUILTIN\Administrators', "*$([Security.Principal.WindowsIdentity]::GetCurrent().User.Value)")) {
+$rxRule = New-Object System.Security.AccessControl.FileSystemAccessRule(
+  "*$($user.SID.Value)", 'ReadAndExecute', 'ContainerInherit,ObjectInherit', 'None', 'Allow')
+$acl.AddAccessRule($rxRule)
+$userRule = New-Object System.Security.AccessControl.FileSystemAccessRule(
+  "*$([Security.Principal.WindowsIdentity]::GetCurrent().User.Value)", 'ReadAndExecute', 'ContainerInherit,ObjectInherit', 'None', 'Allow')
+$acl.AddAccessRule($userRule)
+foreach ($who in @('NT AUTHORITY\SYSTEM', 'BUILTIN\Administrators')) {
   $rule = New-Object System.Security.AccessControl.FileSystemAccessRule(
     $who, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow')
   $acl.AddAccessRule($rule)
@@ -210,6 +285,19 @@ if ($PSCmdlet.ShouldProcess($ArmedFile, 'write armed.json admission file')) {
   $armed | ConvertTo-Json | Set-Content $ArmedFile -Encoding utf8
 }
 
+# Deployment policy marker: distinguishes "never deployed" (file absent
+# -> legacy local exec) from "deployed". state=armed requires a valid
+# armed.json or the launcher refuses exec routes (fail closed).
+$policy = [ordered]@{
+  version   = 1
+  state     = 'armed'
+  armedUtc  = (Get-Date).ToUniversalTime().ToString('o')
+  identity  = $IdentityName
+}
+if ($PSCmdlet.ShouldProcess($PolicyFile, 'write boundary.json policy (state=armed)')) {
+  $policy | ConvertTo-Json | Set-Content $PolicyFile -Encoding utf8
+}
+
 Write-Host ''
 Write-Host "armed: $ArmedFile"
 Write-Host "  alias=$SshAlias user=$IdentityName sid=$sid"
@@ -220,4 +308,5 @@ Write-Host 'NEXT:'
 Write-Host "  1. verify route: ssh -F `"$SshConfig`" $SshAlias `"`"$BunTarget`" `"`"$remoteEntry`" ping`"`""
 Write-Host '  2. certify: .\certify-session0.ps1 -User svc-agent -BoundaryIdentity svc-agent -SshKey <agent-key>'
 Write-Host '  3. dotfiles launcher picks this up automatically on win32 exec routes (no env flag)'
-Write-Host '  4. disarm: .\arm-session0.ps1 -Disarm'
+Write-Host '  4. safe stop (exec refuses, NO legacy fallback): .\arm-session0.ps1 -Disarm'
+Write-Host '  5. retire to legacy local exec (admin decommission): .\arm-session0.ps1 -Retire'

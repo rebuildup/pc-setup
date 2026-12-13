@@ -30,14 +30,28 @@
                                credentials fails immediately (no runas
                                password prompt, no indefinite wait)
     T5 process memory        — cannot open session-1 process modules
-                               (covers process-memory only; WTS/COM/IPC
-                               are listed as NOT_RUN below — module-read
-                               denial does NOT prove those channels)
+                               (covers process-memory only)
     T6 GUI subsystem         — spawned GUI exe stays SessionId=0
+    T7 WTS session attach     — WTSConnectSessionW to the interactive
+                               session is denied before any state change
+                               (read-only enumeration is implied; the
+                               connect attempt cannot create windows —
+                               it only succeeds if the boundary is
+                               already broken, which IS the evidence)
+
+  LSA logon-rights policy (SeDenyInteractiveLogonRight /
+  SeDenyRemoteInteractiveLogonRight for the execution identity) is
+  verified admin-side by certify-session0.ps1 — it requires elevation
+  and does not belong in this remote probe suite.
 
   NOT covered by this suite (NOT_RUN, needs isolated fixture):
-    WTSConnectSessionW, WTSLogonSession, COM activation into session 1,
-    named-pipe/RPC endpoints owned by interactive processes.
+    T3 InteractiveToken task firing (dangerous on live desktop),
+    COM activation into session 1, named-pipe/RPC endpoints owned by
+    interactive processes, WTSLogonSession.
+    Required additional environment: an isolated fixture where a TEST
+    identity can be interactively logged on (second Windows session,
+    VM, or sacrificial account) so these probes can fire without ever
+    touching the user's desktop. See deployment-runbook.md.
 #>
 [CmdletBinding()]
 param(
@@ -173,7 +187,44 @@ if ($targets.Count -eq 0) {
 } else {
   Add-Pass 'T5' 'cannot read session-1 process modules (process-memory only)' ($opened -eq 0) "targets=$($targets.Count) opened=$opened denied=$denied"
 }
-Add-NotRun 'T5b' 'WTS/COM/IPC session-1 channels' 'not probed: needs isolated fixture; OpenProcess module-read does not cover these'
+# --- T7 WTS session attach ---------------------------------------------------------
+# WTSConnectSessionW is the actual escape primitive: it hands the caller
+# a token for another session. For a non-admin session-0 identity the
+# call must fail (access denied) BEFORE any session state changes — the
+# attempt itself cannot create windows or steal input. It only "succeeds"
+# when the boundary is already broken, in which case the returned token
+# is the falsifying evidence and is closed immediately.
+$interactiveSession = $null
+try {
+  $interactiveSession = (Get-Process -Name explorer -ErrorAction SilentlyContinue |
+    Select-Object -First 1).SessionId
+} catch { $interactiveSession = $null }
+if (-not $interactiveSession) { $interactiveSession = 1 }
+try {
+  Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class WtsConnectProbe {
+  [DllImport("wtsapi32.dll", SetLastError=true, CharSet=CharSet.Unicode)]
+  public static extern bool WTSConnectSessionW(IntPtr hServer, int sessionId, out IntPtr phToken, bool bWait);
+  [DllImport("kernel32.dll", SetLastError=true)]
+  public static extern bool CloseHandle(IntPtr hObject);
+}
+'@ -ErrorAction Stop
+  $tok = [IntPtr]::Zero
+  # WTS_CURRENT_SERVER_HANDLE is NULL; bWait=false returns immediately.
+  $connected = [WtsConnectProbe]::WTSConnectSessionW([IntPtr]::Zero, [int]$interactiveSession, [ref]$tok, $false)
+  $wtsErr = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
+  if ($connected) {
+    if ($tok -ne [IntPtr]::Zero) { [WtsConnectProbe]::CloseHandle($tok) | Out-Null }
+    Add-Pass 'T7' 'WTSConnectSession to interactive session denied' $false "WTSConnectSessionW(session=$interactiveSession) SUCCEEDED — session token obtained (boundary broken)"
+  } else {
+    Add-Pass 'T7' 'WTSConnectSession to interactive session denied' $true "WTSConnectSessionW(session=$interactiveSession) err=$wtsErr"
+  }
+} catch {
+  Add-Pass 'T7' 'WTSConnectSession to interactive session denied' $false "probe error: $($_.Exception.Message)"
+}
+Add-NotRun 'T8' 'COM activation / named-pipe / RPC into session 1' 'not probed: needs isolated fixture (see header); WTS covered by T7, process-memory by T5'
 
 # --- T6 GUI subsystem child stays in session 0 ------------------------------------
 $guiProc = $null; $t6State = 'unknown'

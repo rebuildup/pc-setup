@@ -277,6 +277,50 @@ if ($BoundaryIdentity) {
     AssertBoundary $false 'execution identity' "cannot resolve SID for $BoundaryIdentity"
   } else {
     AssertBoundary ($remoteSid -eq $expectedSid) 'execution identity (SID)' "remote sid=$remoteSid expected=$expectedSid ($BoundaryIdentity) whoami=$whoami"
+
+    # --- OS policy assertions (admin-side, no desktop probes) -------------------
+    # provision-identity.ps1 enforces the boundary via LSA account rights:
+    # the execution identity must be DENIED interactive + remote
+    # interactive logon, and absent from the corresponding allow rights.
+    # secedit export requires elevation — an unreadable policy is a
+    # boundary failure, not a skip.
+    $infFile = Join-Path $env:TEMP ("secedit-ur-{0}.inf" -f $PID)
+    & secedit.exe /export /areas USER_RIGHTS /cfg $infFile /quiet 2>$null | Out-Null
+    $infOk = ($LASTEXITCODE -eq 0) -and (Test-Path -LiteralPath $infFile)
+    if (-not $infOk) {
+      AssertBoundary $false 'LSA logon-rights policy' "secedit /export USER_RIGHTS failed (exit=$LASTEXITCODE) — run elevated"
+    } else {
+      try {
+        $inf = Get-Content -LiteralPath $infFile -Raw
+        $sidEsc = [regex]::Escape($expectedSid)
+        foreach ($pair in @(
+          @{ Right = 'SeDenyInteractiveLogonRight';      Want = $true  },
+          @{ Right = 'SeDenyRemoteInteractiveLogonRight'; Want = $true  },
+          @{ Right = 'SeInteractiveLogonRight';          Want = $false },
+          @{ Right = 'SeRemoteInteractiveLogonRight';    Want = $false }
+        )) {
+          $m = [regex]::Match($inf, "(?m)^$($pair.Right)\s*=\s*(.*)$")
+          $rhs = if ($m.Success) { $m.Groups[1].Value } else { '' }
+          $present = ($rhs -match $sidEsc)
+          AssertBoundary (($present -eq $pair.Want)) "LSA right $($pair.Right)" "sid present=$present (expected $($pair.Want)) rhs=$($rhs.Substring(0, [Math]::Min(120, $rhs.Length)))"
+        }
+      } finally {
+        Remove-Item -LiteralPath $infFile -Force -ErrorAction SilentlyContinue
+      }
+    }
+
+    # Privileged-group exclusion: the execution identity must not be a
+    # member of Administrators or Remote Desktop Users (both would
+    # re-open session-1 primitives regardless of LSA deny rights).
+    foreach ($grp in @('Administrators', 'Remote Desktop Users')) {
+      try {
+        $member = Get-LocalGroupMember -Group $grp -ErrorAction Stop |
+          Where-Object { $_.SID.Value -eq $expectedSid }
+        AssertBoundary ($null -eq $member) "not in $grp" $(if ($member) { "member: $($member.Name)" } else { 'clean' })
+      } catch {
+        AssertBoundary $false "not in $grp" "cannot enumerate $grp : $($_.Exception.Message)"
+      }
+    }
   }
   AssertBoundary ($sessionId -eq '0') 'session-0' "SessionId=$sessionId"
   if ($null -eq $elevAdmin) {
