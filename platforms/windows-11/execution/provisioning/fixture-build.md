@@ -91,6 +91,35 @@ here is fixture evidence only and must be bound to the production host's
 read-only facts (identity SID, LSA policy, sshd session-0) before it can
 inform the production verdict. It does not certify production by itself.
 
+## Production equivalence binding
+
+Fixture PASS only informs production if the fixture posture provably
+matches the production `svc-agent` posture on every boundary-relevant
+axis. Collect these read-only facts on BOTH sides and record the mapping
+in the certification evidence:
+
+| Axis | Fixture (`agent`) | Production (`svc-agent`) | Check |
+|---|---|---|---|
+| Account type | standard user (Users) | standard user | `Get-LocalUser` / `whoami /groups` |
+| Admin group membership | none | none | `whoami /groups` — no Administrators |
+| Token elevation | non-elevated | non-elevated | `whoami /groups` integrity level Medium |
+| Session | sshd logon → session 0 | sshd logon → session 0 | probe `SessionId` |
+| LSA deny rights | `SeDeny{,Remote}InteractiveLogonRight` contains agent SID | same for svc-agent SID | `secedit /export USER_RIGHTS` |
+| Allow rights | no interactive/remote allow | same | same export |
+| Privileged groups | none | none | group membership diff |
+| sshd auth | pubkey, authorized_keys | pubkey, authorized_keys | `sshd_config` + key path |
+| Filesystem access | `C:\fixture` RW + profile | ExecDir staging + dotfiles RX grant + workspace paths | ACL comparison |
+
+Known ACCEPTED differences (record, do not treat as failures):
+- Different SIDs/SAM names (agent vs svc-agent) — compare by role, not value.
+- Fixture has a real interactive `fixture` admin session; production
+  interactive user is `basic`. Both serve as the "victim" session-1.
+- Fixture runs Windows 11 client on QEMU/TCG; production is the same OS
+  build on physical hardware — CPU/firmware differences do not affect the
+  session/token/LSA primitives under test.
+- Fixture lacks domain/AzureAD join, EDR, and production task inventory —
+  none of the T3/T8 probes depend on those.
+
 Timing under TCG: POST ~1 min, boot to setup ~15 min, unattended install
 ~30–60 min.
 
