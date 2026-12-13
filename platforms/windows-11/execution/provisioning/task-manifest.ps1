@@ -53,12 +53,20 @@ foreach ($line in (Get-Content $TaskListFile)) {
 }
 if ($names.Count -eq 0) { throw "no task names parsed from $TaskListFile" }
 
+# Enumerate once: per-name Get-ScheduledTask -TaskName re-scans the whole
+# store each call (~seconds × hundreds of tasks). Match by TaskName,
+# case-insensitive, across all paths.
+$allTasks = @{}
+Get-ScheduledTask -ErrorAction SilentlyContinue | ForEach-Object {
+  $allTasks[$_.TaskName.ToLowerInvariant()] = $_
+}
+
 $tasks = New-Object System.Collections.Generic.List[object]
 $missingBackup = New-Object System.Collections.Generic.List[string]
 $missingTask = New-Object System.Collections.Generic.List[string]
 
 foreach ($name in $names) {
-  $t = Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue
+  $t = $allTasks[$name.ToLowerInvariant()]
   $action = if ($t -and $t.Actions) { $t.Actions[0] } else { $null }
   $target = if ($action) { $action.Execute } else { '' }
   $targetExists = if ($target -and (Test-Path -LiteralPath $target -ErrorAction SilentlyContinue)) { $true } else { $false }
@@ -92,7 +100,7 @@ $manifest = [ordered]@{
   generatedUtc   = (Get-Date).ToUniversalTime().ToString('o')
   host           = $env:COMPUTERNAME
   taskCount      = $tasks.Count
-  tasks          = @($tasks)
+  tasks          = $tasks.ToArray()
   warnings       = @{
     missingBackup = @($missingBackup)
     absentTasks   = @($missingTask)
