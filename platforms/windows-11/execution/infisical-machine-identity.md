@@ -15,8 +15,10 @@ failed to retrieve value from system keyring (logon session does not exist)
 Interactive user login stores the Infisical session token in the
 Windows credential manager (DPAPI master key), which requires an
 interactive logon session. Session-0 sshd logons have no such session,
-so the keyring backend is unreachable. This blocks `DOTFILES_AGENT_SESSION0`
-relocation and any credentialed route under the execution identity.
+so the keyring backend is unreachable. This blocks the session-0 exec
+route (`boundary.json` = `armed` relocation via `agent-remote.ts`) and
+any credentialed route under the execution identity. The deprecated
+`DOTFILES_AGENT_SESSION0` opt-in is not part of the current design.
 
 ## Required Machine Identity (least privilege)
 
