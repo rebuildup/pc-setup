@@ -1,6 +1,7 @@
 @echo off
 setlocal
 set LOG=X:\apply-install.log
+wpeinit >nul 2>&1
 echo === apply-install start %DATE% %TIME% === > %LOG%
 rem --- locate install media (volume with sources\install.swm + autounattend.xml)
 set M=
@@ -16,7 +17,7 @@ echo media=%M% >> %LOG%
 echo media=%M%
 if "%M%"=="" goto :fail
 if exist "%M%\apply-done.flag" (
-  echo === apply-install SKIP (already applied) %TIME% === >> %LOG%
+  echo === apply-install SKIP - already applied %TIME% === >> %LOG%
   echo === SKIP already applied ===
   wpeutil reboot
   exit /b 0
@@ -29,7 +30,11 @@ rem --- partition + format target (disk 0 = ahci.0 target; media is disk 1)
 diskpart /s X:\dp-main.txt >> %LOG% 2>&1
 echo diskpart done %TIME% >> %LOG%
 echo diskpart done %TIME%
-if not exist W:\ echo DISKPART_FAILED >> %LOG% & goto :fail
+if not exist W:\ (
+  echo DISKPART_FAILED >> %LOG%
+  echo DISKPART_FAILED
+  goto :fail
+)
 copy /y X:\apply-install.log W:\apply-install.log >nul 2>&1
 rem --- apply Windows 11 Pro (index 6) from split WIM
 set SWM1=%M%\sources\install.swm
