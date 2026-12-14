@@ -119,7 +119,10 @@
       <RunSynchronous>
         <RunSynchronousCommand wcm:action="add">
           <Order>1</Order>
-          <Path>powershell.exe -NoProfile -ExecutionPolicy Bypass -EncodedCommand __FIXTURE_SETUP_ENCODED__</Path>
+          <!-- Path is limited to 259 chars, so the script cannot be inlined as
+               an EncodedCommand; it ships as fixture-setup.ps1 at the media
+               root and is located by drive-letter scan instead. -->
+          <Path>cmd.exe /c for %d in (C D E F G H I J K L M N O P Q R S T U V W Y Z) do @if exist %d:\fixture-setup.ps1 powershell.exe -NoProfile -ExecutionPolicy Bypass -File %d:\fixture-setup.ps1</Path>
         </RunSynchronousCommand>
       </RunSynchronous>
     </component>

@@ -21,9 +21,8 @@ is reproducible and reusable for regression runs:
   all-users Startup-folder VBS launcher (account-independent — the
   `fixture` account does not exist yet at the specialize pass);
   sshd firewall rule.
-- `fixture/build-iso.py` — injects the script as an EncodedCommand
-  and writes plain ISO9660 `unattend.iso` (requires `pycdlib`). Verifies
-  the round-trip before finishing.
+- `fixture/build-iso.py` — writes plain ISO9660 `unattend.iso` carrying
+  `AUTOUNATTEND.XML;1` + `fixture-setup.ps1;1` (requires `pycdlib`).
 - `fixture/gen-key.sh` — throwaway ssh keypair; private key stays
   operator-local, `agent.pub` is tracked. Re-run + rebuild ISO
   after rotation.
@@ -71,9 +70,13 @@ under test, so `install-manual.qcow2` skips windowsPE entirely:
   W:\Windows /s S: /f UEFI`, and copies `autounattend.xml` to
   `W:\Windows\Panther\unattend.xml`.
 - The `autounattend.xml` placed on the media root and in `Panther\` is
-  regenerated from the committed `setup.ps1` (same UTF-16LE
-  EncodedCommand step as `build-iso.py`) — it is NOT the stale
-  `unattend3.iso` payload.
+  the committed `autounattend.xml` template verbatim — it is NOT the
+  stale `unattend3.iso` payload. Its specialize `RunSynchronousCommand`
+  does NOT inline setup.ps1: `Path` is capped at 259 characters, so an
+  `-EncodedCommand` payload (~23 KB) makes Setup reject the whole answer
+  file ("could not parse or process ... for pass [specialize]"). Instead
+  the template scans drive letters for `fixture-setup.ps1`, which must
+  sit at the media root (a copy of the committed `setup.ps1`).
 - Progress evidence: `X:\apply-install.log` mirrored to
   `W:\apply-install.log` + `W:\dism-apply.log` + `W:\apply-status.txt`
   (readable post-boot), and console echo is visible via screendump+OCR.
@@ -93,7 +96,8 @@ sudo mkfs.vfat -F 32 /dev/loopNp1
 sudo mount /dev/loopNp1 mnt
 cp -a /path/to/iso-src/. mnt/              # swm-split media contents
 cp boot-manual.wim mnt/sources/boot.wim     # startnet patched, both idx
-cp autounattend-manual.xml mnt/autounattend.xml
+cp autounattend.xml mnt/autounattend.xml    # committed template, verbatim
+cp setup.ps1 mnt/fixture-setup.ps1          # picked up by specialize scan
 sync && sudo umount mnt && sudo losetup -d /dev/loopN
 # then on Windows: qemu-img convert -f raw -O qcow2 media.raw install-manual.qcow2
 # (format=raw also works directly; qcow2 is only for snapshot support)
@@ -235,11 +239,13 @@ a full reinstall.
   shows the OVMF boot screen. Progress is observed via QEMU monitor
   `info blockstats` (hd0 = install target, hd1 = install media, cd1 =
   unattend.iso) and `info registers` (RIP movement = guest alive).
-- `setup.ps1` is embedded as an `EncodedCommand` inside
-  `autounattend.xml` on `unattend.iso` — editing the standalone file does
-  NOT change what the guest runs. Regenerate the ISO after editing:
-  `pycdlib` `iso.new()` + `add_file(..., iso_path='/AUTOUNATTEND.XML;1')`
-  reproduces the original plain-ISO9660 layout (no Joliet/UDF).
+- `setup.ps1` ships as `fixture-setup.ps1` at the media root (copy of
+  the committed `setup.ps1`); the specialize `RunSynchronousCommand`
+  scans drive letters for it because `Path` is capped at 259 chars —
+  an inlined `-EncodedCommand` (~23 KB) makes Setup reject the answer
+  file for the whole specialize pass. Editing `setup.ps1` therefore
+  requires re-copying it onto the media (and rebuilding the ISO for the
+  unattend-cd path).
 - Hot-swap the answer ISO on a running VM via the monitor:
   `change cd1 D:/work/vm/unattend2.iso` (cd1 = `/machine/peripheral-anon/
   device[2]`). Safe while Windows Setup is still in the windowsPE phase —
