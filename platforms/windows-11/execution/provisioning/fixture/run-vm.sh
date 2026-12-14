@@ -24,9 +24,9 @@ exec "$QEMU" \
   -drive file="$VM_DIR/disk.qcow2",if=none,id=hd0,format=qcow2 -device ich9-ahci,id=ahci -device ide-hd,drive=hd0,bus=ahci.0 \
   -drive file="$VM_DIR/install.qcow2",if=none,id=hd1,format=qcow2 -device ide-hd,drive=hd1,bus=ahci.3 \
   -drive file="$VM_DIR/unattend.iso",if=none,id=cd1,media=cdrom -device ide-cd,drive=cd1,bus=ahci.2 \
-  -netdev user,id=n0,hostfwd=tcp:127.0.0.1:$SSH_PORT-:22 -device e1000,netdev=n0 \
+  -netdev user,id=n0,hostfwd=tcp:127.0.0.1:"$SSH_PORT"-:22 -device e1000,netdev=n0 \
   -display none \
-  -monitor tcp:127.0.0.1:$MON_PORT,server=on,wait=off \
-  -serial tcp:127.0.0.1:$SER_PORT,server=on,wait=off \
+  -monitor tcp:127.0.0.1:"$MON_PORT",server=on,wait=off \
+  -serial tcp:127.0.0.1:"$SER_PORT",server=on,wait=off \
   -debugcon file:"$VM_DIR/debug.log" -global isa-debugcon.iobase=0x402 \
   -boot order=d
