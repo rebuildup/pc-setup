@@ -80,6 +80,11 @@ param(
   [string]$HostKeyLine = '',
   [string]$KnownHostsSource = "$env:USERPROFILE\.ssh\known_hosts",
   [string]$SecretsEnvFile = '',
+  # Probe scripts certify-session0.ps1 runs inside session 0 via ssh.
+  # Staged under $ExecDir\probes (RX for svc-agent) so the remote side
+  # never reads the interactive user's tree. '' = auto-detect
+  # ..\probes next to this script; 'none' = skip staging.
+  [string]$ProbesDir = '',
   [switch]$Disarm,
   [switch]$Retire,
   # Production arming: only with a passing certify-session0 verdict.
@@ -272,6 +277,31 @@ if ($PSCmdlet.ShouldProcess($KnownHosts, 'write pinned known_hosts')) {
 
 if ($PSCmdlet.ShouldProcess($BunTarget, 'stage bun.exe for svc-agent')) {
   Copy-Item -LiteralPath $BunExe -Destination $BunTarget -Force
+}
+
+# Stage the certification probe scripts. certify-session0.ps1 executes
+# these inside session 0 over ssh; keeping a stale copy here would run
+# outdated boundary checks, so re-stage on every arm run (idempotent).
+if ($ProbesDir -ne 'none') {
+  if (-not $ProbesDir) {
+    $ProbesDir = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\probes'))
+  }
+  $probeFiles = @('session0.ps1', 'boundary-tests.ps1')
+  $missing = @($probeFiles | Where-Object { -not (Test-Path -LiteralPath (Join-Path $ProbesDir $_)) })
+  if ($missing) {
+    Write-Warning "probe scripts not found in $ProbesDir (missing: $($missing -join ', ')) — certification will use whatever is already staged"
+  } else {
+    $probeTarget = Join-Path $ExecDir 'probes'
+    if ($PSCmdlet.ShouldProcess($probeTarget, 'stage session-0 probe scripts')) {
+      New-Item -ItemType Directory -Path $probeTarget -Force | Out-Null
+      foreach ($pf in $probeFiles) {
+        Copy-Item -LiteralPath (Join-Path $ProbesDir $pf) -Destination (Join-Path $probeTarget $pf) -Force
+      }
+      # svc-agent reads them over ssh; ensure RX explicitly (the dir may
+      # predate the ExecDir ACL hardening below).
+      & icacls.exe $probeTarget /grant "${IdentityName}:(OI)(CI)RX" /T /Q | Out-Null
+    }
+  }
 }
 
 # Trusted-policy ACL: the admission/policy material must NOT be writable

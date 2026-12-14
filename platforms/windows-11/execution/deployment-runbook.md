@@ -71,7 +71,9 @@ Verify: `ssh -i ~\.ssh\id_agent_exec svc-agent@127.0.0.1 "whoami /groups"`
 ```powershell
 # 0. Stage the probe scripts where the execution identity can read them.
 #    svc-agent has no access under C:\Users\rebui — ProgramData staging
-#    is ACL'd RX for svc-agent. Re-copy whenever probes change:
+#    is ACL'd RX for svc-agent. arm-session0.ps1 re-stages them
+#    automatically on every run; re-copy manually only when certifying
+#    without re-running arm:
 Copy-Item .\probes\session0.ps1,.\probes\boundary-tests.ps1 `
   C:\ProgramData\pc-setup\exec-identity\probes\ -Force
 
