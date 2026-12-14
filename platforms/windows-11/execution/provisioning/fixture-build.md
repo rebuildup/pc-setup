@@ -125,6 +125,14 @@ Known ACCEPTED differences (record, do not treat as failures):
   operator hardening). sshd is only the session-0 token delivery
   mechanism; the probes exercise OS session/token primitives, not sshd
   policy.
+- The RUNNING fixture's `agent` is a member of `Remote Desktop Users`
+  (the original `setup.ps1` added it; removed in the committed version
+  for future builds). This does not weaken the T3/T8 evidence: agent
+  still holds `SeDeny{,Remote}InteractiveLogonRight`, is non-admin,
+  non-elevated, and session-0 — the axes the escape probes exercise.
+  RDP group membership alone cannot mint an interactive or cross-session
+  token while the LSA deny rights stand, which is itself part of the
+  certified posture.
 
 Timing under TCG: POST ~1 min, boot to setup ~15 min. The windowsPE
 compatibility/appraiser scan is the long pole — in the 2026-12 build it

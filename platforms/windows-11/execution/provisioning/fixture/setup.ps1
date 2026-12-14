@@ -26,7 +26,6 @@ Start-Service sshd
 if (-not (Get-LocalUser -Name agent -ErrorAction SilentlyContinue)) {
   $pw = -join ((48..57)+(65..90)+(97..122) | Get-Random -Count 24 | ForEach-Object {[char]$_})
   New-LocalUser -Name agent -Password (ConvertTo-SecureString $pw -AsPlainText -Force) -PasswordNeverExpires -AccountNeverExpires | Out-Null
-  Add-LocalGroupMember -Group 'Remote Desktop Users' -Member agent -ErrorAction SilentlyContinue
   # ssh password auth stays enabled but we use the key; record nothing.
 }
 $agentSidObj = (Get-LocalUser agent).SID
