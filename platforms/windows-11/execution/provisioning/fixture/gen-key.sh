@@ -4,7 +4,7 @@
 # committed); only agent.pub is tracked.
 #
 # After rotating the key you MUST rebuild the answer ISO:
-#   python3 build-answer-iso.py
+#   python3 build-iso.py
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -27,4 +27,4 @@ print("patched pubkey into setup.ps1")
 PY
 
 cp "$KEY.pub" "$HERE/agent.pub"
-echo "done. Rebuild the ISO: python3 $HERE/build-answer-iso.py"
+echo "done. Rebuild the ISO: python3 $HERE/build-iso.py"
