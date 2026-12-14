@@ -60,7 +60,7 @@ under test, so `install-manual.qcow2` skips windowsPE entirely:
 
 - Same FAT32 media layout as `install.qcow2`, but `sources/boot.wim` has
   `Windows\System32\startnet.cmd` replaced (both indexes) with
-  `fixture/apply-install.cmd` via `wimlib-imagex update <wim> <idx>
+  `fixture/manual/apply-install.cmd` via `wimlib-imagex update <wim> <idx>
   --command="add apply-install.cmd \Windows\System32\startnet.cmd"`.
   `startnet.cmd` runs before the WinPE shell, so `setup.exe` (and the
   compat scan) never launches; the script ends in `wpeutil reboot`.
@@ -79,7 +79,7 @@ under test, so `install-manual.qcow2` skips windowsPE entirely:
   (readable post-boot), and console echo is visible via screendump+OCR.
 - First post-apply boot runs specialize (`setup.ps1` → sshd) →
   oobeSystem (accounts/autologon) → the usual `fixture/run-tests.sh`
-  flow. `run-vm-manual.sh` attaches `install-manual.qcow2` as hd1 and no
+  flow. `fixture/manual/run-vm.sh` attaches `install-manual.qcow2` as hd1 and no
   unattend cd — the unattend reaches the guest through `Panther\`.
 
 Rebuild recipe (WSL2, no admin needed on host):
