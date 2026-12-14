@@ -17,7 +17,9 @@ is reproducible and reusable for regression runs:
 - `fixture/setup.ps1` — agent account + profile materialization
   (LogonUser+LoadUserProfile) + authorized_keys + LSA
   `SeDeny{,Remote}InteractiveLogonRight`; `C:\fixture` workdir; T8 marker
-  objects (named event, DACL'd pipe, session-1 ROT COM) via AtLogOn task;
+  objects (named event, DACL'd pipe, session-1 ROT COM) via an
+  all-users Startup-folder VBS launcher (account-independent — the
+  `fixture` account does not exist yet at the specialize pass);
   sshd firewall rule.
 - `fixture/build-iso.py` — injects the script as an EncodedCommand
   and writes plain ISO9660 `unattend.iso` (requires `pycdlib`). Verifies
@@ -157,6 +159,10 @@ accelerator; do not retry WHPX without a different OVMF build.
   `change cd1 D:/work/vm/unattend2.iso` (cd1 = `/machine/peripheral-anon/
   device[2]`). Safe while Windows Setup is still in the windowsPE phase —
   the file is only read again at specialize/oobeSystem, ~30+ min later.
+- `unattend3.iso` (built 2026-12-14, the image the running VM booted
+  from) additionally embeds the Startup-folder marker launch and the
+  DynamicUpdate/opt-in diagnostics skips — verified by decoding the
+  embedded EncodedCommand from the ISO itself.
 - The corrected ISO (`unattend2.iso`, built 2026-12-14) embeds the
   LoadUserProfile fix, so `agent`'s profile is materialized properly and
   pubkey ssh auth should work without the password fallback below.
