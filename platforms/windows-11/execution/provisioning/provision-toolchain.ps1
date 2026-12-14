@@ -66,7 +66,13 @@ param(
   [string[]]$GrantWritePaths = @(),
   # git safe.directory entries for the svc-agent global config so it can
   # operate on checkouts owned by the interactive user. Wildcards allowed.
-  [string[]]$GitSafeDirectories = @('C:/Users/*/src/*')
+  [string[]]$GitSafeDirectories = @('C:/Users/*/src/*'),
+  # Persistent headless herdr server for svc-agent (review/task routes
+  # default to the herdr executor). dotfiles herdr.ts auto-starts an
+  # ephemeral server per session; this task keeps workspaces/panes alive
+  # across execs and reboots. S4U logon = session 0, no password stored.
+  # '' disables.
+  [string]$HerdrServerTaskName = 'svc-agent-herdr'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -225,6 +231,30 @@ if ($GitSafeDirectories.Count -gt 0) {
   $sdCmd = "foreach(`$d in @($sdList)){ git config --global --add safe.directory `$d }; 'safe-dir-done'"
   $r = Invoke-Svc $sdCmd 60
   Write-Host "git safe.directory: $($r.Out.Trim())"
+}
+
+# --- 5d. persistent herdr server (optional) -------------------------------------
+# Registers an AtStartup S4U task running `herdr server` as svc-agent so
+# herdr workspaces/panes survive across session-0 execs and reboots.
+# Requires elevation (registering a task for another principal).
+if ($HerdrServerTaskName) {
+  $hp = Invoke-Svc "(Get-Command herdr -ErrorAction SilentlyContinue).Source"
+  $herdrExe = ($hp.Out -split "`n" | Where-Object { $_ -match '\.exe$' } | Select-Object -First 1).Trim()
+  if (-not $herdrExe -or -not (Test-Path -LiteralPath $herdrExe)) {
+    Write-Warning "herdr.exe not resolvable for $IdentityName — skipping herdr server task"
+  } elseif ($PSCmdlet.ShouldProcess($HerdrServerTaskName, "register AtStartup S4U task -> $herdrExe server")) {
+    $action = New-ScheduledTaskAction -Execute $herdrExe -Argument 'server'
+    $principal = New-ScheduledTaskPrincipal -UserId $IdentityName -LogonType S4U -RunLevel Limited
+    $trigger = New-ScheduledTaskTrigger -AtStartup
+    $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+      -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
+    Register-ScheduledTask -TaskName $HerdrServerTaskName -Action $action -Principal $principal `
+      -Trigger $trigger -Settings $settings -Force | Out-Null
+    Start-ScheduledTask -TaskName $HerdrServerTaskName -ErrorAction SilentlyContinue
+    Start-Sleep -Seconds 3
+    $st = Invoke-Svc "& '$herdrExe' status server" 30
+    Write-Host "herdr server task: $($st.Out.Trim() -replace '\s+',' ')"
+  }
 }
 
 # --- 6. verify -------------------------------------------------------------------

@@ -59,6 +59,7 @@ tool state inside that session:
 | DPAPI CurrentUser | ❌ `ProtectedData.Protect` → access denied over pubkey ssh logon (certify EXEMPT, structural) | pubkey logon never delivers a password → no master-key unwrap. **Do not rely on DPAPI for svc-agent** — all provisioned credentials use file/MI-injected paths |
 | WSL | ✅ Ubuntu noble imported per-identity via `wsl --import` (svc-agent registration); `wsl -e echo` → WSL-OK in certify | WSL interop preserved for the exec identity |
 | dotfiles repo read | ✅ `agent-remote.ts` readable after `icacls /grant svc-agent:(OI)(CI)RX` on `C:\Users\rebui\src\dotfiles` (22,762 files, 0 failures — codified as `-GrantReadPaths` in provision-toolchain.ps1) | remoteEntry reachable; arbitrary `C:\Users\rebui` paths remain denied — only explicitly granted repo trees |
+| herdr server (session-0) | ✅ `herdr server` headless starts in session-0; `workspace create` + ConPTY pane (`powershell.exe` in `w1:p1`) verified live 2026-12-14; dies with the ssh session unless persisted | dotfiles `herdr.ts` auto-starts an ephemeral server on `server_not_running` (commit a95faa6); durable workspaces need the `svc-agent-herdr` AtStartup S4U task (`-HerdrServerTaskName`, admin) |
 
 ## Open items
 
@@ -80,7 +81,7 @@ tool state inside that session:
 - Infisical secrets injection into session-0 exec is blocked on the
   keyring/logon-session limitation; Machine Identity provisioning is the
   tracked fix (dotfiles#357).
-- svc-agent toolchain parity is incomplete: gh/mise/infisical binaries
-  and gh auth must be provisioned (per-identity install or machine-wide
-  channel) before `-Activate`; WSL and DPAPI are documented unsupported
-  for this identity.
+- ~~svc-agent toolchain parity~~ resolved 2026-12-13/14: mise + gh + WSL
+  provisioned and verified by certify probes; git auth via gh helper;
+  herdr session-0 server verified (ephemeral auto-start + optional
+  `svc-agent-herdr` S4U task for persistence).
