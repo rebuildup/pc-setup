@@ -50,6 +50,59 @@ wimlib-imagex split sources\install.wim sources\install.swm 3800
 `autounattend.xml` needs `<ProductKey><Key></Key><WillShowUI>Never</WillShowUI>`
 or setup stops at the product-key page.
 
+## Manual apply — windowsPE bypass (2026-12-14)
+
+The retail-path install stalled >24h inside the windowsPE compatibility
+scan under TCG: single boot, all vCPUs busy, steady install-media reads,
+but zero writes to the target disk and no observable phase transition
+(#520 evidence). The compat scan is not part of the session-0 boundary
+under test, so `install-manual.qcow2` skips windowsPE entirely:
+
+- Same FAT32 media layout as `install.qcow2`, but `sources/boot.wim` has
+  `Windows\System32\startnet.cmd` replaced (both indexes) with
+  `fixture/apply-install.cmd` via `wimlib-imagex update <wim> <idx>
+  --command="add apply-install.cmd \Windows\System32\startnet.cmd"`.
+  `startnet.cmd` runs before the WinPE shell, so `setup.exe` (and the
+  compat scan) never launches; the script ends in `wpeutil reboot`.
+- `apply-install.cmd` then: locates the media volume, dumps
+  `list disk`/`list volume`, runs `diskpart` (GPT; 512 MiB FAT32 ESP `S:`,
+  16 MiB MSR, NTFS `W:`), `dism /Apply-Image` of index 6 (Windows 11 Pro)
+  from `install.swm`+`install2.swm`+`install3.swm`, `bcdboot
+  W:\Windows /s S: /f UEFI`, and copies `autounattend.xml` to
+  `W:\Windows\Panther\unattend.xml`.
+- The `autounattend.xml` placed on the media root and in `Panther\` is
+  regenerated from the committed `setup.ps1` (same UTF-16LE
+  EncodedCommand step as `build-iso.py`) — it is NOT the stale
+  `unattend3.iso` payload.
+- Progress evidence: `X:\apply-install.log` mirrored to
+  `W:\apply-install.log` + `W:\dism-apply.log` + `W:\apply-status.txt`
+  (readable post-boot), and console echo is visible via screendump+OCR.
+- First post-apply boot runs specialize (`setup.ps1` → sshd) →
+  oobeSystem (accounts/autologon) → the usual `fixture/run-tests.sh`
+  flow. `run-vm-manual.sh` attaches `install-manual.qcow2` as hd1 and no
+  unattend cd — the unattend reaches the guest through `Panther\`.
+
+Rebuild recipe (WSL2, no admin needed on host):
+
+```bash
+truncate -s 16G media.raw
+# MBR: type-0c partition at sector 2048 spanning the disk
+# (copy sector 0 from a known-good media image or sfdisk "2048,,0c,*")
+sudo losetup -fP --show media.raw          # -> /dev/loopN
+sudo mkfs.vfat -F 32 /dev/loopNp1
+sudo mount /dev/loopNp1 mnt
+cp -a /path/to/iso-src/. mnt/              # swm-split media contents
+cp boot-manual.wim mnt/sources/boot.wim     # startnet patched, both idx
+cp autounattend-manual.xml mnt/autounattend.xml
+sync && sudo umount mnt && sudo losetup -d /dev/loopN
+# then on Windows: qemu-img convert -f raw -O qcow2 media.raw install-manual.qcow2
+```
+
+Caveat: `apply-install.cmd` selects `disk 0` for partitioning — correct
+for the current QEMU layout (hd0 = ahci.0 target, hd1 = ahci.3 media).
+`list disk`/`list volume` output is captured to the log first; if disk
+numbering ever differs, adjust the `select disk` line before rebuilding.
+
 ## Run
 
 `fixture/run-vm.sh` (env-overridable `VM_DIR`/`QEMU`/ports):
