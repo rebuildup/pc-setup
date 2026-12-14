@@ -128,6 +128,21 @@ function WinWatch-Scan([string]$sinceIso) {
   $beats = New-Object System.Collections.Generic.List[datetime]
   $files = Get-ChildItem $WinWatchDir -Filter 'events-*.jsonl' -ErrorAction Stop |
     Where-Object { $_.LastWriteTimeUtc -ge ([DateTime]::Parse($sinceIso).ToUniversalTime().AddMinutes(-5)) }
+  if (-not $files) {
+    # The mtime pre-filter is only a rotation optimization — beat/event
+    # selection is gated by content timestamps below. An empty result is
+    # also the signature of a transient directory-enumeration miss (seen
+    # live: fresh heartbeat file invisible to Get-ChildItem for >90s), so
+    # fall back to every events file rather than report a vacuous window.
+    $files = @(Get-ChildItem $WinWatchDir -Filter 'events-*.jsonl' -ErrorAction Stop)
+    if (-not $files -and (WinWatch-Alive)) {
+      # Enumeration itself came back empty — one bounded retry covers a
+      # transient miss without masking a genuinely dead collector (which
+      # still fails on beats=0 below).
+      Start-Sleep -Seconds 35
+      $files = @(Get-ChildItem $WinWatchDir -Filter 'events-*.jsonl' -ErrorAction Stop)
+    }
+  }
   foreach ($f in $files) {
     $r.Files += $f.Name
     $fs = [IO.File]::Open($f.FullName, 'Open', 'Read', 'ReadWrite')
