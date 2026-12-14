@@ -64,7 +64,17 @@ param(
   # a logon password). Every exemption is recorded verbatim in the verdict
   # JSON and printed — nothing is silently skipped. Do NOT use this to
   # paper over a probe that should pass.
-  [string[]]$StructuralProbeExemptions = @()
+  [string[]]$StructuralProbeExemptions = @(),
+  # Path to boundary-tests.ps1 -FixtureMode output captured inside the
+  # isolated fixture VM (fixture-build.md). Fixture PASS results for the
+  # probes that are NOT_RUN on the production host (T3 InteractiveToken,
+  # T8 session-1 escape set) are bound into the BOUNDARY verdict ONLY
+  # after the live identity/LSA/session checks pass — the fixture proves
+  # the OS primitive denies the escape; production facts prove the
+  # identity posture matches the equivalence table. Any fixture FAIL or
+  # missing coverage keeps BOUNDARY uncertified. The file's SHA-256 is
+  # recorded in the verdict JSON.
+  [string]$FixtureResultFile = ''
 )
 
 if (-not $RemoteScript) {
@@ -79,6 +89,8 @@ $boundaryFailures = New-Object System.Collections.Generic.List[string]
 $credentialTable = New-Object System.Collections.Generic.List[string]
 $NOTES = New-Object System.Collections.Generic.List[string]
 $boundaryResults = New-Object System.Collections.Generic.List[object]
+$notRunProbes = New-Object System.Collections.Generic.List[object]
+$fixtureEvidence = $null
 
 function AssertExec([bool]$cond, [string]$name, [string]$detail) {
   if ($cond) { Write-Host "PASS  $name" -ForegroundColor Green }
@@ -309,29 +321,101 @@ if ($BoundaryIdentity -and (Test-Path -LiteralPath $BoundaryTestScript)) {
   $btArgs = if ($AllowInteractiveTaskProbe) { '-AllowInteractiveTaskProbe' } else { '' }
   $bt = Invoke-RemoteScript $BoundaryTestScript $btArgs
   $bt.Out | ForEach-Object { Write-Host "  boundary: $_" }
-  # Parse per-probe results for the machine-readable verdict.
+  # Parse per-probe results for the machine-readable verdict. Probe ids may
+  # carry a letter suffix (T8a..T8f fixture sub-probes, T1b style splits).
   foreach ($line in $bt.Out) {
-    if ($line -match '^\[(T\d+b?)\]\s+(PASS|FAIL|NOT_RUN):\s*(.+?)\s+—\s+(.*)$') {
-      $boundaryResults.Add([pscustomobject]@{ Probe = $Matches[1]; Result = $Matches[2]; Name = $Matches[3]; Detail = $Matches[4] })
+    if ($line -match '^\[(T\d+[a-z]?)\]\s+(PASS|FAIL|NOT_RUN):\s*(.+?)\s+—\s+(.*)$') {
+      $boundaryResults.Add([pscustomobject]@{ Probe = $Matches[1]; Result = $Matches[2]; Name = $Matches[3]; Detail = $Matches[4]; Source = 'live' })
     }
   }
   $btSummary = ($bt.Out | Where-Object { $_ -match 'boundary negative tests:' } | Select-Object -Last 1)
   # exit 0 = all executed probes passed and none NOT_RUN.
-  # exit 1 = a probe FAILed; exit 2 = NOT_RUN present (cannot certify).
+  # exit 1 = a probe FAILed; exit 2 = NOT_RUN present (cannot certify —
+  # unless -FixtureResultFile supplies bound fixture evidence for them).
   if ($bt.Exit -eq 0) {
     AssertBoundary $true 'boundary negative tests' "exit=0 $btSummary"
+  } elseif ($bt.Exit -eq 2 -and -not $FixtureResultFile) {
+    AssertBoundary $false 'boundary negative tests' "exit=2 (NOT_RUN probes present, no -FixtureResultFile) $btSummary"
   } elseif ($bt.Exit -eq 2) {
-    AssertBoundary $false 'boundary negative tests' "exit=2 (NOT_RUN probes present) $btSummary"
+    Write-Host "  boundary: NOT_RUN probes deferred pending fixture evidence: $btSummary" -ForegroundColor DarkYellow
   } else {
     AssertBoundary $false 'boundary negative tests' "exit=$($bt.Exit) $btSummary"
   }
   foreach ($r in $boundaryResults) {
-    if ($r.Result -ne 'PASS') {
-      AssertBoundary $false "probe:$($r.Probe)" "$($r.Result): $($r.Name) — $($r.Detail)"
+    if ($r.Result -eq 'FAIL') {
+      AssertBoundary $false "probe:$($r.Probe)" "FAIL: $($r.Name) — $($r.Detail)"
+    } elseif ($r.Result -eq 'NOT_RUN') {
+      $notRunProbes.Add($r)
     }
   }
 } elseif ($BoundaryIdentity) {
   AssertBoundary $false 'boundary negative tests' "script not found: $BoundaryTestScript"
+}
+
+# --- fixture-bound evidence for live NOT_RUN probes -------------------------------
+# The production host cannot run desktop-crossing probes (T3 InteractiveToken,
+# T8 session-1 escape set) — by policy they are NOT_RUN live. The isolated
+# fixture VM runs the same suite with -FixtureMode; a PASS there proves the
+# OS primitive denies the escape for an equivalent non-admin session-0
+# identity. This section binds that evidence: every live NOT_RUN probe must
+# be covered by fixture PASS results or BOUNDARY stays uncertified.
+if ($BoundaryIdentity -and $FixtureResultFile) {
+  if (-not (Test-Path -LiteralPath $FixtureResultFile)) {
+    AssertBoundary $false 'fixture evidence' "-FixtureResultFile not found: $FixtureResultFile"
+  } else {
+    $fxLines = Get-Content -LiteralPath $FixtureResultFile
+    $fxHash = (Get-FileHash -LiteralPath $FixtureResultFile -Algorithm SHA256).Hash
+    $fxResults = New-Object System.Collections.Generic.List[object]
+    foreach ($line in $fxLines) {
+      if ($line -match '^\[(T\d+[a-z]?)\]\s+(PASS|FAIL|NOT_RUN):\s*(.+?)\s+—\s+(.*)$') {
+        $fxResults.Add([pscustomobject]@{ Probe = $Matches[1]; Result = $Matches[2]; Name = $Matches[3]; Detail = $Matches[4] })
+      }
+    }
+    if ($fxResults.Count -eq 0) {
+      AssertBoundary $false 'fixture evidence' "no probe results parsed from $FixtureResultFile"
+    } else {
+      foreach ($r in $fxResults) {
+        $boundaryResults.Add([pscustomobject]@{ Probe = $r.Probe; Result = $r.Result; Name = $r.Name; Detail = $r.Detail; Source = 'fixture' })
+        Write-Host "  boundary(fixture): [$($r.Probe)] $($r.Result): $($r.Name) — $($r.Detail)"
+      }
+      # Any fixture FAIL is a boundary failure regardless of coverage.
+      foreach ($r in $fxResults) {
+        if ($r.Result -eq 'FAIL') {
+          AssertBoundary $false "fixture-probe:$($r.Probe)" "FAIL: $($r.Name) — $($r.Detail)"
+        }
+      }
+      $fixtureEvidence = [ordered]@{
+        file   = $FixtureResultFile
+        sha256 = $fxHash
+        probes = @($fxResults | ForEach-Object { $_ })
+      }
+      # Coverage rule: live 'T8' NOT_RUN is satisfied by fixture T8a..T8f
+      # all PASS (fixture emits the escape set as sub-probes); every other
+      # live NOT_RUN probe needs a same-id fixture PASS.
+      foreach ($nr in $notRunProbes) {
+        $covered = $false; $how = ''
+        if ($nr.Probe -eq 'T8') {
+          $need = @('T8a','T8b','T8c','T8d','T8e','T8f')
+          $got = @($fxResults | Where-Object { $need -contains $_.Probe })
+          $covered = ($got.Count -eq $need.Count) -and -not @($got | Where-Object { $_.Result -ne 'PASS' })
+          $how = 'fixture T8a-f'
+        } else {
+          $fx = @($fxResults | Where-Object { $_.Probe -eq $nr.Probe })
+          $covered = ($fx.Count -gt 0) -and ($fx[0].Result -eq 'PASS')
+          $how = "fixture $($nr.Probe)"
+        }
+        if ($covered) {
+          AssertBoundary $true "probe:$($nr.Probe) (fixture-bound)" "live NOT_RUN covered by $how PASS — equivalence per fixture-build.md"
+        } else {
+          AssertBoundary $false "probe:$($nr.Probe)" "live NOT_RUN and no fixture PASS coverage ($how) — BOUNDARY cannot certify"
+        }
+      }
+    }
+  }
+} elseif ($BoundaryIdentity -and $notRunProbes.Count -gt 0) {
+  foreach ($nr in $notRunProbes) {
+    AssertBoundary $false "probe:$($nr.Probe)" "NOT_RUN live and no -FixtureResultFile supplied — BOUNDARY cannot certify"
+  }
 }
 
 # --- BOUNDARY verdict inputs -------------------------------------------------------
@@ -456,7 +540,8 @@ $verdict = [ordered]@{
   execCompat     = @{ passed = ($execFailures.Count -eq 0); failures = @($execFailures)
                       structuralExemptions = @($execExemptions) }
   boundary       = @{ requested = [bool]$BoundaryIdentity; passed = ($boundaryFailures.Count -eq 0 -and [bool]$BoundaryIdentity);
-                     failures = @($boundaryFailures); probeResults = @($boundaryResults | ForEach-Object { $_ }) }
+                     failures = @($boundaryFailures); probeResults = @($boundaryResults | ForEach-Object { $_ })
+                     fixtureEvidence = $fixtureEvidence }
   observation    = @{ beats = $scanC.Beats; lastBeat = $scanC.LastBeat; maxBeatGapSec = $scanC.MaxBeatGapSec; files = @($scanC.Files); consoleEvents = $scanC.ConsoleEvents }
   notes          = @($NOTES)
 }

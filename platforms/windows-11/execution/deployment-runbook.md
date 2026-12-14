@@ -86,11 +86,21 @@ secedit /export /areas USER_RIGHTS /cfg $env:TEMP\ur-inf.inf /quiet
   -RemoteScript 'C:\ProgramData\pc-setup\exec-identity\probes\session0.ps1' `
   -BoundaryTestScript 'C:\ProgramData\pc-setup\exec-identity\probes\boundary-tests.ps1' `
   -UserRightsExport "$env:TEMP\ur-inf.inf" `
-  -StructuralProbeExemptions cred-dpapi
+  -StructuralProbeExemptions cred-dpapi `
+  -FixtureResultFile D:\work\vm\fixture-test-output.txt
 # BOUNDARY exit code 2 = not certified; 0 = certified.
 # verdict JSON: %LOCALAPPDATA%\pc-setup\winwatch\certify-verdict-*.json
 # production arm (step 2b) requires a verdict with boundary.passed=true.
 ```
+
+- `-FixtureResultFile` binds the isolated-fixture `boundary-tests.ps1
+  -FixtureMode` output (see `provisioning/fixture-build.md`) into the
+  verdict: live NOT_RUN probes (T3 InteractiveToken, T8 session-1 escape
+  set T8a–f) are satisfied only by fixture PASS coverage; any fixture
+  FAIL or missing coverage keeps BOUNDARY uncertified. The file's
+  SHA-256 and per-probe results are recorded under
+  `boundary.fixtureEvidence` in the verdict JSON. Omit the parameter and
+  the run behaves exactly as before (NOT_RUN = uncertified).
 
 - `-StructuralProbeExemptions cred-dpapi`: DPAPI CurrentUser is
   structurally unavailable to pubkey-ssh logons (no logon password is
@@ -104,8 +114,9 @@ secedit /export /areas USER_RIGHTS /cfg $env:TEMP\ur-inf.inf /quiet
   `secedit /export` and therefore requires an elevated shell.
 
 - SID-strict identity check, elevation probe required, boundary
-  negative tests (T1–T8; T3/WTSLogonSession/COM/IPC remain NOT_RUN
-  without an isolated fixture — see below), admin-side LSA
+  negative tests (T1–T8; T3/WTSConnectSessionW/COM/named-pipe/ROT
+  remain NOT_RUN on the live host — they are satisfied by fixture
+  evidence via `-FixtureResultFile`, see above), admin-side LSA
   logon-rights + privileged-group policy assertions (requires an
   elevated shell), WinWatch coverage of the whole window with
   heartbeat-gap check.
@@ -114,25 +125,23 @@ secedit /export /areas USER_RIGHTS /cfg $env:TEMP\ur-inf.inf /quiet
   file is later halted/corrupted, exec routes refuse; they never fall
   back to session-1.
 
-### Remaining NOT_RUN probes — required additional environment
+### Remaining NOT_RUN probes — isolated fixture (exists)
 
-T3 (InteractiveToken task firing), COM activation into session 1,
-named-pipe/RPC endpoints owned by interactive processes,
-WTSConnectSessionW / WTSLogonSession (state-mutating on success) cannot
-be exercised safely on the live desktop or live session state. They
-require an **isolated fixture**: a second interactive Windows session,
-a VM, or a sacrificial test account that can be logged on interactively
-while the probes fire — none of which may be created without owner
-approval. Until that fixture exists these stay NOT_RUN and BOUNDARY
-remains NOT CERTIFIED — by design, NOT_RUN is never counted as PASS.
+T3 (InteractiveToken task firing), WTSConnectSessionW /
+WTSQueryUserToken, COM ROT resolution, and user-owned named objects /
+named pipes into session 1 cannot be exercised safely on the live
+desktop. They run inside the QEMU fixture VM instead — see
+`provisioning/fixture-build.md` for build/run/test and the
+production-equivalence binding table. Fixture PASS output feeds
+`certify-session0.ps1 -FixtureResultFile`; until that file shows full
+coverage these stay NOT_RUN and BOUNDARY remains NOT CERTIFIED — by
+design, NOT_RUN is never counted as PASS, and fixture FAIL is a
+boundary failure.
 
-Fixture options (need owner pick):
-  a) Hyper-V/VMware VM with a test identity — cleanest isolation,
-     needs approval to create + Windows license/media.
-  b) Second local standard account + `tscon`/fast-user-switching —
-     uses the same OS install, still touches the real session manager;
-     needs approval and briefly switches the console session.
-  c) Cloud Windows VM (temporary) — external cost/approval.
+The fixture is disposable (loopback ssh, throwaway credentials, no
+production secrets) and committed under
+`platforms/windows-11/execution/provisioning/fixture/` for regression
+reuse.
 
 Staging the identity (step 1), staging the route (step 2a), and
 production arming (step 2b) are separate approvals; 2b cannot run

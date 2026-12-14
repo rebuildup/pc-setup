@@ -355,7 +355,7 @@ Write-Host "  bunPath=$BunTarget secretsEnv=$(if ($secretsTarget) { $secretsTarg
 Write-Host ''
 Write-Host 'NEXT:'
 Write-Host "  1. staging verify: .\certify-session0.ps1 -User $IdentityName -SshKey <agent-key>   (EXEC_COMPAT)"
-Write-Host "  2. boundary certify: .\certify-session0.ps1 -User $IdentityName -BoundaryIdentity $IdentityName -SshKey <agent-key>   (BOUNDARY; fixture probes may stay NOT_RUN)"
+Write-Host "  2. boundary certify: .\certify-session0.ps1 -User $IdentityName -BoundaryIdentity $IdentityName -SshKey <agent-key> -FixtureResultFile <fixture-test-output.txt>   (BOUNDARY; T3/T8 need fixture evidence)"
 Write-Host "  3. PRODUCTION arm (only after BOUNDARY PASSED): .\arm-session0.ps1 -Activate -VerdictFile <certify-verdict-*.json>"
 Write-Host '  4. safe stop (exec refuses, NO legacy fallback): .\arm-session0.ps1 -Disarm'
 Write-Host '  5. retire to legacy local exec (admin decommission): .\arm-session0.ps1 -Retire'
