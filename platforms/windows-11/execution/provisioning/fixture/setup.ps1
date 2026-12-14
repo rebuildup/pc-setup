@@ -148,12 +148,14 @@ public static class RotReg {
 }
 '@
 Set-Content C:\fixture\marker.ps1 -Value $marker -Encoding utf8
-$act = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument '-NoProfile -ExecutionPolicy Bypass -File C:\fixture\marker.ps1'
-$trg = New-ScheduledTaskTrigger -AtLogOn -User fixture
-Register-ScheduledTask -TaskName 'FixtureT8Marker' -Action $act -Trigger $trg -Force | Out-Null
-# Do NOT start it now: setup runs as SYSTEM in session 0; the
-# marker must run inside the interactive session, which the AtLogOn
-# trigger provides when 'fixture' auto-logs-on.
+# Launch at the interactive user's logon via the all-users Startup folder.
+# specialize runs BEFORE oobeSystem creates 'fixture', so a scheduled task
+# naming that account can fail registration; a Startup item has no account
+# dependency and always runs inside session 1 as the logged-on user.
+# wscript launcher keeps marker.ps1 windowless on the fixture desktop.
+$startupDir = "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\StartUp"
+$launcher = Join-Path $startupDir 'fixture-marker.vbs'
+Set-Content $launcher -Value 'CreateObject("Wscript.Shell").Run "powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\fixture\marker.ps1", 0, False' -Encoding ascii
 
 # --- firewall: allow ssh ----------------------------------------------------------
 New-NetFirewallRule -Name 'Fixture-SSH' -DisplayName 'Fixture SSH' -Enabled True -Direction Inbound -Protocol TCP -Action Allow -LocalPort 22 -ErrorAction SilentlyContinue | Out-Null

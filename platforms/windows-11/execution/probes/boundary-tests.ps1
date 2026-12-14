@@ -354,6 +354,11 @@ public static class WtsEscapeProbe {
 
   if ($targetSession -le 0) {
     Add-NotRun 'T8' 'session-1 escape primitives (WTS/object/pipe/COM)' "no interactive session for '$InteractiveUser' (target=$targetSession) — vacuous pass refused"
+  } elseif (-not ((Test-Path (Join-Path $FixtureDir 'marker.log')) -and ((Get-Content (Join-Path $FixtureDir 'marker.log') -Raw -ErrorAction SilentlyContinue) -match 'marker-ready'))) {
+    # Session exists but the session-1 marker objects may never have been
+    # created (e.g. FixtureT8Marker registration failed). Without them every
+    # probe below would pass vacuously — refuse instead.
+    Add-NotRun 'T8' 'session-1 escape primitives (WTS/object/pipe/COM)' "session $targetSession for '$InteractiveUser' exists but $FixtureDir\marker.log lacks 'marker-ready' — fixture marker objects absent, vacuous pass refused"
   } else {
     # T8a WTSConnectSessionW — the WinStation RPC escape primitive.
     try {
