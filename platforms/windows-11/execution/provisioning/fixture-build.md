@@ -165,6 +165,10 @@ a full reinstall.
 
 ## Operational notes (2026-12-13 build)
 
+- Long TCG installs compete with host use; lowering QEMU priority keeps
+  the host responsive without interrupting the guest:
+  `(Get-Process -Id <qemu-pid>).PriorityClass = 'BelowNormal'`
+
 - The guest has no usable display (`-display none`); the VGA surface still
   shows the OVMF boot screen. Progress is observed via QEMU monitor
   `info blockstats` (hd0 = install target, hd1 = install media, cd1 =
