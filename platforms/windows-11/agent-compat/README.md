@@ -98,12 +98,17 @@ trusted とする」(あるいは同等の baseline を保持する) 実装で�
    agent からは読めないため、配備と agent 利用は**経路分離**が必要。
 2. **agent がネイティブに読む必要のある設定は symlink 以外で提供する**。
    agent の tool shell が native API で読む対象は symlink を使えない。
-   - git: `GIT_CONFIG_GLOBAL=C:/Users/rebui/.dotfiles/home/git/gitconfig`
-     で managed 実 file (reparse point ではない) を直接指定可能。
-     managed gitconfig は `~/.gitconfig.local` を include するため
-     hooksPath / excludesFile / user identity も全て解決される
-     (2026-12-15 実測: `git status` / `git config` 正常)。
-     これは mitigation の迂回ではなく、git の正式な config 解決経路の利用。
+   - git: `GIT_CONFIG_GLOBAL` で deployment checkout 内の
+     managed 実 file または shim を直接指定可能。
+     - per-command: `GIT_CONFIG_GLOBAL=C:/Users/rebui/.dotfiles/home/git/gitconfig`
+     - 恒久化 (本機): user 環境変数 `GIT_CONFIG_GLOBAL` を
+       `C:\Users\rebui\.gitconfig.agent-shim` (実 file、
+       `[include] path = <checkout>/home/git/gitconfig` のみを持つ
+       machine-local shim) に設定済み。新規 logon / agent session
+       から有効。managed gitconfig は `~/.gitconfig.local` を
+       include するため hooksPath / excludesFile / user identity も
+       全て解決される (2026-12-15 実測: `git status` / `git config` 正常)。
+     いずれも mitigation の迂回ではなく、git の正式な config 解決経路の利用。
    - その他の agent 設定 (`.codex/AGENTS.md`、`.config/opencode/`、
      `.pi/agent/`、`.dsh`、`.config/agy`) は、読む agent 自体が
      mitigation 下にある場合に限り影響。Codex (ChatGPT app) は OFF で
