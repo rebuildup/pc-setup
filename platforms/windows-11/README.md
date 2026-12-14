@@ -235,6 +235,10 @@ pwsh -NoProfile -File platforms/windows-11/tests/testWatchdogContract.ps1
 
 Secret注入は `script/with-secrets.ps1`（`infisical.exe` をWindows nativeで起動）。`config/agents.toml` は全OS共通のsource of truth。引数の忠実な渡し方にはPowerShell 7.3+を推奨（entry scriptが `$PSNativeCommandArgumentPassing = 'Standard'` を設定）。`bun` と `pwsh` はmise bootstrap（`mise.global.toml` / mandatory package）で揃う。
 
+### agent 実行経路の process mitigation
+
+coding agent (devin CLI 等) の実行経路では `ENFORCE_REDIRECTION_TRUST` process mitigation が有効で、agent 配下プロセスは directory symlink / junction を traverse できない (file symlink は可)。dotfiles の配備・検証はこのため Scheduled Task 等の agent tree 外経路で行い、agent が読む設定は file symlink または実 path で提供する。観測 matrix・probe・互換契約は [`agent-compat/README.md`](agent-compat/README.md) と ADR-0037 を参照。
+
 ## Manual/vendor boundaries
 
 次はpackage presenceだけでは完了しない。
