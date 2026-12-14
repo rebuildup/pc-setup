@@ -144,6 +144,25 @@ not Windows); `-cpu Haswell` gets through BDS but crashes in
 `edk2-x86_64-code.fd` (triple fault). TCG remains the working
 accelerator; do not retry WHPX without a different OVMF build.
 
+## Regression reuse
+
+Once T3/T8 produce a clean run, freeze the installed disk as a golden
+image so future boundary regressions skip the multi-hour install:
+
+```bash
+# with the VM powered off:
+qemu-img snapshot -c golden /d/work/vm/disk.qcow2
+# or keep a full clone instead of a qcow2 internal snapshot:
+qemu-img convert -O qcow2 /d/work/vm/disk.qcow2 /d/work/vm/disk-golden.qcow2
+```
+
+`run-vm.sh` takes `VM_DIR`/`QEMU` env overrides, so a golden clone only
+needs its own directory containing `disk.qcow2` (rename the clone),
+`install.qcow2`, `unattend.iso`, `OVMF_VARS.fd`, and the OVMF code fd
+under `ovmf/data/usr/share/OVMF/`. Re-run `fixture/run-tests.sh`
+against the booted golden VM for a ~minutes-long regression instead of
+a full reinstall.
+
 ## Operational notes (2026-12-13 build)
 
 - The guest has no usable display (`-display none`); the VGA surface still
