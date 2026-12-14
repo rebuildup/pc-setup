@@ -550,7 +550,11 @@ $verdictPath = Join-Path $WinWatchDir ("certify-verdict-{0}.json" -f (Get-Date -
 $verdict = [ordered]@{
   utc            = (Get-Date).ToUniversalTime().ToString('o')
   user           = $User
-  host           = $HostName
+  # The certified machine, not the ssh target: -HostName defaults to
+  # 127.0.0.1 while arm-session0.ps1 -Activate binds the verdict to
+  # $env:COMPUTERNAME. Recording the target here would make every verdict
+  # unarmable.
+  host           = $env:COMPUTERNAME
   boundaryIdentity = $BoundaryIdentity
   execCompat     = @{ passed = ($execFailures.Count -eq 0); failures = @($execFailures)
                       structuralExemptions = @($execExemptions) }
