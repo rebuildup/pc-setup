@@ -15,6 +15,12 @@ if "%M%"=="" (
 echo media=%M% >> %LOG%
 echo media=%M%
 if "%M%"=="" goto :fail
+if exist "%M%\apply-done.flag" (
+  echo === apply-install SKIP (already applied) %TIME% === >> %LOG%
+  echo === SKIP already applied ===
+  wpeutil reboot
+  exit /b 0
+)
 rem --- disk inventory (diagnostics; verify disk 0 is the target before clean)
 (echo list disk & echo list volume & echo exit) > X:\dp-info.txt
 diskpart /s X:\dp-info.txt >> %LOG% 2>&1
@@ -43,6 +49,7 @@ echo === apply-install DONE %TIME% ===
 copy /y X:\apply-install.log W:\apply-install.log >nul 2>&1
 echo DONE %DATE% %TIME% > X:\apply-status.txt
 copy /y X:\apply-status.txt W:\apply-status.txt >nul 2>&1
+echo done > %M%\apply-done.flag
 wpeutil reboot
 exit /b 0
 :fail

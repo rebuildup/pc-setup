@@ -96,6 +96,7 @@ cp boot-manual.wim mnt/sources/boot.wim     # startnet patched, both idx
 cp autounattend-manual.xml mnt/autounattend.xml
 sync && sudo umount mnt && sudo losetup -d /dev/loopN
 # then on Windows: qemu-img convert -f raw -O qcow2 media.raw install-manual.qcow2
+# (format=raw also works directly; qcow2 is only for snapshot support)
 ```
 
 Caveat: `apply-install.cmd` selects `disk 0` for partitioning — correct

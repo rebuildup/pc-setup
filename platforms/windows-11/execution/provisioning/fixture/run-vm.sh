@@ -28,5 +28,5 @@ exec "$QEMU" \
   -display none \
   -monitor tcp:127.0.0.1:"$MON_PORT",server=on,wait=off \
   -serial tcp:127.0.0.1:"$SER_PORT",server=on,wait=off \
-  -debugcon file:"$VM_DIR/debug.log" -global isa-debugcon.iobase=0x402 \
+  -debugcon file:"$(cygpath -w "$VM_DIR" 2>/dev/null || echo "$VM_DIR")\debug.log" -global isa-debugcon.iobase=0x402 \
   -boot order=d
