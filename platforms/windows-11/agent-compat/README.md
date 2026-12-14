@@ -1,138 +1,146 @@
 # Agent process mitigation compatibility (Issue #536)
 
-Windows 11 (build 29716) 上で coding agent の実行経路に
-`PROCESS_CREATION_MITIGATION_POLICY2_ENFORCE_REDIRECTION_TRUST` が有効であり、
-agent 配下のプロセスは **directory reparse point (symlink / junction) を
-traverse できない**。file symlink は traverse できる。
+Windows 11 (build 29716, Dev channel) 上で coding agent の実行経路に
+`PROCESS_CREATION_MITIGATION_POLICY2_ENFORCE_REDIRECTION_TRUST` が有効。
+この mitigation が有効な process は、**自身の開始以降に作成された
+reparse point (symlink / junction) を native API では traverse できない**。
+mitigation が無効な process (Scheduled Task、通常 user process、
+Codex/ChatGPT app) は全ての link を問題なく読める。
 
-この文書は観測事実と互換性契約の正本。調査日: 2026-12-15。
+この文書は観測事実と互換性契約の正本。初版 (PR #538) の
+「file symlink は可・directory symlink のみ不可」という結論は
+**誤り**であり、native read による再計測で訂正した。調査日: 2026-12-15。
 
 ## 環境
 
 | 項目 | 値 |
 | --- | --- |
-| OS | Windows 11 build 29716 |
+| OS | Windows 11 build 29716 (Dev), 最終 boot 2026-12-12 17:55 |
 | devin CLI | 3000.17.16 (fd34b432f577), `npm-devin` mise install |
 | herdr | 0.9.5 (`github-herdrdev-herdr`), daemon は WMI 経由で session 0 spawn |
-| 観測対象 | dotfiles PR #374 / Issue #359・#375 の実機検証で発見 |
+| Developer Mode | `AllowDevelopmentWithoutDevLicense=1` (非昇格での symlink 作成は可能) |
 
 ## Mitigation の伝播規則 (実測)
 
-`Get-ProcessMitigation` の `Redirection Trust / Enforce` を process 単位で採取。
+`Get-ProcessMitigation` の `Redirection Trust / Enforce`:
 
 | 経路 | RedirectionTrust |
 | --- | --- |
-| Scheduled Task 直下の powershell | OFF |
+| Scheduled Task 直下の powershell / pwsh | OFF |
+| agent shell 内から `Win32_Process.Create` した子 | ON (caller の policy を継承) |
 | Scheduled Task → `Win32_Process.Create` の子 | OFF (caller の policy を継承) |
-| agent shell 内から `Win32_Process.Create` した子 | ON (caller が ON なら子も ON) |
 | devin.exe / herdr client / 配下の全 bash・conhost・pwsh | ON |
 | herdr daemon (WMI spawn, session 0) | OFF |
 | Codex / ChatGPT app 配下 | OFF |
 | 通常 terminal (WindowsTerminal → pwsh) | OFF |
 | opencode.exe / mace.exe (agent tree 内) | ON |
 
-結論:
-
-- mitigation は **process 単位で継承**され、WMI `Win32_Process.Create` は
-  **呼び出し側の policy を子へ伝播**する (clean caller → clean child を実測)。
+- mitigation は process 単位で継承され、WMI `Win32_Process.Create` は
+  **呼び出し側の policy を子へ伝播**する (clean caller → clean child を
+  Scheduled Task 経由で実測)。
 - `WmiPrvSE` / Task Scheduler 自体は mitigation を付与しない。
-- herdr 0.9.5 の source (`herdrdev/herdr`) には mitigation / reparse 関連の
-  code が存在しない。daemon も OFF。
-- devin.exe (Rust, 261MB) は `CreateProcessW` /
+- herdr 0.9.5 の source (`herdrdev/herdr`) に mitigation / reparse 関連の
+  code は存在しない。
+- devin.exe (Rust) は `CreateProcessW` /
   `InitializeProcThreadAttributeList` / `UpdateProcThreadAttribute` を
-  import しており、`SetProcessMitigationPolicy` は import していない。
-  つまり devin は **自身の mitigation を変更できず**、子 process へ
-  attribute 経由で policy を付与する構造と整合する。ただし
-  「devin が ENFORCE_REDIRECTION_TRUST を子へ明示付与している」ことの
-  最終証明は binary 解析か vendor 確認が必要 (下記「未確定事項」)。
-- 全ての ON process tree の共通祖先は devin.exe だが、最上位の
-  ON 祖先 process は既に終了しており、**誰が最初に ON を付けたかは
-  live state からは確定できない**。opencode / mace も ON であり、
-  herdr pane 経由で devin tree 内にいる可能性が高い。
+  import し、`SetProcessMitigationPolicy` は import しない。
+  「devin が子 process に attribute 経由で policy を付与する」構造と
+  整合するが、最終確認は vendor 回答待ち。
 
-## Read-through matrix (agent shell, RedirectionTrust=ON)
+## Read-through matrix (再計測・native API)
 
-`~/.dotfiles` に link.ps1 で配備された実リンクに対する実測:
+判定は **native reader** (powershell `Get-Content`/`Get-ChildItem`、
+`git.exe` 等) で行う。MSYS/Cygwin の `cat`/`head`/`ls` は reparse point
+を userspace で解決するため mitigation の影響を受けず、
+**この判定には使えない** (初版の計測がこれに汚染されていた)。
 
-| path | 種別 | agent からの read |
+| link 作成時期 | 作成経路 | agent (ON) からの native read |
 | --- | --- | --- |
-| `~/.gitconfig` | file symlink | OK |
-| `~/.config/git/ignore` | file symlink | OK |
-| `~/.claude/CLAUDE.md` | file symlink | OK |
-| `~/.codex/AGENTS.md` | file symlink | OK |
-| `~/.dsh` | directory symlink | **FAIL (Permission denied)** |
-| `~/.config/agy` | directory symlink | **FAIL** |
-| `~/vimfiles` | directory symlink | **FAIL** |
-| `%LOCALAPPDATA%/nvim` | directory symlink | **FAIL** |
-| `Code/User/snippets`, `Cursor/User/snippets` | directory symlink | **FAIL** |
-| 実 directory への junction (対照実験) | junction | **FAIL** |
-| 実 file への symlink (対照実験) | file symlink | OK |
+| 2026-12-11 以前 (boot 前) | 不明 (通常配備) | **OK** |
+| 2026-12-14 20:58 | agent shell `link.ps1 -Apply` | FAIL |
+| 2026-12-15 00:37-00:40 | agent shell `snippet-sync.py link` | FAIL |
+| 2026-12-15 02:44 | Scheduled Task → pwsh `link.ps1 -Apply` | FAIL |
+| 2026-12-15 02:45 | Scheduled Task → pwsh/cmd で Temp link 作成 | FAIL |
+| 同上 (Scheduled Task reader) | OFF process | **全て OK** |
 
-同一 reader・同一作成時刻の file/dir リンクで結果が分かれるため、
-「creator trust」ではなく **reparse point が directory を指すかどうか** が
-分岐条件と判断できる。junction も同様に block されるため、
-deployment 側で junction へ置き換える回避策は存在しない。
+- file symlink / directory symlink / junction の**種別は無関係**
+  (file も dir も同じく FAIL)。初版の「file は可」は MSYS 計測の誤り。
+- 作成者の mitigation 状態・作成 API (New-Item / mklink / python)・
+  作成場所 (profile / Temp) も**全て無関係**。Scheduled Task
+  (RedirectionTrust=OFF) が作った link も agent からは読めない。
+- reparse data (`fsutil reparsepoint query`) は正常/異常 link で
+  構造的に同一。trust 情報は reparse buffer には存在しない。
 
-Scheduled Task / 通常 user process からは全リンクを正常に read できる
-(`dotfiles-verify-plan` task による `script/link`・`script/check` 実績)。
+## 作成時期と boot の相関 (最有力仮説)
 
-## 互換性契約 (Decision)
+- 最終 boot: 2026-12-12 17:55
+- agent から読める link: 全て boot **以前**に作成
+- agent から読めない link: 全て boot **以降**に作成
 
-1. **配備・検証・収束は agent tree の外で行う**。Windows では
-   Scheduled Task 経路 (既存の `dotfiles-verify-plan` 型) が正規 route。
-   agent が deployment entry (`script/link`, `link.ps1 -Apply`,
-   `snippet-sync.py link`, `claude-settings compose`, `bootstrap`) を
-   実行することは、mitigation 下では read-back 検証が成立しないため
-   非対応とする。dotfiles#375 の worktree 拒否と併せ、
-   「誰が・どの checkout から deploy するか」の契約は pc-setup#537 で扱う。
-2. **agent が必要とする設定は file symlink か実 path で提供する**。
-   現状 agent 関連で directory link に依存するのは `.dsh` と
-   `.config/agy` のみ。各 tool が config dir の env override を持つかは
-   未確認であり、持たない場合は agent 経路では当該 CLI の config を
-   読めないことを **unsupported route として明記**する
-   (利用可能を偽らない)。
-3. **security mitigation の迂回・無効化は行わない**。agent tree 外での
-   実行、env var による実 path 指定、vendor 正規設定の利用は
-   mitigation を弱めない。`ENFORCE_REDIRECTION_TRUST` の解除、
-   別 session / 外部 task の転用、権限昇格は解決策としない。
-4. **vendor 確認を求める**。devin.exe が子 process に
-   ENFORCE_REDIRECTION_TRUST を付与しているか、directory symlink の
-   traverse 不可が意図された範囲か、supported な opt-out / config が
-   あるかを Cognition へ確認する (下記「Vendor への確認事項」)。
+`ENFORCE_REDIRECTION_TRUST` が「boot 時点で存在した reparse point のみを
+trusted とする」(あるいは同等の baseline を保持する) 実装である可能性が
+高い。この仮説が正しければ **OS 再起動で現在の全 link が trusted に
+戻る**。未検証: 再起動が必要なため実施していない。
 
-## Vendor への確認事項 (devin CLI)
+代替仮説 (未排除):
 
-- Windows の agent tool shell / hook / MCP server 等の子 process に
-  `PROCESS_CREATION_MITIGATION_POLICY2_ENFORCE_REDIRECTION_TRUST` を
-  付与しているか。付与している場合、それは `--sandbox` 非対応の
-  Windows での意図的な isolation か。
-- directory symlink / junction の traverse が block されるのは
-  意図された範囲か。file symlink は許可される非対称は仕様か。
-- supported な opt-out、または agent が directory-link 配備された
-  user config を利用するための正規経路 (例: mitigation を継承しない
-  subprocess の起動方法) があるか。
+- 昇格プロセス (SeCreateSymbolicLinkPrivilege を admin 権限で行使) が
+  作った link のみ trusted — boot 前の link が昇格作成だった可能性。
+  非昇格の Scheduled Task / agent / dev-mode 作成は全て untrusted。
+  検証には昇格が必要 (UAC)。
+- Windows Dev build 29716 の insider 変更で reparse trust の
+  適用条件が変わった可能性。
+
+## 互換性契約 (Decision、ADR-0037 を訂正)
+
+1. **配備・検証・収束は agent tree の外で行う** (変更なし)。
+   Scheduled Task 経路が正規 route。ただし agent tree 外で作成しても
+   agent からは読めないため、配備と agent 利用は**経路分離**が必要。
+2. **agent がネイティブに読む必要のある設定は symlink 以外で提供する**。
+   agent の tool shell が native API で読む対象は symlink を使えない。
+   - git: `GIT_CONFIG_GLOBAL=C:/Users/rebui/.dotfiles/home/git/gitconfig`
+     で managed 実 file (reparse point ではない) を直接指定可能。
+     managed gitconfig は `~/.gitconfig.local` を include するため
+     hooksPath / excludesFile / user identity も全て解決される
+     (2026-12-15 実測: `git status` / `git config` 正常)。
+     これは mitigation の迂回ではなく、git の正式な config 解決経路の利用。
+   - その他の agent 設定 (`.codex/AGENTS.md`、`.config/opencode/`、
+     `.pi/agent/`、`.dsh`、`.config/agy`) は、読む agent 自体が
+     mitigation 下にある場合に限り影響。Codex (ChatGPT app) は OFF で
+     無影響。opencode/mace/dsh/agy を agent 配下で使う場合は
+     unsupported route として明記する。
+3. **security mitigation の迂回・無効化は行わない** (変更なし)。
+   MSYS/Cygwin tool は mitigation の影響を受けないが、これは
+   vendor が提供する runtime の通常動作であり、明示的な回避策として
+   推奨・文書化はしない。
+4. **根本解消の候補は 2 つ**。いずれもユーザー操作または vendor 対応が必要:
+   - **OS 再起動**: boot-baseline 仮説が正しければ全 link が trusted に戻る。
+     再起動後に `get-mitigation.ps1 -TestPath` で検証する。
+   - **昇格プロセスでの link 作成**: 昇格仮説が正しければ、昇格
+     Scheduled Task / 管理者 shell での配備が恒久策になる
+     (pc-setup converge の配備経路設計に影響、pc-setup#537 関連)。
+   - vendor (Cognition) へ「agent 子 process への
+     ENFORCE_REDIRECTION_TRUST 付与が意図か」「reparse trust の
+     正確な semantics と supported な opt-out」の確認を求める。
 
 ## 再現手順
 
 ```powershell
-# 自 process の Redirection Trust を確認
-$m = Get-ProcessMitigation -Id $PID
-$m | Out-String   # "Redirection Trust: Enforce : ON/OFF"
+# 自 process の Redirection Trust
+powershell -NoProfile -File platforms/windows-11/agent-compat/get-mitigation.ps1
 
-# clean baseline: Scheduled Task から同じ probe を実行すると OFF
-# agent tree 内から Win32_Process.Create すると caller の policy を継承
+# native read-through (agent tree 内で実行)
+powershell -NoProfile -File platforms/windows-11/agent-compat/get-mitigation.ps1 -TestPath 'C:\Users\rebui\.gitconfig'
+
+# OFF baseline: 同じ probe を Scheduled Task から実行すると全 link が読める
 ```
 
 probe script: `platforms/windows-11/agent-compat/get-mitigation.ps1`
 
 ## 未確定事項 / 残存 blocker
 
+- boot-baseline 仮説と昇格仮説の判別には再起動または昇格作成の実験が必要。
 - 最初に ON を付与した process は終了済みで特定不能。devin.exe が
-  子への attribute 付与を行う可能性が高いが、binary 解析または
-  vendor 確認が必要。
-- `.dsh` / `.config/agy` を必要とする agent の具体的利用経路
-  (どの agent がこれらを読むか) の棚卸しが未実施。
-- mitigation の導入元が devin でない可能性 (例: herdr pane を
-  作る上位 process、PC セキュリティ製品) は排除しきれていない。
-  ただし codex (ChatGPT app) が OFF であることから、全 process 共通の
-  OS 強制ではない。
+  子への attribute 付与を行う可能性が高いが未確定。
+- agent 配下で動く `.dsh` / `.config/agy` / opencode 系 agent が
+  それらの config を必要とするかの棚卸しは未実施。
