@@ -102,6 +102,23 @@ function AssertBoundary([bool]$cond, [string]$name, [string]$detail) {
 }
 function Note([string]$msg) { Write-Host "NOTE  $msg" -ForegroundColor DarkYellow; $script:NOTES.Add($msg) }
 
+# Parses one '[T3] PASS: name — detail' probe line. Probe id and status are
+# ASCII and survive every encoding hop; the ' — ' separator does NOT —
+# boundary-tests.ps1 has no BOM so PS5.1 reads it as ANSI, the remote
+# console re-encodes the mojibake, and -FixtureResultFile is decoded as
+# ANSI again. The strict form splits name/detail; the tolerant fallback
+# keeps the whole remainder so fixture evidence still parses. Coverage
+# decisions use Probe/Result only, so a merged name/detail is cosmetic.
+function ConvertTo-ProbeResult([string]$line, [string]$source) {
+  if ($line -match '^\[(T\d+[a-z]?)\]\s+(PASS|FAIL|NOT_RUN):\s*(.+?)\s+—\s+(.*)$') {
+    return [pscustomobject]@{ Probe = $Matches[1]; Result = $Matches[2]; Name = $Matches[3]; Detail = $Matches[4]; Source = $source }
+  }
+  if ($line -match '^\[(T\d+[a-z]?)\]\s+(PASS|FAIL|NOT_RUN):\s*(.+?)\s*$') {
+    return [pscustomobject]@{ Probe = $Matches[1]; Result = $Matches[2]; Name = $Matches[3]; Detail = ''; Source = $source }
+  }
+  return $null
+}
+
 # Scans EVERY events-*.jsonl file written since $sinceIso (rotation-safe:
 # not just the latest file). Returns per-kind counts and console-class
 # event count plus heartbeat statistics over the window.
@@ -324,9 +341,8 @@ if ($BoundaryIdentity -and (Test-Path -LiteralPath $BoundaryTestScript)) {
   # Parse per-probe results for the machine-readable verdict. Probe ids may
   # carry a letter suffix (T8a..T8f fixture sub-probes, T1b style splits).
   foreach ($line in $bt.Out) {
-    if ($line -match '^\[(T\d+[a-z]?)\]\s+(PASS|FAIL|NOT_RUN):\s*(.+?)\s+—\s+(.*)$') {
-      $boundaryResults.Add([pscustomobject]@{ Probe = $Matches[1]; Result = $Matches[2]; Name = $Matches[3]; Detail = $Matches[4]; Source = 'live' })
-    }
+    $pr = ConvertTo-ProbeResult $line 'live'
+    if ($null -ne $pr) { $boundaryResults.Add($pr) }
   }
   $btSummary = ($bt.Out | Where-Object { $_ -match 'boundary negative tests:' } | Select-Object -Last 1)
   # exit 0 = all executed probes passed and none NOT_RUN.
@@ -367,9 +383,8 @@ if ($BoundaryIdentity -and $FixtureResultFile) {
     $fxHash = (Get-FileHash -LiteralPath $FixtureResultFile -Algorithm SHA256).Hash
     $fxResults = New-Object System.Collections.Generic.List[object]
     foreach ($line in $fxLines) {
-      if ($line -match '^\[(T\d+[a-z]?)\]\s+(PASS|FAIL|NOT_RUN):\s*(.+?)\s+—\s+(.*)$') {
-        $fxResults.Add([pscustomobject]@{ Probe = $Matches[1]; Result = $Matches[2]; Name = $Matches[3]; Detail = $Matches[4] })
-      }
+      $pr = ConvertTo-ProbeResult $line 'fixture'
+      if ($null -ne $pr) { $fxResults.Add($pr) }
     }
     if ($fxResults.Count -eq 0) {
       AssertBoundary $false 'fixture evidence' "no probe results parsed from $FixtureResultFile"
