@@ -182,10 +182,20 @@ a full reinstall.
   `change cd1 D:/work/vm/unattend2.iso` (cd1 = `/machine/peripheral-anon/
   device[2]`). Safe while Windows Setup is still in the windowsPE phase —
   the file is only read again at specialize/oobeSystem, ~30+ min later.
-- `unattend3.iso` (built 2026-12-14, the image the running VM booted
-  from) additionally embeds the Startup-folder marker launch and the
-  DynamicUpdate/opt-in diagnostics skips — verified by decoding the
-  embedded EncodedCommand from the ISO itself.
+- CORRECTION (2026-12-14): `unattend3.iso` does NOT contain the
+  Startup-folder marker launch — re-decoding its embedded
+  EncodedCommand shows the older `Register-ScheduledTask -User fixture`
+  variant. That registration runs at specialize, before the `fixture`
+  account exists (oobeSystem creates it), so it fails non-fatally and
+  `C:\fixture\marker.ps1` is written but never launched in session 1.
+  T8 then reports marker-absent NOT_RUN by design. The committed
+  `setup.ps1` (Startup-folder VBS launcher) is correct for future
+  builds; for THIS running VM the contingency is
+  `D:\work\vm\watch-marker-fix.sh`, which waits for sshd:2223 and
+  registers/starts an InteractiveToken `FixtureT8MarkerLive` task as
+  `fixture` over password auth — equivalent session-1 execution without
+  rebuilding the ISO. (`fixture-marker-livefix.sh` is the manual
+  one-shot version of the same fix.)
 - The corrected ISO (`unattend2.iso`, built 2026-12-14) embeds the
   LoadUserProfile fix, so `agent`'s profile is materialized properly and
   pubkey ssh auth should work without the password fallback below.
