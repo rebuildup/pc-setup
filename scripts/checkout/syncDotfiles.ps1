@@ -123,6 +123,92 @@ if ($configuredFetchSpecs -notcontains $fetchRefSpec) {
 & git -C $DotfilesDir fetch origin $fetchRefSpec
 if ($LASTEXITCODE -ne 0) { Stop-WithError "git fetch failed with exit code $LASTEXITCODE" }
 
+# Checkout-scoped update lock (rebuildup/pc-setup#545, dotfiles#360):
+# <gitdir>/dotfiles-update.lock serializes the checkout-MUTATING section
+# against dotfiles' snippet-sync manifest transactions, which hold the
+# same lock for their whole read->commit section. Directory creation is
+# the atomic primitive and the owner pid gives same-host liveness: a
+# live owner's lock is waited on then refused, a dead owner's lock is
+# reclaimed move-aside. This is a cooperative contract between the two
+# regular writers; it does not block arbitrary non-cooperative writers
+# (dotfiles detects those with a pre-commit consistency check instead).
+$script:CheckoutLockDir = $null
+
+function Get-CheckoutLockOwner {
+    param([Parameter(Mandatory)][string]$LockDir)
+    $pidFile = Join-Path $LockDir 'pid'
+    if (-not (Test-Path -LiteralPath $pidFile)) { return $null }
+    $raw = (Get-Content -LiteralPath $pidFile -Raw -ErrorAction SilentlyContinue)
+    if ($null -eq $raw) { return $null }
+    $trimmed = $raw.Trim()
+    $parsed = 0
+    if ([int]::TryParse($trimmed, [ref]$parsed)) { return $parsed }
+    return $null
+}
+
+function Test-PidAlive {
+    param([Parameter(Mandatory)][int]$OwnerPid)
+    return ($null -ne (Get-Process -Id $OwnerPid -ErrorAction SilentlyContinue))
+}
+
+function Remove-CheckoutLockDir {
+    param([Parameter(Mandatory)][string]$LockDir)
+    # Move aside first so a concurrently re-acquired lock is never
+    # deleted; only a directory holding nothing but the contract's pid
+    # file is removed — foreign content is preserved in place.
+    $aside = "$LockDir.stale.$PID.$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+    try {
+        Rename-Item -LiteralPath $LockDir -NewName (Split-Path -Leaf $aside) -ErrorAction Stop
+    } catch {
+        return
+    }
+    $names = @(Get-ChildItem -LiteralPath $aside -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
+    if (@($names | Where-Object { $_ -ne 'pid' }).Count -eq 0) {
+        Remove-Item -LiteralPath $aside -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+function Acquire-CheckoutLock {
+    param([Parameter(Mandatory)][string]$GitDir)
+    $script:CheckoutLockDir = Join-Path $GitDir 'dotfiles-update.lock'
+    $deadline = (Get-Date).AddSeconds(15)
+    while ($true) {
+        try {
+            New-Item -ItemType Directory -Path $script:CheckoutLockDir -ErrorAction Stop | Out-Null
+            Set-Content -LiteralPath (Join-Path $script:CheckoutLockDir 'pid') -Value $PID -Encoding ascii
+            return $true
+        } catch {
+            # Already exists — inspect the owner below.
+        }
+        $owner = Get-CheckoutLockOwner -LockDir $script:CheckoutLockDir
+        if ($null -eq $owner) {
+            # The holder may have created the directory and not yet
+            # written its pid.
+            Start-Sleep -Milliseconds 300
+            $owner = Get-CheckoutLockOwner -LockDir $script:CheckoutLockDir
+        }
+        # exec keeps the pid, so a re-executed copy finds its own lock.
+        if ($owner -eq $PID) { return $true }
+        if ($null -ne $owner -and (Test-PidAlive -OwnerPid $owner)) {
+            if ((Get-Date) -ge $deadline) {
+                [Console]::Error.WriteLine("dotfiles checkout update in progress; lock held by pid $owner ($script:CheckoutLockDir)")
+                return $false
+            }
+            Start-Sleep -Milliseconds 300
+            continue
+        }
+        Remove-CheckoutLockDir -LockDir $script:CheckoutLockDir
+    }
+}
+
+function Release-CheckoutLock {
+    if ($null -ne $script:CheckoutLockDir -and
+        (Get-CheckoutLockOwner -LockDir $script:CheckoutLockDir) -eq $PID) {
+        Remove-CheckoutLockDir -LockDir $script:CheckoutLockDir
+    }
+    $script:CheckoutLockDir = $null
+}
+
 # "Already up to date" is not convergence: a checkout ahead of (or diverged
 # from) the published ref still satisfies merge --ff-only while carrying
 # commits the distribution source does not have. Converge only succeeds
@@ -138,9 +224,16 @@ if ($ahead -gt 0) {
 
 # With ahead == 0, HEAD is either the published commit or a strict ancestor,
 # so only the fast-forward remains; there is no branch switch to race a
-# concurrent checkout.
+# concurrent checkout. The merge itself is the checkout-mutating section
+# and runs under the shared checkout update lock.
+$gitDirLines = @(& git -C $DotfilesDir rev-parse --path-format=absolute --git-dir 2>$null)
+$checkoutGitDir = if ($LASTEXITCODE -eq 0 -and $gitDirLines.Count -gt 0) { [string]$gitDirLines[0] } else { $null }
+if ($null -eq $checkoutGitDir) { $checkoutGitDir = Join-Path $DotfilesDir '.git' }
+if (-not (Acquire-CheckoutLock -GitDir $checkoutGitDir)) { exit 1 }
 & git -C $DotfilesDir merge --ff-only "origin/$Ref"
-if ($LASTEXITCODE -ne 0) { Stop-WithError "git fast-forward failed with exit code $LASTEXITCODE" }
+$mergeExit = $LASTEXITCODE
+Release-CheckoutLock
+if ($mergeExit -ne 0) { Stop-WithError "git fast-forward failed with exit code $mergeExit" }
 
 $linkScript = Join-Path $DotfilesDir 'script\link.ps1'
 if (-not (Test-Path -LiteralPath $linkScript)) {

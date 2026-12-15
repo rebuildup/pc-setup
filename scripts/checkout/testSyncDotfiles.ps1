@@ -157,6 +157,56 @@ try {
     $worktreeCode = Invoke-Sync -DotfilesDir $worktree -RepoUrl $originUrl
     if ($worktreeCode -eq 0) { throw 'a linked git worktree must be refused' }
     Write-Host 'ok      a linked git worktree is refused'
+
+    # The shared checkout update lock (<gitdir>/dotfiles-update.lock)
+    # serializes the merge --ff-only section against dotfiles'
+    # snippet-sync manifest transactions (rebuildup/pc-setup#545,
+    # dotfiles#360): a live owner makes the sync wait, and once the owner
+    # is gone the sync proceeds. Put the checkout back into a convergable
+    # state first — the diverged/ahead cases above left local commits.
+    & git -C $checkout reset --quiet --hard 'origin/main'
+    & git -C $checkout clean --quiet -fd
+    $gitDir = (& git -C $checkout rev-parse --path-format=absolute --git-dir).Trim()
+    $lockDir = Join-Path $gitDir 'dotfiles-update.lock'
+    New-Item -ItemType Directory -Force -Path $lockDir | Out-Null
+    $holder = Start-Process -FilePath $shell `
+        -ArgumentList '-NoProfile','-NonInteractive','-Command','Start-Sleep -Seconds 30' `
+        -PassThru
+    Set-Content -LiteralPath (Join-Path $lockDir 'pid') -Value $holder.Id
+    $syncOut = Join-Path $root 'sync-out.txt'
+    $syncErr = Join-Path $root 'sync-err.txt'
+    $syncProc = Start-Process -FilePath $shell `
+        -ArgumentList '-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',$syncScript,
+            '-DotfilesDir',$checkout,'-RepoUrl',$originUrl,'-Ref','main' `
+        -PassThru -RedirectStandardOutput $syncOut -RedirectStandardError $syncErr
+    Start-Sleep -Seconds 3
+    if ($syncProc.HasExited) {
+        throw 'the sync finished without waiting for the live lock owner'
+    }
+    Stop-Process -Id $holder.Id -Force -ErrorAction SilentlyContinue
+    $holder.WaitForExit()
+    Remove-Item -LiteralPath $lockDir -Recurse -Force
+    $syncProc.WaitForExit()
+    if ($syncProc.ExitCode -ne 0) {
+        throw "the sync did not converge after the lock was released (exit $($syncProc.ExitCode))"
+    }
+    if (Test-Path -LiteralPath $lockDir) { throw 'the checkout update lock was left behind' }
+    Write-Host 'ok      the checkout update lock serializes the merge section'
+
+    # A dead owner's lock is reclaimed instead of waited out.
+    New-Item -ItemType Directory -Force -Path $lockDir | Out-Null
+    $dead = Start-Process -FilePath $shell `
+        -ArgumentList '-NoProfile','-NonInteractive','-Command','exit 0' `
+        -PassThru
+    $dead.WaitForExit()
+    Set-Content -LiteralPath (Join-Path $lockDir 'pid') -Value $dead.Id
+    $watch = [System.Diagnostics.Stopwatch]::StartNew()
+    $deadCode = Invoke-Sync -DotfilesDir $checkout -RepoUrl $originUrl
+    $watch.Stop()
+    if ($deadCode -ne 0) { throw 'the sync failed to reclaim a stale checkout update lock' }
+    if ($watch.Elapsed.TotalSeconds -ge 10) { throw 'the sync waited out a dead lock owner' }
+    if (Test-Path -LiteralPath $lockDir) { throw 'the reclaimed lock was left behind' }
+    Write-Host 'ok      a dead lock owner is reclaimed without a stale wait'
 }
 finally {
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue

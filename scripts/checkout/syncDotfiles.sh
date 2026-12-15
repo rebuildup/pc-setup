@@ -69,6 +69,79 @@ fi
 
 git -C "$target_dir" fetch origin "$fetch_refspec"
 
+# Checkout-scoped update lock (rebuildup/pc-setup#545, dotfiles#360):
+# <gitdir>/dotfiles-update.lock serializes the checkout-MUTATING section
+# against dotfiles' snippet-sync manifest transactions, which hold the
+# same lock for their whole read->commit section. mkdir is the atomic
+# primitive — macOS has no flock(1) — and the owner pid gives same-host
+# liveness: a live owner's lock is waited on then refused, a dead
+# owner's lock is reclaimed move-aside. This is a cooperative contract
+# between the two regular writers; it does not block arbitrary
+# non-cooperative writers (dotfiles detects those with a pre-commit
+# consistency check instead).
+checkout_lock_dir=""
+
+checkout_lock_owner() {
+  cat "$1/pid" 2>/dev/null || true
+}
+
+acquire_checkout_lock() {
+  local gitdir="$1" owner aside
+  local deadline=$((SECONDS + 15))
+  checkout_lock_dir="$gitdir/dotfiles-update.lock"
+  while :; do
+    if mkdir "$checkout_lock_dir" 2>/dev/null; then
+      printf '%s\n' "$$" >"$checkout_lock_dir/pid"
+      return 0
+    fi
+    owner="$(checkout_lock_owner "$checkout_lock_dir")"
+    if [[ -z "$owner" ]]; then
+      # The holder may have created the directory and not yet written
+      # its pid.
+      sleep 1
+      owner="$(checkout_lock_owner "$checkout_lock_dir")"
+    fi
+    # exec keeps the pid, so a re-executed copy finds its own lock.
+    if [[ -n "$owner" && "$owner" == "$$" ]]; then
+      return 0
+    fi
+    if [[ -n "$owner" ]] && kill -0 "$owner" 2>/dev/null; then
+      if (( SECONDS >= deadline )); then
+        printf 'dotfiles checkout update in progress; lock held by pid %s (%s)\n' "$owner" "$checkout_lock_dir" >&2
+        return 1
+      fi
+      sleep 1
+      continue
+    fi
+    # Stale or ownerless: move aside, then remove — but only when the
+    # directory holds nothing but the contract's pid file; foreign
+    # content is preserved in place.
+    aside="$checkout_lock_dir.stale.$$.$RANDOM"
+    if mv "$checkout_lock_dir" "$aside" 2>/dev/null; then
+      if [[ -z "$(find "$aside" -mindepth 1 ! -name pid -print -quit 2>/dev/null)" ]]; then
+        rm -rf "$aside"
+      fi
+      continue
+    fi
+    sleep 1
+  done
+}
+
+release_checkout_lock() {
+  if [[ -n "$checkout_lock_dir" && "$(checkout_lock_owner "$checkout_lock_dir")" == "$$" ]]; then
+    local aside="$checkout_lock_dir.released.$$.$RANDOM"
+    if mv "$checkout_lock_dir" "$aside" 2>/dev/null; then
+      rm -rf "$aside"
+    fi
+  fi
+  checkout_lock_dir=""
+}
+
+if ! acquire_checkout_lock "$git_dir"; then
+  exit 1
+fi
+trap release_checkout_lock EXIT
+
 # "Already up to date" is not convergence: a checkout ahead of (or diverged
 # from) the published ref still satisfies merge --ff-only while carrying
 # commits the distribution source does not have. Converge only succeeds
