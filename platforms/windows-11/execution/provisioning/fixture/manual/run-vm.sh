@@ -5,10 +5,26 @@
 # compatibility scan entirely). See fixture-build.md "Manual apply".
 #
 # Environment overrides: same as run-vm.sh (VM_DIR/QEMU/SSH_PORT/MON_PORT/SER_PORT)
+# VM_DIR and QEMU are admission-checked by placement/guard.ps1 (pc-setup#542).
 set -euo pipefail
 
-VM_DIR=${VM_DIR:-/d/work/vm}
-QEMU=${QEMU:-/d/work/qemu/qemu-system-x86_64.exe}
+GUARD_PS1="$(cd "$(dirname "$0")/../../../.." && pwd)/placement/guard.ps1"
+
+VM_DIR=${VM_DIR:-}
+if [ -z "$VM_DIR" ]; then
+  echo "run-vm.sh: VM_DIR is required -- point it at scratch storage on an eligible fixed internal volume (see platforms/windows-11/placement/guard.ps1). The portable SSD is not eligible (pc-setup#542)." >&2
+  exit 2
+fi
+QEMU=${QEMU:-$(command -v qemu-system-x86_64 || command -v qemu-system-x86_64.exe || true)}
+if [ -z "$QEMU" ]; then
+  echo "run-vm.sh: qemu-system-x86_64 not found on PATH; set QEMU= to an eligible install location" >&2
+  exit 2
+fi
+
+powershell -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$GUARD_PS1")" \
+  -Path "$VM_DIR" -NeedGiB 45 || exit 2
+powershell -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$GUARD_PS1")" \
+  -Path "$QEMU" -NeedGiB 0 -ReserveGiB 0 || exit 2
 SSH_PORT=${SSH_PORT:-2223}
 MON_PORT=${MON_PORT:-4444}
 SER_PORT=${SER_PORT:-5555}

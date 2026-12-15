@@ -4,15 +4,35 @@
 #
 # Environment overrides:
 #   VM_DIR     scratch dir holding disk.qcow2 / install.qcow2 / unattend.iso
-#              / OVMF_CODE_4M.fd / OVMF_VARS.fd   (default: /d/work/vm)
-#   QEMU       qemu-system-x86_64.exe path
+#              / OVMF_CODE_4M.fd / OVMF_VARS.fd   (REQUIRED: eligible fixed
+#              internal storage per placement/guard.ps1 / ADR-0039)
+#   QEMU       qemu-system-x86_64.exe path         (default: PATH lookup;
+#              must also resolve to eligible storage)
 #   SSH_PORT   hostfwd port for guest sshd       (default: 2223)
 #   MON_PORT   QEMU monitor port                 (default: 4444)
 #   SER_PORT   serial TCP port                   (default: 5555)
 set -euo pipefail
 
-VM_DIR=${VM_DIR:-/d/work/vm}
-QEMU=${QEMU:-/d/work/qemu/qemu-system-x86_64.exe}
+# pc-setup#542 / ADR-0039: refuse to place or launch managed fixture assets
+# on ineligible storage (removable/portable volumes, indirect reparse
+# targets, insufficient free space). No silent fallback to another drive.
+GUARD_PS1="$(cd "$(dirname "$0")/../../.." && pwd)/placement/guard.ps1"
+
+VM_DIR=${VM_DIR:-}
+if [ -z "$VM_DIR" ]; then
+  echo "run-vm.sh: VM_DIR is required -- point it at scratch storage on an eligible fixed internal volume (see platforms/windows-11/placement/guard.ps1). The portable SSD is not eligible (pc-setup#542)." >&2
+  exit 2
+fi
+QEMU=${QEMU:-$(command -v qemu-system-x86_64 || command -v qemu-system-x86_64.exe || true)}
+if [ -z "$QEMU" ]; then
+  echo "run-vm.sh: qemu-system-x86_64 not found on PATH; set QEMU= to an eligible install location" >&2
+  exit 2
+fi
+
+powershell -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$GUARD_PS1")" \
+  -Path "$VM_DIR" -NeedGiB 45 || exit 2
+powershell -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$GUARD_PS1")" \
+  -Path "$QEMU" -NeedGiB 0 -ReserveGiB 0 || exit 2
 SSH_PORT=${SSH_PORT:-2223}
 MON_PORT=${MON_PORT:-4444}
 SER_PORT=${SER_PORT:-5555}

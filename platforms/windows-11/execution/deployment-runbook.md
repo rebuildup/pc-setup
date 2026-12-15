@@ -89,7 +89,9 @@ secedit /export /areas USER_RIGHTS /cfg $env:TEMP\ur-inf.inf /quiet
   -BoundaryTestScript 'C:\ProgramData\pc-setup\exec-identity\probes\boundary-tests.ps1' `
   -UserRightsExport "$env:TEMP\ur-inf.inf" `
   -StructuralProbeExemptions cred-dpapi `
-  -FixtureResultFile D:\work\vm\fixture-test-output.txt
+  -FixtureResultFile <eligible-path>\fixture-test-output.txt
+# FixtureResultFile must live on eligible fixed storage (ADR-0039 /
+# placement/guard.ps1); it is evidence bound into the verdict by SHA-256.
 # BOUNDARY exit code 2 = not certified; 0 = certified.
 # verdict JSON: %LOCALAPPDATA%\pc-setup\winwatch\certify-verdict-*.json
 # production arm (step 2b) requires a verdict with boundary.passed=true.

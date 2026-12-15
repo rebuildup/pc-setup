@@ -104,6 +104,12 @@ Write-Host "pc-setup Windows 11 verification`n"
 $os = Get-CimInstance Win32_OperatingSystem
 if ($os.Caption -match 'Windows 11') { Write-Ok "$($os.Caption) $($os.Version)" } else { Write-Fail "expected Windows 11, found $($os.Caption)" }
 
+# ADR-0035 margin: the fixed volume holding the OS must keep >= 20 GiB free.
+# Below that, managed placement is ineligible (placement/guard.ps1, ADR-0039);
+# warn rather than fail so the check stays usable while capacity is recovered.
+$sysDrive = (Get-Item "$env:SystemDrive\").PSDrive
+if ($sysDrive.Free -lt 20GB) { Write-WarnLocal "system drive $($sysDrive.Name) has $([math]::Round($sysDrive.Free/1GB,1)) GiB free (< 20 GiB ADR-0035 margin; placement-guard would refuse new placement)" } else { Write-Ok "system drive free space within margin" }
+
 Test-CommandPresent -Name 'mise'
 
 if (Get-Command mise -ErrorAction SilentlyContinue) {

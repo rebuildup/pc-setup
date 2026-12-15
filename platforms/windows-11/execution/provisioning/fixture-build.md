@@ -39,7 +39,9 @@ FAT32 disk image, `install.wim` split to `.swm` (<4 GiB), `autounattend.xml`
 at the volume root (setup treats it as removable boot media).
 
 ```powershell
-# 1. copy ISO contents (mount via Mount-DiskImage) to D:\work\iso-src
+# 1. copy ISO contents (mount via Mount-DiskImage) to an eligible scratch
+#    dir on fixed internal storage (placement/guard.ps1 must pass; the
+#    portable SSD is not eligible — pc-setup#542 / ADR-0039)
 # 2. split the wim (wimlib-imagex):
 wimlib-imagex split sources\install.wim sources\install.swm 3800
 #    -> install.swm install2.swm install3.swm ; delete install.wim
@@ -110,7 +112,13 @@ numbering ever differs, adjust the `select disk` line before rebuilding.
 
 ## Run
 
-`fixture/run-vm.sh` (env-overridable `VM_DIR`/`QEMU`/ports):
+`fixture/run-vm.sh` requires `VM_DIR` (scratch dir holding `disk.qcow2` /
+`install.qcow2` / `unattend.iso` / `OVMF_CODE_4M.fd` / `OVMF_VARS.fd`) and
+`QEMU` (env override or PATH lookup). Both are admission-checked by
+`platforms/windows-11/placement/guard.ps1`: the volume must be fixed
+internal storage with enough free space (45 GiB placement + 20 GiB
+ADR-0035 reserve), and ineligible targets are refused before QEMU starts
+(pc-setup#542 / ADR-0039). There is no default scratch location.
 
 - `-machine q35 -accel tcg,thread=multi -cpu max` — **`-cpu max` is
   required**: the default `qemu64` lacks features Windows 11 26H2 needs and
@@ -216,10 +224,10 @@ Once T3/T8 produce a clean run, freeze the installed disk as a golden
 image so future boundary regressions skip the multi-hour install:
 
 ```bash
-# with the VM powered off:
-qemu-img snapshot -c golden /d/work/vm/disk.qcow2
+# with the VM powered off, VM_DIR = the eligible scratch dir:
+qemu-img snapshot -c golden "$VM_DIR/disk.qcow2"
 # or keep a full clone instead of a qcow2 internal snapshot:
-qemu-img convert -O qcow2 /d/work/vm/disk.qcow2 /d/work/vm/disk-golden.qcow2
+qemu-img convert -O qcow2 "$VM_DIR/disk.qcow2" "$VM_DIR/disk-golden.qcow2"
 ```
 
 `run-vm.sh` takes `VM_DIR`/`QEMU` env overrides, so a golden clone only
@@ -247,7 +255,7 @@ a full reinstall.
   requires re-copying it onto the media (and rebuilding the ISO for the
   unattend-cd path).
 - Hot-swap the answer ISO on a running VM via the monitor:
-  `change cd1 D:/work/vm/unattend2.iso` (cd1 = `/machine/peripheral-anon/
+  `change cd1 <path-to>/unattend2.iso` (cd1 = `/machine/peripheral-anon/
   device[2]`). Safe while Windows Setup is still in the windowsPE phase —
   the file is only read again at specialize/oobeSystem, ~30+ min later.
 - CORRECTION (2026-12-14): `unattend3.iso` does NOT contain the
@@ -258,9 +266,9 @@ a full reinstall.
   `C:\fixture\marker.ps1` is written but never launched in session 1.
   T8 then reports marker-absent NOT_RUN by design. The committed
   `setup.ps1` (Startup-folder VBS launcher) is correct for future
-  builds; for THIS running VM the contingency is
-  `D:\work\vm\watch-marker-fix.sh`, which waits for sshd:2223 and
-  registers/starts an InteractiveToken `FixtureT8MarkerLive` task as
+  builds; for a running VM built from stale media the contingency is an
+  operator-local `watch-marker-fix.sh`-style waiter that registers/starts
+  an InteractiveToken `FixtureT8MarkerLive` task as
   `fixture` over password auth — equivalent session-1 execution without
   rebuilding the ISO. (`fixture-marker-livefix.sh` is the manual
   one-shot version of the same fix.)
