@@ -4,7 +4,7 @@
 # diskpart + dism /Apply-Image + bcdboot, bypassing the windowsPE
 # compatibility scan entirely). See fixture-build.md "Manual apply".
 #
-# Environment overrides: same as run-vm.sh (VM_DIR/QEMU/SSH_PORT/MON_PORT/SER_PORT)
+# Environment overrides: same as run-vm.sh (VM_DIR/QEMU/SSH_PORT/MON_PORT/SER_PORT/NEED_GIB)
 # VM_DIR and QEMU are admission-checked by placement/guard.ps1 (pc-setup#542).
 set -euo pipefail
 
@@ -22,7 +22,7 @@ if [ -z "$QEMU" ]; then
 fi
 
 powershell -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$GUARD_PS1")" \
-  -Path "$VM_DIR" -NeedGiB 45 || exit 2
+  -Path "$VM_DIR" -NeedGiB "${NEED_GIB:-45}" || exit 2
 powershell -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$GUARD_PS1")" \
   -Path "$QEMU" -NeedGiB 0 -ReserveGiB 0 || exit 2
 SSH_PORT=${SSH_PORT:-2223}

@@ -11,6 +11,7 @@
 #   SSH_PORT   hostfwd port for guest sshd       (default: 2223)
 #   MON_PORT   QEMU monitor port                 (default: 4444)
 #   SER_PORT   serial TCP port                   (default: 5555)
+#   NEED_GIB   expected VM_DIR growth for the guard (default: 45)
 set -euo pipefail
 
 # pc-setup#542 / ADR-0039: refuse to place or launch managed fixture assets
@@ -30,7 +31,7 @@ if [ -z "$QEMU" ]; then
 fi
 
 powershell -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$GUARD_PS1")" \
-  -Path "$VM_DIR" -NeedGiB 45 || exit 2
+  -Path "$VM_DIR" -NeedGiB "${NEED_GIB:-45}" || exit 2
 powershell -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$GUARD_PS1")" \
   -Path "$QEMU" -NeedGiB 0 -ReserveGiB 0 || exit 2
 SSH_PORT=${SSH_PORT:-2223}
