@@ -38,5 +38,6 @@
 | [ADR-0035](./ADR-0035.md) | Accepted | デバイス別リソース余裕の定義と枯渇対策の責務分界 |
 | [ADR-0036](./ADR-0036.md) | Accepted | Windows の network / Tailscale / SSH / herdr 無人自動復旧契約 |
 | [ADR-0037](./ADR-0037.md) | Proposed | Windows managed execution の非干渉境界 (window station / desktop 分離) |
+| [ADR-0039](./ADR-0039.md) | Accepted | 持ち出し用外付け SSD を managed 配置・実行基盤の対象外とする |
 
 新しい ADR は `ADR-NNNN.md` の連番で追加します。既存 decision を置換する場合は旧 ADR の status と `Superseded by` も更新します。
