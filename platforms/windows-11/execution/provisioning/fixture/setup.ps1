@@ -83,7 +83,7 @@ public static class ProfApi {
 if (-not $profilePath) { $profilePath = 'C:\Users\agent' }
 $sshDir = Join-Path $profilePath '.ssh'
 New-Item -ItemType Directory -Force $sshDir | Out-Null
-$pub = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGro5wJirzWnex0eglpTS9obqa/E9gATuskG9fgxgHEb fixture-agent'
+$pub = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKurBNqjZhEiwOL63e1LPn8YKPd7dkdkKzszpnAnxFd+ fixture-agent'
 Set-Content -Path "$sshDir\authorized_keys" -Value $pub -Encoding ascii
 icacls $sshDir /inheritance:r /grant 'agent:F' /grant 'SYSTEM:F' /grant 'Administrators:F' | Out-Null
 icacls "$sshDir\authorized_keys" /inheritance:r /grant 'agent:F' /grant 'SYSTEM:F' /grant 'Administrators:F' | Out-Null
