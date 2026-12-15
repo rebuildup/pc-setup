@@ -124,89 +124,60 @@ if ($configuredFetchSpecs -notcontains $fetchRefSpec) {
 if ($LASTEXITCODE -ne 0) { Stop-WithError "git fetch failed with exit code $LASTEXITCODE" }
 
 # Checkout-scoped update lock (rebuildup/pc-setup#545, dotfiles#360):
-# <gitdir>/dotfiles-update.lock serializes the checkout-MUTATING section
-# against dotfiles' snippet-sync manifest transactions, which hold the
-# same lock for their whole read->commit section. Directory creation is
-# the atomic primitive and the owner pid gives same-host liveness: a
-# live owner's lock is waited on then refused, a dead owner's lock is
-# reclaimed move-aside. This is a cooperative contract between the two
-# regular writers; it does not block arbitrary non-cooperative writers
-# (dotfiles detects those with a pre-commit consistency check instead).
-$script:CheckoutLockDir = $null
-
-function Get-CheckoutLockOwner {
-    param([Parameter(Mandatory)][string]$LockDir)
-    $pidFile = Join-Path $LockDir 'pid'
-    if (-not (Test-Path -LiteralPath $pidFile)) { return $null }
-    $raw = (Get-Content -LiteralPath $pidFile -Raw -ErrorAction SilentlyContinue)
-    if ($null -eq $raw) { return $null }
-    $trimmed = $raw.Trim()
-    $parsed = 0
-    if ([int]::TryParse($trimmed, [ref]$parsed)) { return $parsed }
-    return $null
-}
-
-function Test-PidAlive {
-    param([Parameter(Mandatory)][int]$OwnerPid)
-    return ($null -ne (Get-Process -Id $OwnerPid -ErrorAction SilentlyContinue))
-}
-
-function Remove-CheckoutLockDir {
-    param([Parameter(Mandatory)][string]$LockDir)
-    # Move aside first so a concurrently re-acquired lock is never
-    # deleted; only a directory holding nothing but the contract's pid
-    # file is removed — foreign content is preserved in place.
-    $aside = "$LockDir.stale.$PID.$([guid]::NewGuid().ToString('N').Substring(0, 8))"
-    try {
-        Rename-Item -LiteralPath $LockDir -NewName (Split-Path -Leaf $aside) -ErrorAction Stop
-    } catch {
-        return
-    }
-    $names = @(Get-ChildItem -LiteralPath $aside -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
-    if (@($names | Where-Object { $_ -ne 'pid' }).Count -eq 0) {
-        Remove-Item -LiteralPath $aside -Recurse -Force -ErrorAction SilentlyContinue
-    }
-}
+# <gitdir>/dotfiles-update.lock is a regular FILE carrying an OS-level
+# byte-range lock — [System.IO.FileStream]::Lock maps to LockFile on
+# Windows, the same primitive dotfiles' snippet-sync holds via
+# msvcrt.locking on byte 0. The kernel releases the lock when the
+# holding process dies, so there is no pid file, no stale-reclaim
+# protocol, and no window in which a second writer can believe it owns
+# the lock — a crashed or killed holder can never produce double
+# ownership. The file is created once and never deleted; a failed
+# acquisition leaves it untouched. This is a cooperative contract
+# between the two regular writers; it does not block arbitrary
+# non-cooperative writers (dotfiles detects those with a pre-commit
+# consistency check instead).
+$script:CheckoutLockStream = $null
+$script:CheckoutLockPath = $null
 
 function Acquire-CheckoutLock {
     param([Parameter(Mandatory)][string]$GitDir)
-    $script:CheckoutLockDir = Join-Path $GitDir 'dotfiles-update.lock'
+    $script:CheckoutLockPath = Join-Path $GitDir 'dotfiles-update.lock'
+    # FileShare.ReadWrite lets the other cooperative writer (python
+    # os.open / perl) open the same file and contend on the same byte
+    # range instead of failing at open time.
+    try {
+        $fs = [System.IO.File]::Open($script:CheckoutLockPath,
+            [System.IO.FileMode]::OpenOrCreate,
+            [System.IO.FileAccess]::ReadWrite,
+            [System.IO.FileShare]::ReadWrite)
+    } catch {
+        [Console]::Error.WriteLine("cannot open checkout update lock ${script:CheckoutLockPath}: $($_.Exception.Message)")
+        return $false
+    }
     $deadline = (Get-Date).AddSeconds(15)
     while ($true) {
         try {
-            New-Item -ItemType Directory -Path $script:CheckoutLockDir -ErrorAction Stop | Out-Null
-            Set-Content -LiteralPath (Join-Path $script:CheckoutLockDir 'pid') -Value $PID -Encoding ascii
+            $fs.Lock(0, 1)
+            $script:CheckoutLockStream = $fs
             return $true
-        } catch {
-            # Already exists — inspect the owner below.
-        }
-        $owner = Get-CheckoutLockOwner -LockDir $script:CheckoutLockDir
-        if ($null -eq $owner) {
-            # The holder may have created the directory and not yet
-            # written its pid.
-            Start-Sleep -Milliseconds 300
-            $owner = Get-CheckoutLockOwner -LockDir $script:CheckoutLockDir
-        }
-        # exec keeps the pid, so a re-executed copy finds its own lock.
-        if ($owner -eq $PID) { return $true }
-        if ($null -ne $owner -and (Test-PidAlive -OwnerPid $owner)) {
+        } catch [System.IO.IOException] {
             if ((Get-Date) -ge $deadline) {
-                [Console]::Error.WriteLine("dotfiles checkout update in progress; lock held by pid $owner ($script:CheckoutLockDir)")
+                $fs.Dispose()
+                [Console]::Error.WriteLine("checkout update lock not acquired within 15s: $script:CheckoutLockPath")
                 return $false
             }
-            Start-Sleep -Milliseconds 300
-            continue
+            Start-Sleep -Milliseconds 100
         }
-        Remove-CheckoutLockDir -LockDir $script:CheckoutLockDir
     }
 }
 
 function Release-CheckoutLock {
-    if ($null -ne $script:CheckoutLockDir -and
-        (Get-CheckoutLockOwner -LockDir $script:CheckoutLockDir) -eq $PID) {
-        Remove-CheckoutLockDir -LockDir $script:CheckoutLockDir
+    if ($null -ne $script:CheckoutLockStream) {
+        try { $script:CheckoutLockStream.Unlock(0, 1) } catch { }
+        $script:CheckoutLockStream.Dispose()
+        $script:CheckoutLockStream = $null
     }
-    $script:CheckoutLockDir = $null
+    $script:CheckoutLockPath = $null
 }
 
 # "Already up to date" is not convergence: a checkout ahead of (or diverged
