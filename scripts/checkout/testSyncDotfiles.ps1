@@ -98,6 +98,38 @@ try {
     if ($local -ne $remote) { throw 'the checkout was not fast-forwarded to origin/main' }
     Write-Host 'ok      a checkout on the contract ref fast-forwards to origin/main'
 
+    # A checkout ahead of origin/main is refused, not treated as converged:
+    # merge --ff-only would report "Already up to date" while the deployment
+    # carries commits the distribution source does not have
+    # (rebuildup/pc-setup#537).
+    Set-Content -LiteralPath (Join-Path $checkout 'ahead.txt') -Value 'ahead'
+    & git -C $checkout add -A
+    & git -C $checkout -c user.email='ci@example.invalid' -c user.name='CI' commit --quiet -m 'ahead'
+    $aheadHead = (& git -C $checkout rev-parse HEAD).Trim()
+    $aheadCode = Invoke-Sync -DotfilesDir $checkout -RepoUrl $originUrl
+    if ($aheadCode -eq 0) { throw 'an ahead checkout must not be treated as converged' }
+    $afterAhead = (& git -C $checkout rev-parse HEAD).Trim()
+    if ($afterAhead -ne $aheadHead) { throw 'the refused ahead checkout was modified' }
+    Write-Host 'ok      an ahead checkout is refused and left unchanged'
+
+    # A diverged checkout — local commits plus a newer origin/main — is
+    # refused the same way, again without being modified.
+    & git -C $checkout reset --quiet --hard 'origin/main'
+    Set-Content -LiteralPath (Join-Path $checkout 'local-side.txt') -Value 'local'
+    & git -C $checkout add -A
+    & git -C $checkout -c user.email='ci@example.invalid' -c user.name='CI' commit --quiet -m 'local-side'
+    Set-Content -LiteralPath (Join-Path $seed 'origin-side.txt') -Value 'origin'
+    & git -C $seed add -A
+    & git -C $seed -c user.email='ci@example.invalid' -c user.name='CI' commit --quiet -m 'origin-side'
+    & git -C $seed push --quiet $originUrl main
+    if ($LASTEXITCODE -ne 0) { throw 'could not advance origin/main' }
+    $divergedHead = (& git -C $checkout rev-parse HEAD).Trim()
+    $divergedCode = Invoke-Sync -DotfilesDir $checkout -RepoUrl $originUrl
+    if ($divergedCode -eq 0) { throw 'a diverged checkout must not be treated as converged' }
+    $afterDiverged = (& git -C $checkout rev-parse HEAD).Trim()
+    if ($afterDiverged -ne $divergedHead) { throw 'the refused diverged checkout was modified' }
+    Write-Host 'ok      a diverged checkout is refused and left unchanged'
+
     # A checkout with local changes is refused, and the change is preserved.
     $marker = Join-Path $checkout 'local-change.txt'
     Set-Content -LiteralPath $marker -Value 'local'
