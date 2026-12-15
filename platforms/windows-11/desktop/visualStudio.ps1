@@ -32,13 +32,17 @@ function Get-VisualStudioStatus {
     if ($LASTEXITCODE -ne 0 -or -not $json) { return @() }
 
     foreach ($instance in @($json | ConvertFrom-Json)) {
-        $ids = @($instance.packages | ForEach-Object { $_.id })
+        # Windows PowerShell 5.1 turns a `[]` vswhere result into a single
+        # property-less object, so probe before touching instance members.
+        if (-not $instance.PSObject.Properties['installationPath']) { continue }
+        $packages = @($instance.PSObject.Properties['packages'].Value)
+        $ids = @($packages | ForEach-Object { $_.id })
         [pscustomobject]@{
             Name      = $instance.displayName
             Version   = $instance.installationVersion
             Path      = $instance.installationPath
             Missing   = @($script:RequiredVsComponents | Where-Object { $p = $_.Pattern; -not ($ids | Where-Object { $_ -match $p }) } | ForEach-Object { $_.Label })
-            Workloads = @($instance.packages | Where-Object { $_.type -eq 'Workload' } | ForEach-Object { $_.id })
+            Workloads = @($packages | Where-Object { $_.type -eq 'Workload' } | ForEach-Object { $_.id })
             MissingRecommendedWorkloads = @($script:RecommendedVsWorkloads | Where-Object { $ids -notcontains $_ })
         }
     }
