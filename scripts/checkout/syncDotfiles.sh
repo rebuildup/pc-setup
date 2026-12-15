@@ -69,8 +69,21 @@ fi
 
 git -C "$target_dir" fetch origin "$fetch_refspec"
 
-# Preflight guarantees HEAD is already $repo_ref, so only the fast-forward
-# remains; there is no branch switch to race a concurrent checkout.
+# "Already up to date" is not convergence: a checkout ahead of (or diverged
+# from) the published ref still satisfies merge --ff-only while carrying
+# commits the distribution source does not have. Converge only succeeds
+# when HEAD is the published commit or a strict ancestor of it — an ahead
+# or diverged checkout is refused unchanged (rebuildup/pc-setup#537).
+ahead="$(git -C "$target_dir" rev-list --count "origin/$repo_ref..HEAD")"
+if [[ "$ahead" -gt 0 ]]; then
+  printf 'dotfiles checkout is %s commit(s) ahead of origin/%s; refusing to treat an ahead or diverged checkout as converged: %s\n' \
+    "$ahead" "$repo_ref" "$target_dir" >&2
+  exit 1
+fi
+
+# With ahead == 0, HEAD is either the published commit or a strict ancestor,
+# so only the fast-forward remains; there is no branch switch to race a
+# concurrent checkout.
 git -C "$target_dir" merge --ff-only "origin/$repo_ref"
 
 if [[ ! -x "$target_dir/script/bootstrap" ]]; then

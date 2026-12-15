@@ -123,8 +123,22 @@ if ($configuredFetchSpecs -notcontains $fetchRefSpec) {
 & git -C $DotfilesDir fetch origin $fetchRefSpec
 if ($LASTEXITCODE -ne 0) { Stop-WithError "git fetch failed with exit code $LASTEXITCODE" }
 
-# Preflight guarantees HEAD is already $Ref, so only the fast-forward
-# remains; there is no branch switch to race a concurrent checkout.
+# "Already up to date" is not convergence: a checkout ahead of (or diverged
+# from) the published ref still satisfies merge --ff-only while carrying
+# commits the distribution source does not have. Converge only succeeds
+# when HEAD is the published commit or a strict ancestor of it — an ahead
+# or diverged checkout is refused unchanged (rebuildup/pc-setup#537).
+$aheadLines = @(& git -C $DotfilesDir rev-list --count "origin/$Ref..HEAD" 2>$null)
+if ($LASTEXITCODE -ne 0) { Stop-WithError "git rev-list failed with exit code $LASTEXITCODE" }
+$ahead = 0
+if ($aheadLines.Count -gt 0) { [void][int]::TryParse([string]$aheadLines[0], [ref]$ahead) }
+if ($ahead -gt 0) {
+    Stop-WithError "dotfiles checkout is $ahead commit(s) ahead of origin/$Ref; refusing to treat an ahead or diverged checkout as converged: $DotfilesDir"
+}
+
+# With ahead == 0, HEAD is either the published commit or a strict ancestor,
+# so only the fast-forward remains; there is no branch switch to race a
+# concurrent checkout.
 & git -C $DotfilesDir merge --ff-only "origin/$Ref"
 if ($LASTEXITCODE -ne 0) { Stop-WithError "git fast-forward failed with exit code $LASTEXITCODE" }
 

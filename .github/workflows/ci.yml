@@ -154,6 +154,38 @@ jobs:
           set -e
           test "$status" -ne 0
 
+          # A checkout ahead of origin/main is refused: merge --ff-only
+          # would report "Already up to date" while the deployment carries
+          # commits the distribution source does not have
+          # (rebuildup/pc-setup#537).
+          printf '%s\n' ahead > "$checkout/ahead.txt"
+          git -C "$checkout" add ahead.txt
+          git -C "$checkout" -c user.email='ci@example.invalid' -c user.name='CI' commit -qm ahead
+          ahead_head="$(git -C "$checkout" rev-parse HEAD)"
+          set +e
+          DOTFILES_REPO_URL="$origin" DOTFILES_DIR="$checkout" ./scripts/checkout/syncDotfiles.sh
+          status=$?
+          set -e
+          test "$status" -ne 0
+          test "$(git -C "$checkout" rev-parse HEAD)" = "$ahead_head"
+
+          # A diverged checkout — local commits plus a newer origin/main —
+          # is refused unchanged as well.
+          git -C "$checkout" reset -q --hard origin/main
+          printf '%s\n' local-side > "$checkout/local-side.txt"
+          git -C "$checkout" add local-side.txt
+          git -C "$checkout" -c user.email='ci@example.invalid' -c user.name='CI' commit -qm local-side
+          printf '%s\n' v3 > "$seed/state.txt"
+          git -C "$seed" commit -qam v3
+          git -C "$seed" push -q origin main
+          diverged_head="$(git -C "$checkout" rev-parse HEAD)"
+          set +e
+          DOTFILES_REPO_URL="$origin" DOTFILES_DIR="$checkout" ./scripts/checkout/syncDotfiles.sh
+          status=$?
+          set -e
+          test "$status" -ne 0
+          test "$(git -C "$checkout" rev-parse HEAD)" = "$diverged_head"
+
           grep -Fq 'bash scripts/checkout/syncDotfiles.sh && bash scripts/apply-platform.sh && mise -C' mise.toml
           grep -Fq 'bash "$pc_setup_dir/scripts/checkout/syncDotfiles.sh"' platforms/nixos/flake.nix
 
