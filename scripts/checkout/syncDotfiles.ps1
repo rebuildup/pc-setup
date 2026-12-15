@@ -180,27 +180,48 @@ function Release-CheckoutLock {
     $script:CheckoutLockPath = $null
 }
 
+$gitDirLines = @(& git -C $DotfilesDir rev-parse --path-format=absolute --git-dir 2>$null)
+$checkoutGitDir = if ($LASTEXITCODE -eq 0 -and $gitDirLines.Count -gt 0) { [string]$gitDirLines[0] } else { $null }
+if ($null -eq $checkoutGitDir) { $checkoutGitDir = Join-Path $DotfilesDir '.git' }
+if (-not (Acquire-CheckoutLock -GitDir $checkoutGitDir)) { exit 1 }
+
+# Re-verify inside the lock: the preflight checks above ran BEFORE lock
+# acquisition, and a cooperative writer (e.g. a snippet edit that was
+# mid-transaction while this sync waited) may have changed the tree
+# during the wait. The authoritative cleanliness and ancestry checks
+# for the merge are the ones taken here, under the lock.
+$lockedStatus = @(& git -C $DotfilesDir status --porcelain 2>$null)
+if ($LASTEXITCODE -ne 0) {
+    Release-CheckoutLock
+    Stop-WithError "git status failed in $DotfilesDir"
+}
+if (@($lockedStatus | Where-Object { $_ -ne '' }).Count -gt 0) {
+    Write-Host "existing dotfiles checkout has local changes; refusing automatic update: $DotfilesDir"
+    & git -C $DotfilesDir status --short
+    Release-CheckoutLock
+    exit 1
+}
+
 # "Already up to date" is not convergence: a checkout ahead of (or diverged
 # from) the published ref still satisfies merge --ff-only while carrying
 # commits the distribution source does not have. Converge only succeeds
 # when HEAD is the published commit or a strict ancestor of it — an ahead
 # or diverged checkout is refused unchanged (rebuildup/pc-setup#537).
 $aheadLines = @(& git -C $DotfilesDir rev-list --count "origin/$Ref..HEAD" 2>$null)
-if ($LASTEXITCODE -ne 0) { Stop-WithError "git rev-list failed with exit code $LASTEXITCODE" }
+if ($LASTEXITCODE -ne 0) {
+    Release-CheckoutLock
+    Stop-WithError "git rev-list failed with exit code $LASTEXITCODE"
+}
 $ahead = 0
 if ($aheadLines.Count -gt 0) { [void][int]::TryParse([string]$aheadLines[0], [ref]$ahead) }
 if ($ahead -gt 0) {
+    Release-CheckoutLock
     Stop-WithError "dotfiles checkout is $ahead commit(s) ahead of origin/$Ref; refusing to treat an ahead or diverged checkout as converged: $DotfilesDir"
 }
 
 # With ahead == 0, HEAD is either the published commit or a strict ancestor,
 # so only the fast-forward remains; there is no branch switch to race a
-# concurrent checkout. The merge itself is the checkout-mutating section
-# and runs under the shared checkout update lock.
-$gitDirLines = @(& git -C $DotfilesDir rev-parse --path-format=absolute --git-dir 2>$null)
-$checkoutGitDir = if ($LASTEXITCODE -eq 0 -and $gitDirLines.Count -gt 0) { [string]$gitDirLines[0] } else { $null }
-if ($null -eq $checkoutGitDir) { $checkoutGitDir = Join-Path $DotfilesDir '.git' }
-if (-not (Acquire-CheckoutLock -GitDir $checkoutGitDir)) { exit 1 }
+# concurrent checkout.
 & git -C $DotfilesDir merge --ff-only "origin/$Ref"
 $mergeExit = $LASTEXITCODE
 Release-CheckoutLock

@@ -167,4 +167,32 @@ perl -MFcntl=:flock -e 'my ($f)=@ARGV; open my $h,">>",$f or die; exit(flock($h,
   "$lock_file" || fail 'the checkout lock stayed held after the sync finished'
 printf 'ok      the checkout lock is held for the whole merge section\n'
 
+# Preflight runs BEFORE lock acquisition, so a tree that was clean at
+# preflight can become dirty while the sync waits — e.g. a snippet edit
+# completing mid-transaction. The merge section re-verifies cleanliness
+# under the lock and must refuse, preserving the late change.
+printf 'late\n' >"$seed/late.txt"
+git -C "$seed" add -A
+git -C "$seed" -c user.email='ci@example.invalid' -c user.name='CI' commit -qm 'late'
+git -C "$seed" push -q origin main
+
+perl -MFcntl=:flock -e 'my ($f,$s)=@ARGV; open my $h,">>",$f or die; flock($h,LOCK_EX) or die; sleep $s' \
+  "$lock_file" 30 &
+holder=$!
+sleep 1
+DOTFILES_DIR="$checkout" DOTFILES_REPO_URL="$origin_url" DOTFILES_REF=main bash "$sync_script" >/dev/null 2>&1 &
+sync_pid=$!
+sleep 2
+printf 'appeared during the wait\n' >"$checkout/late-change.txt"
+kill "$holder" 2>/dev/null || true
+wait "$holder" 2>/dev/null || true
+if wait "$sync_pid"; then
+  fail 'a checkout dirtied during the lock wait must be refused'
+fi
+[[ -f "$checkout/late-change.txt" ]] || fail 'the late local change was discarded'
+[[ "$(git -C "$checkout" rev-parse HEAD)" != "$(git -C "$checkout" rev-parse origin/main)" ]] \
+  || fail 'the refused sync still fast-forwarded the checkout'
+rm -f "$checkout/late-change.txt"
+printf 'ok      a checkout dirtied during the lock wait is refused, changes preserved\n'
+
 printf 'ok      dotfiles sync rules verified\n'

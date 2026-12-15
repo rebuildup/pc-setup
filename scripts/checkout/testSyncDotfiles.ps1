@@ -220,6 +220,47 @@ Start-Sleep -Seconds 30
         throw 'the lock file was removed'
     }
     Write-Host 'ok      a killed lock holder releases the OS lock immediately'
+
+    # Preflight runs BEFORE lock acquisition, so a tree clean at
+    # preflight can become dirty while the sync waits — e.g. a snippet
+    # edit completing mid-transaction. The merge section re-verifies
+    # cleanliness under the lock and must refuse, preserving the late
+    # change and leaving HEAD unconverged.
+    Set-Content -LiteralPath (Join-Path $seed 'late.txt') -Value 'late'
+    & git -C $seed add -A
+    & git -C $seed -c user.email='ci@example.invalid' -c user.name='CI' commit --quiet -m 'late'
+    & git -C $seed push --quiet $originUrl main
+    if ($LASTEXITCODE -ne 0) { throw 'could not advance origin/main for the lock-wait case' }
+
+    $holder3 = Start-Process -FilePath $shell `
+        -ArgumentList '-NoProfile','-NonInteractive','-Command',$holderScript `
+        -PassThru
+    Start-Sleep -Seconds 2
+    $syncOut2 = Join-Path $root 'sync-out2.txt'
+    $syncErr2 = Join-Path $root 'sync-err2.txt'
+    $syncProc2 = Start-Process -FilePath $shell `
+        -ArgumentList '-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',$syncScript,
+            '-DotfilesDir',$checkout,'-RepoUrl',$originUrl,'-Ref','main' `
+        -PassThru -RedirectStandardOutput $syncOut2 -RedirectStandardError $syncErr2
+    Start-Sleep -Seconds 3
+    $lateMarker = Join-Path $checkout 'late-change.txt'
+    Set-Content -LiteralPath $lateMarker -Value 'appeared during the wait'
+    Stop-Process -Id $holder3.Id -Force -ErrorAction SilentlyContinue
+    $holder3.WaitForExit()
+    $syncProc2.WaitForExit()
+    if ($syncProc2.ExitCode -eq 0) {
+        throw 'a checkout dirtied during the lock wait must be refused'
+    }
+    if (-not (Test-Path -LiteralPath $lateMarker)) {
+        throw 'the late local change was discarded'
+    }
+    $headAfter = (& git -C $checkout rev-parse HEAD).Trim()
+    $remoteAfter = (& git -C $checkout rev-parse 'origin/main').Trim()
+    if ($headAfter -eq $remoteAfter) {
+        throw 'the refused sync still fast-forwarded the checkout'
+    }
+    Remove-Item -LiteralPath $lateMarker -Force
+    Write-Host 'ok      a checkout dirtied during the lock wait is refused, changes preserved'
 }
 finally {
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue

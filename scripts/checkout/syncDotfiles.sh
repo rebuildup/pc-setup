@@ -10,6 +10,17 @@ checkout_lock_wait_s=15
 # verification). Runs either in this process or in the re-executed copy
 # that holds the checkout update lock — see below.
 converge_merge_section() {
+  # Re-verify inside the lock: the preflight checks above ran BEFORE
+  # lock acquisition, and a cooperative writer (e.g. a snippet edit
+  # that was mid-transaction while this sync waited) may have changed
+  # the tree during the wait. The authoritative cleanliness check for
+  # the merge is the one taken here, under the lock.
+  if [[ -n "$(git -C "$target_dir" status --porcelain)" ]]; then
+    printf 'existing dotfiles checkout has local changes; refusing automatic update: %s\n' "$target_dir" >&2
+    git -C "$target_dir" status --short >&2
+    return 1
+  fi
+
   # "Already up to date" is not convergence: a checkout ahead of (or
   # diverged from) the published ref still satisfies merge --ff-only
   # while carrying commits the distribution source does not have.
