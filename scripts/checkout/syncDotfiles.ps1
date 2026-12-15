@@ -6,11 +6,13 @@
 #
 #   * the checkout is cloned into ~/.dotfiles when it does not exist yet;
 #   * a path that exists but is not a git checkout is never overwritten;
+#   * a linked git worktree is refused — it is ticket development, never the
+#     deployment checkout (rebuildup/dotfiles#375, rebuildup/pc-setup#537);
 #   * an unexpected origin is refused;
 #   * a checkout with local changes is refused, never reset or stashed;
-#   * the checkout is moved onto the target ref (main) before it is
-#     fast-forwarded, so a checkout that was left on a release branch still
-#     converges (rebuildup/pc-setup#283).
+#   * the checkout must already be on the contract ref — converge verifies
+#     rather than switches, so it can never pull a release-candidate
+#     deployment back onto main behind the operator's back.
 #
 # Windows PowerShell 5.1 compatible.
 [CmdletBinding()]
@@ -40,6 +42,24 @@ function Invoke-Git {
     return $code
 }
 
+# Same test as the dotfiles deployment entries (link.ps1 Test-LinkedWorktree,
+# managed_in_linked_worktree): git-dir differing from git-common-dir marks a
+# linked worktree.
+function Test-LinkedWorktree {
+    param([Parameter(Mandatory)][string]$Dir)
+    $gd = @(& git -C $Dir rev-parse --git-dir 2>$null)
+    $cd = @(& git -C $Dir rev-parse --git-common-dir 2>$null)
+    if ($LASTEXITCODE -ne 0 -or -not $gd -or -not $cd) { return $false }
+    $resolve = {
+        param($p)
+        if (-not [System.IO.Path]::IsPathRooted($p)) { $p = Join-Path $Dir $p }
+        [System.IO.Path]::GetFullPath($p)
+    }
+    $gdPath = & $resolve $gd[0]
+    $cdPath = & $resolve $cd[0]
+    return (-not $gdPath.Equals($cdPath, [System.StringComparison]::OrdinalIgnoreCase))
+}
+
 if (-not (Test-Path -LiteralPath $DotfilesDir)) {
     Write-Host "cloning dotfiles ($Ref) -> $DotfilesDir"
     $parent = Split-Path -Parent $DotfilesDir
@@ -53,6 +73,13 @@ if (-not (Test-Path -LiteralPath $DotfilesDir)) {
 
 if (-not (Test-Path -LiteralPath (Join-Path $DotfilesDir '.git'))) {
     Stop-WithError "refusing to overwrite non-git dotfiles path: $DotfilesDir"
+}
+
+# Preflight (rebuildup/dotfiles#375, rebuildup/pc-setup#537): a linked git
+# worktree belongs to ticket development and must never be synchronized as
+# the machine-global deployment checkout.
+if (Test-LinkedWorktree -Dir $DotfilesDir) {
+    Stop-WithError "refusing to sync a linked git worktree as the deployment checkout: $DotfilesDir"
 }
 
 $currentOrigin = (& git -C $DotfilesDir remote get-url origin 2>$null)
@@ -70,6 +97,19 @@ if (@($status | Where-Object { $_ -ne '' }).Count -gt 0) {
     exit 1
 }
 
+# The deployment checkout must already be on the contract ref. Converge
+# verifies rather than switches: silently moving the checkout onto another
+# branch is what let an hourly converge pull a release-candidate deployment
+# back to main (rebuildup/dotfiles#375). A checkout on an unexpected ref is
+# recorded as an error and left for a human/agent decision.
+$currentRefLines = @(& git -C $DotfilesDir symbolic-ref --quiet --short HEAD 2>$null)
+$currentRef = if ($LASTEXITCODE -eq 0 -and $currentRefLines.Count -gt 0) { [string]$currentRefLines[0] } else { $null }
+$refMatches = ($null -ne $currentRef -and $currentRef -eq $Ref)
+if (-not $refMatches) {
+    $shown = if ($currentRef) { $currentRef } else { 'detached HEAD' }
+    Stop-WithError "existing dotfiles checkout is on $shown, expected $Ref; refusing to switch branches automatically"
+}
+
 Write-Host "updating existing dotfiles checkout to $Ref"
 
 $remoteTrackingRef = "refs/remotes/origin/$Ref"
@@ -83,18 +123,8 @@ if ($configuredFetchSpecs -notcontains $fetchRefSpec) {
 & git -C $DotfilesDir fetch origin $fetchRefSpec
 if ($LASTEXITCODE -ne 0) { Stop-WithError "git fetch failed with exit code $LASTEXITCODE" }
 
-# Move onto the target ref before merging. A checkout that was left on a
-# release branch cannot fast-forward to origin/main, and without the switch it
-# would fail on every run.
-& git -C $DotfilesDir show-ref --verify --quiet "refs/heads/$Ref"
-if ($LASTEXITCODE -eq 0) {
-    & git -C $DotfilesDir switch $Ref
-}
-else {
-    & git -C $DotfilesDir switch --track -c $Ref "origin/$Ref"
-}
-if ($LASTEXITCODE -ne 0) { Stop-WithError "git switch to $Ref failed with exit code $LASTEXITCODE" }
-
+# Preflight guarantees HEAD is already $Ref, so only the fast-forward
+# remains; there is no branch switch to race a concurrent checkout.
 & git -C $DotfilesDir merge --ff-only "origin/$Ref"
 if ($LASTEXITCODE -ne 0) { Stop-WithError "git fast-forward failed with exit code $LASTEXITCODE" }
 

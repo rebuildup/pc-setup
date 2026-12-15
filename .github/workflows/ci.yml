@@ -133,6 +133,26 @@ jobs:
           set -e
           test "$status" -ne 0
           grep -Fq dirty "$checkout/state.txt"
+          git -C "$checkout" restore state.txt
+
+          # A checkout on an unexpected ref is refused, never switched
+          # (rebuildup/pc-setup#537).
+          git -C "$checkout" checkout -q -b release-candidate
+          set +e
+          DOTFILES_REPO_URL="$origin" DOTFILES_DIR="$checkout" ./scripts/checkout/syncDotfiles.sh
+          status=$?
+          set -e
+          test "$status" -ne 0
+          test "$(git -C "$checkout" symbolic-ref --quiet --short HEAD)" = release-candidate
+          git -C "$checkout" checkout -q main
+
+          # A linked git worktree is refused as the deployment checkout.
+          git -C "$checkout" worktree add --detach "$root/dotfiles-wt" main >/dev/null 2>&1
+          set +e
+          DOTFILES_REPO_URL="$origin" DOTFILES_DIR="$root/dotfiles-wt" ./scripts/checkout/syncDotfiles.sh
+          status=$?
+          set -e
+          test "$status" -ne 0
 
           grep -Fq 'bash scripts/checkout/syncDotfiles.sh && bash scripts/apply-platform.sh && mise -C' mise.toml
           grep -Fq 'bash "$pc_setup_dir/scripts/checkout/syncDotfiles.sh"' platforms/nixos/flake.nix
@@ -903,9 +923,9 @@ jobs:
           }
 
       # scripts/checkout/testSyncDotfiles.ps1 exercises the Windows counterpart of
-      # scripts/checkout/syncDotfiles.sh against a real git fixture: a checkout left on
-      # a release branch has to converge onto main, and a dirty or non-git path
-      # has to be refused.
+      # scripts/checkout/syncDotfiles.sh against a real git fixture: a linked
+      # worktree, a dirty path, a non-git path, and a checkout on an unexpected
+      # ref are all refused, and a checkout on the contract ref fast-forwards.
       - name: Validate dotfiles sync convergence
         shell: pwsh
         run: ./scripts/checkout/testSyncDotfiles.ps1

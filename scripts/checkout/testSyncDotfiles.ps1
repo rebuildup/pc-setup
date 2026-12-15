@@ -2,10 +2,11 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 # Behavioural check for scripts/checkout/syncDotfiles.ps1, the Windows counterpart of
-# scripts/checkout/syncDotfiles.sh. The rule that matters is the branch switch: a
-# machine-global dotfiles checkout that was left on a release branch has to be
-# moved onto main before it is fast-forwarded, otherwise every converge run
-# fails and the dotfiles state is never adopted (rebuildup/pc-setup#283).
+# scripts/checkout/syncDotfiles.sh. The rules that matter are the preflight
+# refusals (rebuildup/pc-setup#537): a linked git worktree, a dirty checkout,
+# and a checkout on an unexpected ref are all refused rather than repaired —
+# converge must never switch the deployment checkout's branch behind the
+# operator's back (the failure mode behind rebuildup/dotfiles#375).
 
 $repo = Resolve-Path (Join-Path $PSScriptRoot '..\..')
 $syncScript = Join-Path $repo 'scripts\checkout\syncDotfiles.ps1'
@@ -68,7 +69,9 @@ try {
     & git clone --quiet --branch main --single-branch $originUrl $checkout
     if ($LASTEXITCODE -ne 0) { throw 'could not clone the origin repository' }
 
-    # A release branch that the checkout is left on.
+    # A checkout left on another branch is refused, not switched: converge
+    # verifies the contract ref instead of moving the deployment checkout
+    # (rebuildup/pc-setup#537; supersedes the #283 auto-switch).
     & git -C $checkout checkout --quiet -b 'release/res-integration'
     Set-Content -LiteralPath (Join-Path $checkout 'release.txt') -Value 'release'
     & git -C $checkout add -A
@@ -76,17 +79,24 @@ try {
     & git -C $checkout push --quiet origin 'release/res-integration'
     if ($LASTEXITCODE -ne 0) { throw 'could not push the release branch' }
 
+    $wrongRefCode = Invoke-Sync -DotfilesDir $checkout -RepoUrl $originUrl
+    if ($wrongRefCode -eq 0) { throw 'a checkout on an unexpected ref must be refused' }
+    $branch = (& git -C $checkout symbolic-ref --quiet --short HEAD).Trim()
+    if ($branch -ne 'release/res-integration') {
+        throw "the refused checkout was moved to '$branch'; converge must not switch branches"
+    }
+    Write-Host 'ok      a checkout on an unexpected ref is refused and left in place'
+
+    # Back on main the same checkout converges normally.
+    & git -C $checkout checkout --quiet main
     & $shell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $syncScript `
         -DotfilesDir $checkout -RepoUrl $originUrl -Ref 'main' | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "syncDotfiles.ps1 exited $LASTEXITCODE" }
 
-    $branch = (& git -C $checkout symbolic-ref --quiet --short HEAD).Trim()
-    if ($branch -ne 'main') { throw "the checkout is on '$branch', expected main" }
-
     $local = (& git -C $checkout rev-parse HEAD).Trim()
     $remote = (& git -C $checkout rev-parse 'origin/main').Trim()
     if ($local -ne $remote) { throw 'the checkout was not fast-forwarded to origin/main' }
-    Write-Host 'ok      a checkout left on a release branch converges onto main'
+    Write-Host 'ok      a checkout on the contract ref fast-forwards to origin/main'
 
     # A checkout with local changes is refused, and the change is preserved.
     $marker = Join-Path $checkout 'local-change.txt'
@@ -106,6 +116,15 @@ try {
         throw 'the non-git path was overwritten'
     }
     Write-Host 'ok      a non-git path is refused and left untouched'
+
+    # A linked git worktree is refused: it is ticket development, never the
+    # deployment checkout (rebuildup/pc-setup#537).
+    $worktree = Join-Path $root 'dotfiles-worktree'
+    & git -C $checkout worktree add --quiet --detach $worktree main
+    if ($LASTEXITCODE -ne 0) { throw 'could not create the linked worktree' }
+    $worktreeCode = Invoke-Sync -DotfilesDir $worktree -RepoUrl $originUrl
+    if ($worktreeCode -eq 0) { throw 'a linked git worktree must be refused' }
+    Write-Host 'ok      a linked git worktree is refused'
 }
 finally {
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
