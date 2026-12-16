@@ -44,12 +44,20 @@
                     identity on THIS host. Only then is
                     boundary.json {"state":"armed"} written, which is
                     what flips the launcher to session-0 relocation.
+                    Also writes the HKLM deployment marker
+                    (HKLM\SOFTWARE\pc-setup\exec-identity\Deployed=1)
+                    so a later loss of C:\ProgramData\pc-setup fails
+                    CLOSED in the launcher instead of silently
+                    reopening the legacy session-1 route (pc-setup#550).
     -Disarm      -> SAFE STOP. Writes boundary.json {"state":"halted"}
                     and removes armed.json. Exec routes REFUSE (exit
                     42) — never a legacy fallback. Re-arm via -Activate.
-    -Retire      -> explicit admin decommission. Removes boundary.json
-                    and armed.json, returning the launcher to legacy
-                    local execution. The ONLY path back to legacy.
+                    The deployment marker is kept (boundary still
+                    deployed, safe-stopped).
+    -Retire      -> explicit admin decommission. Removes boundary.json,
+                    armed.json AND the HKLM deployment marker,
+                    returning the launcher to legacy local execution.
+                    The ONLY path back to legacy.
 
   TRUSTED POLICY ACL: everything under $ExecDir is ACL'd so the
   interactive user gets ReadAndExecute only — armed.json,
@@ -102,6 +110,7 @@ if (-not (Test-Admin)) { throw 'must run elevated (local admin)' }
 
 $ArmedFile   = Join-Path $ExecDir 'armed.json'
 $PolicyFile  = Join-Path $ExecDir 'boundary.json'
+$DeployedKey = 'HKLM:\SOFTWARE\pc-setup\exec-identity'
 $SshConfig   = Join-Path $ExecDir 'ssh_config'
 $KnownHosts  = Join-Path $ExecDir 'known_hosts'
 $BunTarget   = Join-Path $ExecDir 'bun.exe'
@@ -110,8 +119,9 @@ $SshAlias    = 'agent-exec'
 
 if ($Retire) {
   # Explicit admin decommission — the ONLY way back to legacy local
-  # execution. Removes the policy marker and the admission file; the
-  # launcher then observes "no policy file" = never deployed.
+  # execution. Removes the policy marker, the admission file, and the
+  # HKLM deployment marker; only then does the launcher observe
+  # "never deployed" again.
   foreach ($f in @($PolicyFile, $ArmedFile)) {
     if (Test-Path $f) {
       if ($PSCmdlet.ShouldProcess($f, 'retire session-0 exec route (return to legacy)')) {
@@ -119,7 +129,15 @@ if ($Retire) {
       }
     }
   }
-  Write-Host 'retired: boundary.json + armed.json removed — launcher returns to legacy local execution'
+  # Remove the HKLM deployment marker too — without it the launcher
+  # would read "policy absent + deployed" as halted and refuse forever.
+  if ($PSCmdlet.ShouldProcess($DeployedKey, 'remove deployment marker (return to legacy)')) {
+    Remove-ItemProperty -Path $DeployedKey -Name 'Deployed' -ErrorAction SilentlyContinue
+    if (-not (Get-Item $DeployedKey -ErrorAction SilentlyContinue).Property) {
+      Remove-Item $DeployedKey -Force -ErrorAction SilentlyContinue
+    }
+  }
+  Write-Host 'retired: boundary.json + armed.json + deployment marker removed — launcher returns to legacy local execution'
   Write-Host 'note: ssh_config/known_hosts/bun.exe/secrets.env left in place; remove manually if unwanted'
   return
 }
@@ -135,7 +153,10 @@ if ($Disarm) {
     reason    = 'disarm via arm-session0.ps1 -Disarm'
   }
   if ($PSCmdlet.ShouldProcess($PolicyFile, 'write halted boundary policy (safe stop)')) {
-    $halted | ConvertTo-Json | Set-Content $PolicyFile -Encoding utf8
+    # BOM-less UTF-8: the dotfiles launcher parses these files with
+    # JSON.parse, which rejects the BOM that PS5.1 Set-Content utf8
+    # emits (pc-setup#550 — armed boundaries read as halted).
+    [IO.File]::WriteAllText($PolicyFile, ($halted | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
     # The halted marker must be just as tamper-resistant as the armed
     # one: write only by SYSTEM/Admins, read by everyone else. Without
     # this a first-run -Disarm on a default-ACL directory could leave a
@@ -189,7 +210,14 @@ if ($Activate) {
     verdictFile  = (Resolve-Path -LiteralPath $VerdictFile).Path
   }
   if ($PSCmdlet.ShouldProcess($PolicyFile, 'write boundary.json policy (state=armed) — ENABLES session-0 relocation')) {
-    $policy | ConvertTo-Json | Set-Content $PolicyFile -Encoding utf8
+    [IO.File]::WriteAllText($PolicyFile, ($policy | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
+  }
+  # Deployment marker outside ProgramData: proves to the launcher that
+  # the boundary was deployed even if exec-identity is later deleted,
+  # so the absent-policy path fails closed instead of legacy (pc-setup#550).
+  if ($PSCmdlet.ShouldProcess("$DeployedKey\Deployed", 'write deployment marker (fail-closed on policy loss)')) {
+    New-Item -Path $DeployedKey -Force | Out-Null
+    New-ItemProperty -Path $DeployedKey -Name 'Deployed' -Value 1 -PropertyType DWord -Force | Out-Null
   }
   Write-Host "ACTIVATED: $PolicyFile state=armed — managed exec routes now relocate to session-0"
   Write-Host "  evidence: $VerdictFile"
@@ -368,7 +396,7 @@ $armed = [ordered]@{
   secretsEnvFile = $secretsTarget
 }
 if ($PSCmdlet.ShouldProcess($ArmedFile, 'write armed.json admission file')) {
-  $armed | ConvertTo-Json | Set-Content $ArmedFile -Encoding utf8
+  [IO.File]::WriteAllText($ArmedFile, ($armed | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
 }
 
 # NOTE: boundary.json (the production policy marker) is intentionally
