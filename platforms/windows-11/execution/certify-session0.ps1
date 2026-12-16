@@ -360,17 +360,24 @@ if ($BoundaryIdentity -and (Test-Path -LiteralPath $BoundaryTestScript)) {
     if ($null -ne $pr) { $boundaryResults.Add($pr) }
   }
   $btSummary = ($bt.Out | Where-Object { $_ -match 'boundary negative tests:' } | Select-Object -Last 1)
-  # exit 0 = all executed probes passed and none NOT_RUN.
-  # exit 1 = a probe FAILed; exit 2 = NOT_RUN present (cannot certify —
-  # unless -FixtureResultFile supplies bound fixture evidence for them).
-  if ($bt.Exit -eq 0) {
-    AssertBoundary $true 'boundary negative tests' "exit=0 $btSummary"
-  } elseif ($bt.Exit -eq 2 -and -not $FixtureResultFile) {
-    AssertBoundary $false 'boundary negative tests' "exit=2 (NOT_RUN probes present, no -FixtureResultFile) $btSummary"
-  } elseif ($bt.Exit -eq 2) {
+  # The remote exit code is unreliable over this ssh channel (observed
+  # 0/1/2 for identical NOT_RUN outcomes), so the suite's own summary
+  # line is the authoritative result: FAIL>0 fails, NOT_RUN>0 defers to
+  # fixture evidence, otherwise the suite passed.
+  $btFail = -1; $btNotRun = -1
+  if ($btSummary -match '(\d+)\s+PASS,\s*(\d+)\s+FAIL,\s*(\d+)\s+NOT_RUN') {
+    $btFail = [int]$Matches[2]; $btNotRun = [int]$Matches[3]
+  }
+  if ($btFail -lt 0) {
+    AssertBoundary $false 'boundary negative tests' "unparseable suite summary (exit=$($bt.Exit)) $btSummary"
+  } elseif ($btFail -gt 0) {
+    AssertBoundary $false 'boundary negative tests' "FAIL probes present (exit=$($bt.Exit)) $btSummary"
+  } elseif ($btNotRun -gt 0 -and -not $FixtureResultFile) {
+    AssertBoundary $false 'boundary negative tests' "NOT_RUN probes present, no -FixtureResultFile (exit=$($bt.Exit)) $btSummary"
+  } elseif ($btNotRun -gt 0) {
     Write-Host "  boundary: NOT_RUN probes deferred pending fixture evidence: $btSummary" -ForegroundColor DarkYellow
   } else {
-    AssertBoundary $false 'boundary negative tests' "exit=$($bt.Exit) $btSummary"
+    AssertBoundary $true 'boundary negative tests' "exit=$($bt.Exit) $btSummary"
   }
   foreach ($r in $boundaryResults) {
     if ($r.Result -eq 'FAIL') {

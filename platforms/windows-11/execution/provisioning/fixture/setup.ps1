@@ -127,7 +127,7 @@ using System;
 using System.Runtime.InteropServices;
 [ComVisible(true)] public class FixtureRotCom {}
 public static class RotReg {
-  [DllImport("ole32.dll")] public static extern int RegisterActiveObject(IntPtr punk, [MarshalAs(UnmanagedType.LPStruct)] Guid clsid, int flags, out int dwRegister);
+  [DllImport("oleaut32.dll")] public static extern int RegisterActiveObject(IntPtr punk, [MarshalAs(UnmanagedType.LPStruct)] Guid clsid, int flags, out int dwRegister);
   public static FixtureRotCom KeepAlive;
   public static int Register() {
     KeepAlive = new FixtureRotCom();
@@ -139,6 +139,10 @@ public static class RotReg {
 "@
   $rotHr = [RotReg]::Register()
   "marker-ready event+pipe+rot hr=$rotHr" | Out-File $markerLog
+  # The session-0 probe identity cannot enumerate sessions or read
+  # WTSUserName cross-session (that denial is the boundary under test),
+  # so record own session id + user for the T8 target lookup.
+  "session-id=$([System.Diagnostics.Process]::GetCurrentProcess().SessionId) user=$env:USERNAME" | Out-File 'C:\fixture\marker-session.txt'
   $pipe.WaitForConnectionAsync() | Out-Null
   Start-Sleep -Seconds 3600
 } catch {
