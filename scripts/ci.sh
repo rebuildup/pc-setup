@@ -491,7 +491,8 @@ printf 'Running the hoxay plugin-set converge contract tests...\n'
 # herdr and every enabled SSH machine; Windows runs the local-only
 # pluginSet.ps1. Unreachable or prerequisite-missing machines record
 # pending (retried next tick), real failures record error — never silent
-# skips.
+# skips. Classification keys on pluginSet.sh's exit code (0 ok, 4
+# warnings-only, anything else error), never on output strings.
 grep -Fq 'converge_hoxay_plugins' scripts/converge.sh
 grep -Fq 'hoxay/runtime/pluginSet.sh' scripts/converge.sh
 grep -Fq 'script" --all' scripts/converge.sh
@@ -499,6 +500,12 @@ grep -Fq 'record hoxay-plugin-set ok' scripts/converge.sh
 grep -Fq 'record hoxay-plugin-set pending' scripts/converge.sh
 grep -Fq 'record hoxay-plugin-set error' scripts/converge.sh
 grep -Fq 'record hoxay-plugin-set skipped' scripts/converge.sh
+if grep -Fq "grep -q 'ERROR'" scripts/converge.sh; then
+  printf 'converge.sh must classify hoxay-plugin-set by exit code, not the ERROR string\n' >&2
+  exit 1
+fi
+grep -Fq 'plugin_warned' hoxay/runtime/pluginSet.sh
+grep -Fq 'exit 4' hoxay/runtime/pluginSet.sh
 grep -Fq 'Invoke-HoxayPluginSet' platforms/windows-11/converge.ps1
 grep -Fq "Add-Step 'hoxay-plugin-set'" platforms/windows-11/converge.ps1
 grep -Fq 'pluginSet.ps1' platforms/windows-11/converge.ps1

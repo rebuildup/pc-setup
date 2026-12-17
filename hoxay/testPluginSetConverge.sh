@@ -174,6 +174,76 @@ expect_step "local plugin install fails" error \
   STUB_REGISTRY='' \
   HERDR_INSTALL_RC=1 SSH_RC=0
 
+# A remote target exiting with an unknown status is a real failure even
+# though its output carries no ERROR or WARN text: pluginSet.sh exits 1
+# and converge must record error, never pending. (Regression: the
+# previous ERROR-string classification reported this as pending.)
+expect_step "remote exits unknown status 42" error \
+  STUB_REGISTRY=$'dev1\tdev1-host\tdefault\tdev1\n' \
+  HERDR_INSTALL_RC=0 SSH_RC=42
+
+# pluginSet.sh exit-code contract, asserted directly so the converge
+# mapping never depends on output strings:
+#   0 all targets converged, 1 real failure / --check drift,
+#   4 apply mode finished with warnings only.
+pluginset_rc() {
+  # Prints pluginSet.sh's exit status; `|| s=$?` keeps set -e from
+  # aborting the test on the expected non-zero exits.
+  local s=0
+  env -i \
+    HOME="$home_dir" \
+    PATH="$full_path" \
+    "$@" \
+    bash "$deploy_dir/hoxay/runtime/pluginSet.sh" --all >/dev/null 2>&1 || s=$?
+  printf '%s' "$s"
+}
+
+pluginset_check_rc() {
+  local s=0
+  env -i \
+    HOME="$home_dir" \
+    PATH="$full_path" \
+    "$@" \
+    bash "$deploy_dir/hoxay/runtime/pluginSet.sh" --check --all >/dev/null 2>&1 || s=$?
+  printf '%s' "$s"
+}
+
+expect_pluginset_rc() {
+  local desc="$1" want="$2"; shift 2
+  local got
+  got="$(pluginset_rc "$@")"
+  if [[ "$got" == "$want" ]]; then
+    good "$desc -> exit $got"
+  else
+    bad "$desc -> exit $got (want $want)"
+  fi
+}
+
+expect_pluginset_rc "all-converged"        0 \
+  STUB_REGISTRY=$'dev1\tdev1-host\tdefault\tdev1\n' HERDR_INSTALL_RC=0 SSH_RC=0
+expect_pluginset_rc "warnings-only"        4 \
+  STUB_REGISTRY=$'dev1\toffline-host\tdefault\tlab-win\n' HERDR_INSTALL_RC=0 SSH_RC=0
+expect_pluginset_rc "install failure"      1 \
+  STUB_REGISTRY='' HERDR_INSTALL_RC=1 SSH_RC=0
+expect_pluginset_rc "unknown remote status" 1 \
+  STUB_REGISTRY=$'dev1\tdev1-host\tdefault\tdev1\n' HERDR_INSTALL_RC=0 SSH_RC=42
+
+# --check keeps exit 1 for unreachable machines: they are drift there.
+expect_pluginset_check_rc() {
+  local desc="$1" want="$2"; shift 2
+  local got s=0
+  env -i HOME="$home_dir" PATH="$full_path" "$@" \
+    bash "$deploy_dir/hoxay/runtime/pluginSet.sh" --check --all >/dev/null 2>&1 || s=$?
+  got="$s"
+  if [[ "$got" == "$want" ]]; then
+    good "$desc -> exit $got"
+  else
+    bad "$desc -> exit $got (want $want)"
+  fi
+}
+expect_pluginset_check_rc "--check unreachable is drift" 1 \
+  STUB_REGISTRY=$'dev1\toffline-host\tdefault\tlab-win\n' HERDR_INSTALL_RC=0 SSH_RC=0
+
 # pluginSet.sh absent from the deploy checkout: explicit skip.
 rm -rf "$state_dir"
 mv "$deploy_dir/hoxay/runtime/pluginSet.sh" "$deploy_dir/hoxay/runtime/pluginSet.sh.bak"

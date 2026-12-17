@@ -474,8 +474,10 @@ hoxay_launch_sweep() {
 # best-effort, but a machine that never updates the hoxay GUI still
 # converges on the regular tick. pluginSet.sh --all applies the pins;
 # machines that are unreachable or miss prerequisites come back as
-# warnings only, which map to pending so the next run retries them —
-# never a silent skip. A real install failure is an error.
+# warnings only, which pluginSet.sh reports as exit 4 — that maps to
+# pending so the next run retries them, never a silent skip. Every other
+# non-zero exit is a real failure and records error. Classification keys
+# on the exit code only; output strings are never parsed.
 converge_hoxay_plugins() {
   if [[ "$deploy_ok" != 1 ]]; then
     record hoxay-plugin-set skipped "deploy checkout not converged in this run"
@@ -502,10 +504,10 @@ converge_hoxay_plugins() {
   printf '%s\n' "$out" >>"$log_file"
   if [[ "$rc" -eq 0 ]]; then
     record hoxay-plugin-set ok "plugin set converged on local herdr and enabled machines"
-  elif grep -q 'ERROR' <<<"$out"; then
-    record hoxay-plugin-set error "plugin converge failed; see $log_file"
-  else
+  elif [[ "$rc" -eq 4 ]]; then
     record hoxay-plugin-set pending "some herdr machines unreachable or missing prerequisites; the next converge run retries them; see $log_file"
+  else
+    record hoxay-plugin-set error "plugin converge exited $rc; see $log_file"
   fi
 }
 

@@ -27,6 +27,13 @@
 # warning; `--check` reports them as drift (exit 1) like any other
 # mismatch. Machines outside the enabled registry are never touched.
 #
+# Exit codes: 0 every target converged (or at pin under --check),
+# 1 a real failure — or, under --check, any drift including unreachable
+# machines, 2 usage error, 4 apply mode completed with only
+# unreachable/prerequisite-missing machines (warnings only; the next
+# run retries them). Callers must key on the exit code, never on
+# output strings: 4 is the only non-fatal nonzero.
+#
 # Idempotent: a plugin already installed at the pinned commit is skipped;
 # a different commit is re-installed at the pin. `--check` only reports.
 #
@@ -195,6 +202,12 @@ exit "$rc"
 REMOTE_EOF
 }
 
+# plugin_warned: set when a target failed only because it is unreachable
+# or lacks prerequisites. It is tracked separately from rc so apply mode
+# can exit 4 (warnings only) while real failures still exit 1 — callers
+# never have to grep output strings to tell the two apart.
+plugin_warned=0
+
 converge_remote() { # $1 = label, $2 = ssh target
   local label="$1" target="$2" script out src
   script="$(remote_script)"
@@ -205,7 +218,11 @@ converge_remote() { # $1 = label, $2 = ssh target
   if [[ "$src" -eq 255 || "$src" -eq 3 ]]; then
     log "WARN: $label ($target) unreachable or missing prerequisites (exit $src) — plugins not converged"
     printf '%s\n' "$out" | sed 's/^/    /' >&2
-    return 1
+    plugin_warned=1
+    # --check counts unreachable machines as drift (exit 1); apply mode
+    # reports them through the warnings-only exit at the end.
+    [[ "$CHECK_ONLY" == "1" ]] && return 1
+    return 0
   fi
   printf '%s\n' "$out" | sed "s/^/[$label] /"
   return "$src"
@@ -235,4 +252,11 @@ case "$TARGET_MODE" in
     ;;
 esac
 
+# Apply mode distinguishes "the run completed and the only failures were
+# unreachable/prerequisite-missing machines" (exit 4) from real failures
+# (exit 1). --check keeps exit 1 for any drift, unreachable machines
+# included, per the contract above.
+if [[ "$rc" -eq 0 && "$plugin_warned" == "1" && "$CHECK_ONLY" == "0" ]]; then
+  exit 4
+fi
 exit "$rc"
