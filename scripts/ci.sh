@@ -483,6 +483,26 @@ else
   printf 'pwsh not found; windows converge contract test skipped locally\n'
 fi
 
+printf 'Running the hoxay plugin-set converge contract tests...\n'
+# The pinned hoxay-plugins set converges as its own step on both converge
+# implementations, independent of the hoxay GUI lifecycle
+# (rebuildup/pc-setup#511). POSIX runs pluginSet.sh --all across the local
+# herdr and every enabled SSH machine; Windows runs the local-only
+# pluginSet.ps1. Unreachable or prerequisite-missing machines record
+# pending (retried next tick), real failures record error — never silent
+# skips.
+grep -Fq 'converge_hoxay_plugins' scripts/converge.sh
+grep -Fq 'hoxay/runtime/pluginSet.sh' scripts/converge.sh
+grep -Fq 'script" --all' scripts/converge.sh
+grep -Fq 'record hoxay-plugin-set ok' scripts/converge.sh
+grep -Fq 'record hoxay-plugin-set pending' scripts/converge.sh
+grep -Fq 'record hoxay-plugin-set error' scripts/converge.sh
+grep -Fq 'record hoxay-plugin-set skipped' scripts/converge.sh
+grep -Fq 'Invoke-HoxayPluginSet' platforms/windows-11/converge.ps1
+grep -Fq "Add-Step 'hoxay-plugin-set'" platforms/windows-11/converge.ps1
+grep -Fq 'pluginSet.ps1' platforms/windows-11/converge.ps1
+bash hoxay/testPluginSetConverge.sh
+
 printf 'Checking the unattended Infisical machine identity contract...\n'
 # devices sync must be able to run without an interactive user session: both
 # converge implementations load an optional machine-local env file that may

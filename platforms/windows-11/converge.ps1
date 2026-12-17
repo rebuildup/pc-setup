@@ -742,6 +742,47 @@ function Invoke-DevHygiene {
     }
 }
 
+# hoxay-plugin-set: converge the pinned hoxay-plugins contract on this host
+# (rebuildup/pc-setup#511). Periodic owner of plugin convergence, independent
+# of the hoxay GUI lifecycle — install.ps1 still calls pluginSet.ps1
+# best-effort, but a machine that never updates the app still converges on
+# the regular tick. pluginSet.ps1 is local-only; enabled SSH machines
+# registered in the local herdr registry are converged from the POSIX
+# lifecycle (pluginSet.sh --all). Missing herdr/bun prerequisites record a
+# skip, never a silent pass.
+function Invoke-HoxayPluginSet {
+    if (-not $script:DeployOk) {
+        Add-Step 'hoxay-plugin-set' 'skipped' 'deploy checkout not converged in this run'
+        return
+    }
+    $pluginSet = Join-Path (Join-Path (Join-Path $DeployDir 'hoxay') 'runtime') 'pluginSet.ps1'
+    if (-not (Test-Path -LiteralPath $pluginSet)) {
+        Add-Step 'hoxay-plugin-set' 'skipped' 'pluginSet.ps1 not in deploy checkout'
+        return
+    }
+    # pluginSet.ps1 needs herdr and bun; the Scheduled Task PATH has no mise
+    # shims, so the shims directory is added for this call only (same pattern
+    # as Sync-Devices).
+    $previousPath = $env:PATH
+    $env:PATH = (Join-Path $env:LOCALAPPDATA 'mise\shims') + ';' + $env:PATH
+    $out = @()
+    $code = 0
+    try {
+        $out = @(& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $pluginSet *>&1 | ForEach-Object { [string]$_ })
+        $code = $LASTEXITCODE
+    } finally {
+        $env:PATH = $previousPath
+    }
+    $out | ForEach-Object { Write-Log $_ }
+    if ($code -eq 0) {
+        Add-Step 'hoxay-plugin-set' 'ok' 'plugin set converged on local herdr'
+    } elseif (($out -join "`n") -match 'not found on PATH') {
+        Add-Step 'hoxay-plugin-set' 'skipped' 'herdr or bun not on PATH; no managed herdr plugins on this host'
+    } else {
+        Add-Step 'hoxay-plugin-set' 'error' ('plugin converge exited ' + $code + '; see ' + $script:LogFile)
+    }
+}
+
 function Invoke-Main {
     New-Item -ItemType Directory -Force -Path $script:LogDir | Out-Null
     New-Item -ItemType Directory -Force -Path $script:ConvergeDir | Out-Null
@@ -755,6 +796,7 @@ function Invoke-Main {
     Invoke-Step 'dotfiles-sync' { Invoke-DotfilesSync }
     Invoke-Step 'guard-adopt' { Invoke-GuardAdopt }
     Invoke-Step 'devices-sync' { Sync-Devices }
+    Invoke-Step 'hoxay-plugin-set' { Invoke-HoxayPluginSet }
     Invoke-Step 'verify' { Invoke-Verify }
     Invoke-Step 'dev-hygiene' { Invoke-DevHygiene }
 

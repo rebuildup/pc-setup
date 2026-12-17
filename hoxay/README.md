@@ -194,7 +194,11 @@ reached over non-interactive `ssh` (BatchMode, 10s connect bound) and
 unreachable or prerequisite-missing machines are skipped with a
 warning — `--check` reports them as drift. `install.sh`/`update.sh`
 run `pluginSet.sh --all` after a successful install; plugin converge
-failures never roll back the app install.
+failures never roll back the app install. Periodic convergence is owned
+by the `hoxay-plugin-set` step of `scripts/converge.sh` (and the
+local-only `pluginSet.ps1` step of `platforms/windows-11/converge.ps1`),
+so machines converge even when the hoxay GUI is never updated; a host
+without `herdr`/`bun` on PATH records an explicit skip.
 
 ## Integration notes
 
