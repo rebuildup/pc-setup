@@ -28,17 +28,24 @@ function Get-VswherePath {
 function Get-VisualStudioStatus {
     param([Parameter(Mandatory)][string]$VswherePath)
 
-    $json = & $VswherePath -all -prerelease -products '*' -include packages -format json 2>$null
+    $json = (& $VswherePath -all -prerelease -products '*' -include packages -format json 2>$null) -join "`n"
     if ($LASTEXITCODE -ne 0 -or -not $json) { return @() }
 
-    foreach ($instance in @($json | ConvertFrom-Json)) {
-        $ids = @($instance.packages | ForEach-Object { $_.id })
+    # Windows PowerShell 5.1 emits the top-level JSON array as a single
+    # pipeline object, so bind first and enumerate the resulting array.
+    $instances = $json | ConvertFrom-Json
+    foreach ($instance in @($instances)) {
+        # Windows PowerShell 5.1 turns a `[]` vswhere result into a single
+        # property-less object, so probe before touching instance members.
+        if (-not $instance.PSObject.Properties['installationPath']) { continue }
+        $packages = @($instance.PSObject.Properties['packages'].Value)
+        $ids = @($packages | ForEach-Object { $_.id })
         [pscustomobject]@{
             Name      = $instance.displayName
             Version   = $instance.installationVersion
             Path      = $instance.installationPath
             Missing   = @($script:RequiredVsComponents | Where-Object { $p = $_.Pattern; -not ($ids | Where-Object { $_ -match $p }) } | ForEach-Object { $_.Label })
-            Workloads = @($instance.packages | Where-Object { $_.type -eq 'Workload' } | ForEach-Object { $_.id })
+            Workloads = @($packages | Where-Object { $_.type -eq 'Workload' } | ForEach-Object { $_.id })
             MissingRecommendedWorkloads = @($script:RecommendedVsWorkloads | Where-Object { $ids -notcontains $_ })
         }
     }
