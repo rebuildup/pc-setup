@@ -24,6 +24,12 @@ param(
     # (DOTFILES_REPO_URL, default below). The checkout is refused, and its link.ps1 is
     # never run, when its origin differs.
     [string]$DotfilesRepoUrl = $(if ($env:DOTFILES_REPO_URL) { $env:DOTFILES_REPO_URL } else { 'https://github.com/rebuildup/dotfiles.git' }),
+    # Contract ref the dotfiles deployment checkout must already be on.
+    # syncDotfiles.ps1 refuses any other ref instead of switching branches,
+    # so during a release freeze the operator sets DOTFILES_REF to the
+    # release branch rather than letting converge pull the deployment back
+    # to main (rebuildup/pc-setup#537).
+    [string]$DotfilesRef = $(if ($env:DOTFILES_REF) { $env:DOTFILES_REF } else { 'main' }),
     [string]$StateDir = $(if ($env:PC_SETUP_STATE_DIR) { $env:PC_SETUP_STATE_DIR } else { Join-Path (Join-Path $env:LOCALAPPDATA 'pc-setup') 'state' }),
     # WSL distro that bare `wsl` should launch. The per-distro default user is
     # owned by platforms/ubuntu-wsl/configureDistribution.sh inside the distro.
@@ -282,24 +288,24 @@ function Invoke-DotfilesSync {
             Add-Step 'dotfiles-sync' 'error' ("dotfiles origin is '" + $dotfilesOrigin + "', expected " + $DotfilesRepoUrl + '; sync and link skipped')
             return
         }
-        $fetch = Invoke-Git -Dir $DotfilesDir -GitArgs @('fetch', '--quiet', 'origin', 'main')
+        $fetch = Invoke-Git -Dir $DotfilesDir -GitArgs @('fetch', '--quiet', 'origin', $DotfilesRef)
         if ($fetch.Code -ne 0) {
-            Add-Step 'dotfiles-sync' 'error' 'fetch of dotfiles origin/main failed'
+            Add-Step 'dotfiles-sync' 'error' ('fetch of dotfiles origin/' + $DotfilesRef + ' failed')
             return
         }
         # The sync itself lives in scripts/checkout/syncDotfiles.ps1, the Windows
         # counterpart of scripts/checkout/syncDotfiles.sh, so the machine-global dotfiles
-        # checkout converges the same way on every OS. In particular the checkout
-        # is moved onto main before it is fast-forwarded: a checkout left on a
-        # release branch cannot fast-forward to origin/main and would fail on
-        # every run (rebuildup/pc-setup#283).
+        # checkout converges the same way on every OS. The checkout must already
+        # be on the contract ref: syncDotfiles.ps1 refuses linked worktrees,
+        # dirty checkouts, and unexpected refs instead of switching branches
+        # behind the operator's back (rebuildup/pc-setup#537).
         $syncScript = Join-Path (Join-Path (Join-Path $DeployDir 'scripts') 'checkout') 'syncDotfiles.ps1'
         if (-not (Test-Path -LiteralPath $syncScript)) {
             Add-Step 'dotfiles-sync' 'skipped' 'no syncDotfiles.ps1 in the deploy checkout'
             return
         }
         & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $syncScript `
-            -DotfilesDir $DotfilesDir -RepoUrl $DotfilesRepoUrl -Ref 'main' *>&1 |
+            -DotfilesDir $DotfilesDir -RepoUrl $DotfilesRepoUrl -Ref $DotfilesRef *>&1 |
             ForEach-Object { Write-Log ([string]$_) }
         $syncCode = $LASTEXITCODE
         if ($syncCode -ne 0) {

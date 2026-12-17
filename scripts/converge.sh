@@ -20,6 +20,9 @@ script_dir="$(dirname -- "$script_path")"
 deploy_dir="${PC_SETUP_DEPLOY_DIR:-$HOME/.local/share/pc-setup/deploy}"
 deploy_repo_url="${PC_SETUP_REPO_URL:-https://github.com/rebuildup/pc-setup.git}"
 dotfiles_dir="${DOTFILES_DIR:-$HOME/.dotfiles}"
+# Contract ref the deployment checkout must already be on; syncDotfiles.sh
+# refuses any other ref instead of switching branches (rebuildup/pc-setup#537).
+dotfiles_ref="${DOTFILES_REF:-main}"
 state_dir="${PC_SETUP_STATE_DIR:-$HOME/.local/state/pc-setup}"
 converge_dir="$state_dir/converge"
 lock_dir="$state_dir/converge.lock"
@@ -293,7 +296,8 @@ sync_dotfiles() {
   fi
 
   local rc=0
-  if DOTFILES_DIR="$dotfiles_dir" "$deploy_dir/scripts/checkout/syncDotfiles.sh" >>"$log_file" 2>&1; then
+  if DOTFILES_DIR="$dotfiles_dir" DOTFILES_REF="$dotfiles_ref" \
+     "$deploy_dir/scripts/checkout/syncDotfiles.sh" >>"$log_file" 2>&1; then
     record dotfiles-sync ok "synced $dotfiles_dir"
   else
     rc=$?

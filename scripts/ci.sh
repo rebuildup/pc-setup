@@ -479,6 +479,7 @@ printf 'Running the guard-adopt converge contract tests...\n'
 bash scripts/testGuardAdopt.sh
 if command -v pwsh >/dev/null 2>&1; then
   pwsh -NoProfile -File platforms/windows-11/tests/testGuardAdopt.ps1
+  pwsh -NoProfile -NonInteractive -File platforms/windows-11/tests/testHoxayLifecycle.ps1
 else
   printf 'pwsh not found; windows converge contract test skipped locally\n'
 fi
@@ -837,9 +838,9 @@ grep -Fq 'bootstrap.sh | bash && source ~/.bashrc' platforms/ubuntu-wsl/README.m
 printf 'Checking the Windows dotfiles sync rules...\n'
 if command -v pwsh >/dev/null 2>&1; then
   # scripts/checkout/syncDotfiles.ps1 is the Windows counterpart of
-  # scripts/checkout/syncDotfiles.sh. A machine-global dotfiles checkout that was left
-  # on a release branch has to be moved onto main before it is fast-forwarded,
-  # and a dirty or non-git path has to be refused (rebuildup/pc-setup#283).
+  # scripts/checkout/syncDotfiles.sh. A linked git worktree, a dirty or
+  # non-git path, and a checkout on an unexpected ref are all refused; a
+  # checkout on the contract ref fast-forwards (rebuildup/pc-setup#537).
   pwsh -NoProfile -NonInteractive -File scripts/checkout/testSyncDotfiles.ps1
 fi
 

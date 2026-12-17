@@ -40,23 +40,29 @@ New-Item -ItemType Directory -Force -Path $ReleasesDir, $LogDir | Out-Null
 function Log($msg) { Write-Host "[hoxay] $msg" }
 function Die($msg) { Write-Host "[hoxay] ERROR: $msg" -ForegroundColor Red; exit 1 }
 
-# Stop a managed app that is running from a release directory. The build
-# replaces the executable in place, so a running instance has to go first.
+# The build can replace executable and DLL files in the target bundle.
 function Stop-ManagedApp {
-    $names = @("hoxay", "herdr-t3", "hoxay-cpui")
-    $running = Get-Process -Name $names -ErrorAction SilentlyContinue
+    param([string]$ExePath, [string]$Flavor)
+    if (-not $ExePath) { return }
+
+    $running = @(Get-HoxayProcess $ExePath)
+    if ($Flavor -eq "cpui" -and (Split-Path -Leaf $ExePath) -eq "hoxay.exe") {
+        $raw = Join-Path (Split-Path -Parent $ExePath) "hoxay-cpui.exe"
+        $running += @(Get-HoxayProcess $raw)
+    }
     if (-not $running) { return }
-    foreach ($p in $running) {
-        Log "stopping running $($p.ProcessName) (pid $($p.Id))"
-        try { $p.CloseMainWindow() | Out-Null } catch { }
+    foreach ($process in $running) {
+        Log "stopping running $($process.ProcessName) (pid $($process.Id))"
+        try { $process.CloseMainWindow() | Out-Null } catch { }
     }
     for ($i = 0; $i -lt 25; $i++) {
-        if (-not (Get-Process -Name $names -ErrorAction SilentlyContinue)) { return }
+        $running = @($running | Where-Object { -not $_.HasExited })
+        if (-not $running) { return }
         Start-Sleep -Milliseconds 200
     }
-    Get-Process -Name $names -ErrorAction SilentlyContinue | ForEach-Object {
-        Log "force stopping $($_.ProcessName) (pid $($_.Id))"
-        Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue
+    foreach ($process in $running | Where-Object { -not $_.HasExited }) {
+        Log "force stopping $($process.ProcessName) (pid $($process.Id))"
+        Stop-Process -InputObject $process -Force -ErrorAction SilentlyContinue
     }
     Start-Sleep -Seconds 1
 }
@@ -92,12 +98,8 @@ git -C $target checkout --quiet $Ref
 if ($LASTEXITCODE -ne 0) { Die "git checkout $Ref failed in $target" }
 $commit = (git -C $target rev-parse HEAD).Trim()
 
-# The app runs from the release directory, so a running instance locks the
-# executable the build replaces and electron-builder fails (observed on a
-# real Windows host: `update.ps1` over a running install). The app owns no
-# herdr session — panes, agents and workspaces live in herdr — so stopping
-# it is safe.
-Stop-ManagedApp
+$existingExe = Get-BuiltExecutable $target -Flavor $Flavor
+Stop-ManagedApp -ExePath $existingExe -Flavor $Flavor
 
 Log "building $name ($commit)"
 
@@ -183,18 +185,6 @@ try {
 $exe = Get-BuiltExecutable $target -Flavor $Flavor
 if (-not $exe) { Die "no built $Flavor app under $target" }
 
-# The CPUI bundle ships `hoxay-cpui.exe`; the product presents a single
-# name (rebuildup/hoxay#1117), so normalize the executable to `hoxay.exe`
-# inside its bundle dir — same contract as the macOS hoxay.app staging.
-if ($Flavor -eq "cpui" -and (Split-Path -Leaf $exe) -eq "hoxay-cpui.exe") {
-  $normalized = Join-Path (Split-Path -Parent $exe) "hoxay.exe"
-  if (-not (Test-Path -LiteralPath $normalized)) {
-    Rename-Item -LiteralPath $exe -NewName "hoxay.exe"
-    $exe = $normalized
-    Log "normalized cpui executable to $exe"
-  }
-}
-
 # Native bundles carry a VERSION.txt `ui=` marker; a mismatch means the
 # build resolved a different backend than requested.
 if ($Flavor -ne "electron") {
@@ -203,6 +193,22 @@ if ($Flavor -ne "electron") {
     Get-Content $versionFile | Where-Object { $_ -like "ui=*" } | Select-Object -First 1
   }
   if ($uiLine -ne "ui=$Flavor") { Die "built app flavor marker mismatch: expected ui=$Flavor, got '$uiLine'" }
+}
+
+# The build stages a fresh hoxay-cpui.exe even for a reinstall. Promote it
+# over the previous managed hoxay.exe after validating the bundle marker.
+if ($Flavor -eq "cpui") {
+  $bundleDir = Split-Path -Parent $exe
+  $rawExe = Join-Path $bundleDir "hoxay-cpui.exe"
+  $normalized = Join-Path $bundleDir "hoxay.exe"
+  if (-not (Test-Path -LiteralPath $rawExe -PathType Leaf)) { Die "new CPUI executable missing: $rawExe" }
+  if (Test-Path -LiteralPath $normalized) {
+    [IO.File]::Replace($rawExe, $normalized, [NullString]::Value)
+  } else {
+    Rename-Item -LiteralPath $rawExe -NewName "hoxay.exe"
+  }
+  $exe = $normalized
+  Log "normalized cpui executable to $exe"
 }
 
 $prevCurrent = if (Test-Path $CurrentFile) { (Get-Content $CurrentFile -Raw).Trim() } else { $null }
@@ -235,6 +241,20 @@ $prevFile = Join-Path $StateDir "previous"
 if ($prevCurrent -and $prevCurrent -ne $name) {
   Set-Content -Path $prevFile -Value "$prevCurrent`n" -NoNewline
 }
+# Once the new selection is committed, release the previous managed app's
+# single-instance slot. Leave it running if the new build or selection fails.
+if ($prevCurrent) {
+  $previousRelease = Get-ChildItem -LiteralPath $ReleasesDir -Directory |
+    Where-Object { $_.Name -eq $prevCurrent } | Select-Object -First 1
+  if ($previousRelease) {
+    $previousFlavor = if ($prevFlavorContent) { $prevFlavorContent } else { "electron" }
+    $previousExe = Get-BuiltExecutable $previousRelease.FullName -Flavor $previousFlavor
+    if ($previousExe -and $previousExe -ne $exe) {
+      Stop-ManagedApp -ExePath $previousExe -Flavor $previousFlavor
+    }
+  }
+}
+
 try {
   Invoke-HoxayReleasePrune -StateDir $StateDir
 } catch {
@@ -249,10 +269,10 @@ $pluginSet = Join-Path (Split-Path $Here -Parent) "runtime/pluginSet.ps1"
 if (Test-Path $pluginSet) {
   try {
     & $pluginSet
-    if ($LASTEXITCODE -ne 0) { Write-Warning "plugin converge incomplete (exit $LASTEXITCODE) — run hoxay/runtime/pluginSet.ps1" }
+    if ($LASTEXITCODE -ne 0) { Write-Warning "plugin converge incomplete (exit $LASTEXITCODE). Run hoxay/runtime/pluginSet.ps1" }
   } catch {
     Write-Warning "plugin converge failed: $($_.Exception.Message)"
   }
 } else {
-  Write-Warning "runtime/pluginSet.ps1 missing — plugins not converged"
+  Write-Warning "runtime/pluginSet.ps1 missing. Plugin convergence skipped."
 }

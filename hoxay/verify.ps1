@@ -52,8 +52,7 @@ if (Test-Path -LiteralPath $script:LegacyHoxayShortcutPath) {
 }
 
 if ($Live) {
-  $processName = Get-ProcessName $exe
-  if (-not (Get-Process -Name $processName -ErrorAction SilentlyContinue)) { Fail "app is not running (run launch.ps1)" }
+  if (-not (Get-HoxayProcess $exe)) { Fail "selected app is not running (run launch.ps1)" }
   $sock = if ($env:HERDR_SOCKET) { $env:HERDR_SOCKET } else { Join-Path $env:APPDATA "herdr\herdr.sock" }
   # Windows herdr endpoints are named pipes; Directory.Exists cannot see
   # them, so probe the pipe with a short connect instead.
