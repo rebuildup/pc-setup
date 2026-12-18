@@ -7,11 +7,26 @@
 # release.
 #
 # Usage: install.ps1 [-Ref <ref>] [-Flavor electron|native|cpui] [-Native|-Electron]
+#                    [-StageOnly] [-AllowRestart] [-NoBuild]
+#   -StageOnly: clone/checkout/build/verify the release and record it as the
+#           pending update — never stop a running app, never flip the
+#           current/previous pointers or the Start Menu shortcut. This is
+#           the staging half of the user-applied update flow
+#           (rebuildup/hoxay#1606); `update.ps1 -Apply` performs the swap.
+#   -AllowRestart (or $env:HOXAY_ALLOW_RESTART=1): consent to stop and
+#           replace a running managed app. Without it, activating a
+#           release while hoxay is running is refused — agents and dev
+#           scripts must never kill the user's everyday app on their own.
+#   -NoBuild: reuse an already-built release checkout (used by
+#           update.ps1 -Apply after -StageOnly built it).
 param(
     [string]$Ref = "",
     [string]$Flavor = "",
     [switch]$Native,
-    [switch]$Electron
+    [switch]$Electron,
+    [switch]$StageOnly,
+    [switch]$AllowRestart,
+    [switch]$NoBuild
 )
 
 $ErrorActionPreference = "Stop"
@@ -39,27 +54,6 @@ New-Item -ItemType Directory -Force -Path $ReleasesDir, $LogDir | Out-Null
 
 function Log($msg) { Write-Host "[hoxay] $msg" }
 function Die($msg) { Write-Host "[hoxay] ERROR: $msg" -ForegroundColor Red; exit 1 }
-
-# Stop a managed app that is running from a release directory. The build
-# replaces the executable in place, so a running instance has to go first.
-function Stop-ManagedApp {
-    $names = @("hoxay", "herdr-t3", "hoxay-cpui")
-    $running = Get-Process -Name $names -ErrorAction SilentlyContinue
-    if (-not $running) { return }
-    foreach ($p in $running) {
-        Log "stopping running $($p.ProcessName) (pid $($p.Id))"
-        try { $p.CloseMainWindow() | Out-Null } catch { }
-    }
-    for ($i = 0; $i -lt 25; $i++) {
-        if (-not (Get-Process -Name $names -ErrorAction SilentlyContinue)) { return }
-        Start-Sleep -Milliseconds 200
-    }
-    Get-Process -Name $names -ErrorAction SilentlyContinue | ForEach-Object {
-        Log "force stopping $($_.ProcessName) (pid $($_.Id))"
-        Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue
-    }
-    Start-Sleep -Seconds 1
-}
 
 if (-not $Ref) {
   # Stable release tags only: a prerelease tag like v1.1.0-rc.1 would fail
@@ -92,13 +86,27 @@ git -C $target checkout --quiet $Ref
 if ($LASTEXITCODE -ne 0) { Die "git checkout $Ref failed in $target" }
 $commit = (git -C $target rev-parse HEAD).Trim()
 
-# The app runs from the release directory, so a running instance locks the
-# executable the build replaces and electron-builder fails (observed on a
-# real Windows host: `update.ps1` over a running install). The app owns no
-# herdr session — panes, agents and workspaces live in herdr — so stopping
-# it is safe.
-Stop-ManagedApp
+# The app runs from the release directory, so a running instance FROM THIS
+# release locks the executable the build replaces and electron-builder
+# fails (observed on a real Windows host: `update.ps1` over a running
+# install). Processes running from OTHER release dirs are never touched —
+# the staged-update contract (rebuildup/hoxay#1606) keeps the user's
+# running app alive; switching the selected release while one is running
+# needs explicit consent checked before the pointer flip below. The app
+# owns no herdr session — panes, agents and workspaces live in herdr.
+$managedRunning = @(Get-HoxayManagedProcesses)
+$runningHere = @($managedRunning | Where-Object {
+    $exePath = Get-HoxayProcessPath $_
+    $exePath -and $exePath.StartsWith($target, [System.StringComparison]::OrdinalIgnoreCase)
+})
+if ($runningHere.Count -gt 0) {
+    if (-not $AllowRestart -and $env:HOXAY_ALLOW_RESTART -ne "1") {
+        Die "hoxay is running from $target; refusing to stop it. Pass -AllowRestart to consent, or stage with update.ps1 and apply with update.ps1 -Apply."
+    }
+    Stop-HoxayProcesses -Processes $runningHere
+}
 
+if (-not $NoBuild) {
 Log "building $name ($commit)"
 
 # `mise install --locked` must see only the checkout's own mise.toml /
@@ -179,6 +187,7 @@ try {
   else { $env:MISE_IGNORED_CONFIG_PATHS = $prevMiseIgnored }
   $env:PATH = $prevPath
 }
+} # end if (-not $NoBuild)
 
 $exe = Get-BuiltExecutable $target -Flavor $Flavor
 if (-not $exe) { Die "no built $Flavor app under $target" }
@@ -203,6 +212,28 @@ if ($Flavor -ne "electron") {
     Get-Content $versionFile | Where-Object { $_ -like "ui=*" } | Select-Object -First 1
   }
   if ($uiLine -ne "ui=$Flavor") { Die "built app flavor marker mismatch: expected ui=$Flavor, got '$uiLine'" }
+}
+
+if ($StageOnly) {
+    # Staged update (rebuildup/hoxay#1606): the release is checked out,
+    # built and verified, but nothing running or installed is touched —
+    # no process stop beyond a same-release rebuild lock, no pointer or
+    # shortcut flip, no plugin converge. `update.ps1 -Apply` performs the
+    # swap when the user chooses "update & restart".
+    $pendingFile = Join-Path $StateDir "pending"
+    Set-Content -Path $pendingFile -Value "name=$name`ncommit=$commit`nflavor=$Flavor`n" -NoNewline
+    Log "staged $name ($commit, $Flavor) -> $target"
+    Log "the running app was not touched; apply with: update.ps1 -Apply"
+    exit 0
+}
+
+# Switching the selected release while a managed app is running is the
+# user's explicit choice only (rebuildup/hoxay#1606). The staged update
+# flow reaches this point through `update.ps1 -Apply`, which passes
+# -AllowRestart as that consent; a direct install.ps1 run needs the flag
+# (or HOXAY_ALLOW_RESTART=1) itself.
+if ($managedRunning.Count -gt 0 -and -not $AllowRestart -and $env:HOXAY_ALLOW_RESTART -ne "1") {
+    Die "hoxay is running; refusing to switch the installed release without consent. Stage with update.ps1 and apply with update.ps1 -Apply, or pass -AllowRestart."
 }
 
 $prevCurrent = if (Test-Path $CurrentFile) { (Get-Content $CurrentFile -Raw).Trim() } else { $null }

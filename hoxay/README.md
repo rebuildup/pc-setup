@@ -17,6 +17,7 @@ $STATE_DIR/                      # ~/.local/share/hoxay or %LOCALAPPDATA%\hoxay
   releases/<ref>/                # one self-contained checkout+build per ref
   current                        # text file naming the selected release
   previous                       # release superseded by the last update
+  pending                        # staged update awaiting `update --apply`
   current_app                    # path to the staged .app / built .exe
   installed                      # selected release name + commit
   logs/                          # build logs
@@ -38,11 +39,12 @@ Commands run from the `hoxay/` directory; lifecycle scripts live under
 
 | Action | macOS/POSIX | Windows 11 |
 | --- | --- | --- |
-| install | `lifecycle/install.sh [--flavor electron\|native\|cpui] [ref]` | `lifecycle/install.ps1 [-Ref <ref>] [-Flavor electron\|native\|cpui]` |
-| update | `lifecycle/update.sh [ref]` | `lifecycle/update.ps1 [-Ref <ref>] [-Flavor <flavor>]` |
+| install | `lifecycle/install.sh [--flavor electron\|native\|cpui] [--stage-only] [--allow-restart] [ref]` | `lifecycle/install.ps1 [-Ref <ref>] [-Flavor electron\|native\|cpui] [-StageOnly] [-AllowRestart] [-NoBuild]` |
+| update (stage) | `lifecycle/update.sh [ref]` | `lifecycle/update.ps1 [-Ref <ref>] [-Flavor <flavor>]` |
+| update (apply) | `lifecycle/update.sh --apply [ref]` | `lifecycle/update.ps1 -Apply [-Ref <ref>]` |
 | launch | `runtime/launch.sh` | `runtime/launch.ps1` |
 | verify | `verify.sh [--live]` | `verify.ps1 [-Live]` |
-| rollback | `lifecycle/rollback.sh` | `lifecycle/rollback.ps1` |
+| rollback | `lifecycle/rollback.sh [--allow-restart]` | `lifecycle/rollback.ps1` |
 | plugins | `runtime/pluginSet.sh [--check]` | `runtime/pluginSet.ps1 [-Check]` |
 
 macOS stages the built `.app` into `~/Applications` so it behaves like a
@@ -107,6 +109,34 @@ at install/update time only — never at launch. A failed install or update
 leaves `current` (and the installed app / shortcut) untouched; `rollback`
 flips the pointer back to the previous release dir, which is kept on disk,
 and re-stages it.
+
+### Staged, user-applied updates (rebuildup/hoxay#1606)
+
+The user's everyday `hoxay.app` stays independent of development and
+automation: nothing may quit, overwrite or relaunch the running app
+without the user's explicit "update & restart" choice.
+
+- `update.sh [ref]` / `update.ps1 [-Ref]` is the **stage** step: it
+  resolves the ref (default: newest stable `v*` tag), clones/builds it
+  into its own `releases/<ref>/` dir via `install --stage-only`, verifies
+  the artifact, and records `$STATE_DIR/pending` (`name`/`commit`/
+  `flavor`). It never quits a running app, never stages into the apps
+  dir, and never flips `current`/`previous` — safe to run while hoxay is
+  in use, including from agents and dev scripts.
+- `update.sh --apply` / `update.ps1 -Apply` is the **apply** step — the
+  explicit user consent: it quits the running managed app, stages the
+  pending build into the apps dir (macOS) / selects it (Windows), flips
+  `current`/`previous` so `rollback` still restores the superseded
+  release, converges plugins, and relaunches the app only if it was
+  running. `--apply <ref>` / `-Apply -Ref <ref>` stages that ref first,
+  making it a one-shot "update & restart to this release".
+- Direct `install.sh`/`install.ps1`/`rollback.sh`/`rollback.ps1` runs
+  that would disturb a running managed app refuse unless given
+  `--allow-restart`/`-AllowRestart` (or `HOXAY_ALLOW_RESTART=1`) — that
+  flag is the consent escape hatch and must never be passed on the user's
+  behalf. `rollback.ps1` only flips pointers and never stops the app.
+- herdr sessions, panes and agent state are untouched throughout: they
+  live in herdr, not in the app process.
 
 ### Build flavor
 

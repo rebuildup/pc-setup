@@ -3,6 +3,10 @@
 # Flips the pointers AND re-stages the previous .app into ~/Applications,
 # so the next launch (Finder/Spotlight/Dock/open -a) runs the old build.
 #
+# Quitting a running app is the user's explicit choice only
+# (rebuildup/hoxay#1606): while a managed app is running this script
+# refuses unless --allow-restart (or HOXAY_ALLOW_RESTART=1) consents.
+#
 # A pre-rename release stages `herdr-t3.app`; the superseded app is
 # archived out of the apps dir, so only the rolled-back one stays
 # reachable through Launch Services / Spotlight (rebuildup/pc-setup#479).
@@ -11,6 +15,14 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=hoxay/state.sh
 . "$HERE/../state.sh"
+
+allow_restart=0
+for arg in "$@"; do
+  case "$arg" in
+    --allow-restart) allow_restart=1 ;;
+    *) die "unknown argument: $arg" ;;
+  esac
+done
 
 migrate_legacy_state_dir
 STATE_DIR="$(state_dir)"
@@ -38,6 +50,7 @@ if [[ -e "$dst" ]]; then
   existing_id="$(bundle_id_of "$dst")"
   is_managed_bundle_id "$existing_id" || die "refusing to overwrite unrelated app at $dst"
 fi
+require_restart_consent "$allow_restart"
 quit_running_apps
 
 # Stage beside the destination and swap only after the copy verifies, so a
