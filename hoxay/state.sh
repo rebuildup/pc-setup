@@ -37,6 +37,10 @@ LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchS
 log() { printf '[hoxay] %s\n' "$*"; }
 die() { log "ERROR: $*" >&2; exit 1; }
 
+# Directory holding this component (hoxay/), for runtime helpers invoked
+# from shared functions below.
+HOXAY_COMPONENT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
 # The managed state dir was renamed together with the product (pc-setup
 # ADR-0030). An explicit override always wins; the legacy variable stays
 # readable so an existing machine keeps working without editing its shell.
@@ -408,6 +412,108 @@ quit_running_apps() {
   done <<EOF
 $(apps_with_bundle_id "$APPS_DIR")
 EOF
+}
+
+# --- Staged, user-applied updates (rebuildup/hoxay#1606) ---------------
+#
+# The user's everyday install stays independent of development and
+# automation: a lifecycle run may clone, build and stage a new release,
+# but it may never quit, overwrite or relaunch the running app unless the
+# user explicitly chose "update & restart". Consent arrives as `--apply`
+# on update.sh (the staged-update verb) or `--allow-restart` /
+# HOXAY_ALLOW_RESTART=1 on the direct install.sh/rollback.sh entry
+# points. Agents and dev scripts must not pass either on the user's
+# behalf.
+
+restart_consent_granted() { # $1 = script-local allow_restart flag ("1"/"")
+  [[ "$1" == "1" || "${HOXAY_ALLOW_RESTART:-}" == "1" ]]
+}
+
+# Print every managed app in the apps dir whose executable is currently
+# running (one path per line). $APPS_DIR must be set by the caller, same
+# contract as quit_running_apps.
+running_managed_apps() {
+  local app exe
+  while IFS= read -r app; do
+    [[ -n "$app" ]] || continue
+    exe="$(app_executable_path "$app")"
+    [[ -n "$exe" ]] || continue
+    if pgrep -f "$exe" >/dev/null 2>&1; then
+      printf '%s\n' "$app"
+    fi
+  done <<EOF
+$(apps_with_bundle_id "$APPS_DIR")
+EOF
+}
+
+# Die when a managed app is running and no restart consent was given.
+# $1 = the caller's allow_restart flag.
+require_restart_consent() { # $1 = allow_restart flag
+  local running
+  running="$(running_managed_apps)"
+  [[ -n "$running" ]] || return 0
+  restart_consent_granted "$1" && return 0
+  printf '%s\n' "$running" >&2
+  die "hoxay is running; refusing to quit or replace it without consent. Stage the update with 'update.sh' and apply it with 'update.sh --apply', or re-run with --allow-restart to consent explicitly."
+}
+
+# Activate an already-built release: quit the running managed app (the
+# caller must have established restart consent first), stage the built
+# .app into the apps dir, flip the current/previous pointers, prune stale
+# releases and converge the pinned plugin set. Shared by install.sh and
+# `update.sh --apply` so both take the exact same swap path. Uses the
+# caller's STATE_DIR/APPS_DIR/CURRENT_FILE/APP_FILE/INSTALLED_FILE globals.
+activate_hoxay_release() { # $1 = release name, $2 = release checkout, $3 = flavor, $4 = commit
+  local name="$1" target="$2" flavor="$3" commit="$4"
+  local built expected_bid dst prev_current plugin_set
+  built="$(built_app_of "$target" "$flavor")"
+  [[ -n "$built" ]] || die "no $flavor .app built under $target"
+  expected_bid="$(bundle_id_for_flavor "$flavor")"
+  [[ "$(bundle_id_of "$built")" == "$expected_bid" ]] \
+    || die "built app has unexpected bundle id: $(bundle_id_of "$built")"
+
+  dst="$APPS_DIR/$(staged_app_name "$built")"
+  quit_running_apps
+  stage_app "$built" "$dst"
+  register_active_app "$dst"
+  # The in-checkout build output is an artifact, never a launch candidate:
+  # keep it unregistered even if a previous flow opened it directly.
+  if [[ -x "$LSREGISTER" ]]; then
+    "$LSREGISTER" -u "$built" >/dev/null 2>&1 || true
+  fi
+
+  prev_current=""
+  [[ -f "$CURRENT_FILE" ]] && prev_current="$(cat "$CURRENT_FILE")"
+  printf '%s\n' "$name" > "$CURRENT_FILE"
+  # shellcheck disable=SC2153 # APP_FILE/CURRENT_FILE/INSTALLED_FILE are caller-set globals
+  printf '%s\n' "$dst" > "$APP_FILE"
+  printf '%s\n%s\n' "$name" "$commit" > "$INSTALLED_FILE"
+  printf '%s\n' "$flavor" > "$STATE_DIR/flavor"
+  # A direct install supersedes any staged update.
+  rm -f "$STATE_DIR/pending"
+  log "installed $name ($commit, $flavor) -> $dst"
+
+  # Record the superseded release for rollback and prune stale generations.
+  # `previous` is written before pruning so the superseded release is never
+  # deleted first (rebuildup/pc-setup#477).
+  if [[ -n "$prev_current" && "$prev_current" != "$name" ]]; then
+    printf '%s\n' "$prev_current" > "$STATE_DIR/previous"
+  fi
+  prune_hoxay_releases "$STATE_DIR"
+
+  # Converge the pinned hoxay-plugins set on this host and every enabled
+  # SSH machine in the local herdr registry (pc-setup#511). Plugin state
+  # is per herdr installation, so this covers all sessions on each
+  # target. Converge is best-effort: a plugin or remote failure must not
+  # roll back a successful app install — rerun runtime/pluginSet.sh
+  # --all (or --check) to inspect.
+  plugin_set="$HOXAY_COMPONENT_DIR/runtime/pluginSet.sh"
+  if [[ -x "$plugin_set" ]]; then
+    "$plugin_set" --all \
+      || log "WARN: plugin converge incomplete — run hoxay/runtime/pluginSet.sh --all"
+  else
+    log "WARN: runtime/pluginSet.sh missing — plugins not converged"
+  fi
 }
 
 # The name the built app is staged under in the apps dir. The CPUI build

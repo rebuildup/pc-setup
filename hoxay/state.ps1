@@ -132,6 +132,46 @@ function Get-HoxayExeFlavor {
     return ""
 }
 
+# Managed hoxay process names: the current product exe plus the pre-rename
+# and CPUI build output names (rebuildup/hoxay#1606).
+$HoxayManagedProcessNames = @("hoxay", "herdr-t3", "hoxay-cpui")
+
+# Print the managed hoxay processes still running (empty when none).
+function Get-HoxayManagedProcesses {
+    return @(Get-Process -Name $HoxayManagedProcessNames -ErrorAction SilentlyContinue)
+}
+
+# Print the executable path of a process (empty when unreadable).
+function Get-HoxayProcessPath {
+    param($Process)
+    try { return $Process.Path } catch { return $null }
+}
+
+# Stop the given hoxay processes: graceful close first, force after the
+# grace window. Callers decide WHICH processes may be stopped — the
+# staged-update contract (rebuildup/hoxay#1606) never kills the user's
+# running app without explicit consent.
+function Stop-HoxayProcesses {
+    param([array]$Processes)
+    if (-not $Processes -or $Processes.Count -eq 0) { return }
+    foreach ($p in $Processes) {
+        Write-Host "[hoxay] stopping running $($p.ProcessName) (pid $($p.Id))"
+        try { $p.CloseMainWindow() | Out-Null } catch { }
+    }
+    for ($i = 0; $i -lt 25; $i++) {
+        $alive = @($Processes | Where-Object { Get-Process -Id $_.Id -ErrorAction SilentlyContinue })
+        if ($alive.Count -eq 0) { return }
+        Start-Sleep -Milliseconds 200
+    }
+    foreach ($p in $Processes) {
+        if (Get-Process -Id $p.Id -ErrorAction SilentlyContinue) {
+            Write-Host "[hoxay] force stopping $($p.ProcessName) (pid $($p.Id))"
+            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+        }
+    }
+    Start-Sleep -Seconds 1
+}
+
 # Releases accumulate one directory per update and rollback only ever needs
 # `current` and `previous`, so drop everything else (rebuildup/pc-setup#353).
 # Release dirs are reproducible build output, not user data. Call only after
