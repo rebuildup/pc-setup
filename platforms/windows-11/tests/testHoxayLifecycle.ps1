@@ -16,11 +16,11 @@ $env:APPDATA = Join-Path $root "appdata"
 $env:HOXAY_STATE_DIR = Join-Path $root "state"
 $env:HERDR_SOCKET = Join-Path $root "herdr-test.sock"
 $ref = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-$release = Join-Path $env:HOXAY_STATE_DIR "releases/$ref"
-$bundle = Join-Path $release "native-dist.noindex/hoxay-cpui-windows-x64"
+$release = Join-Path (Join-Path $env:HOXAY_STATE_DIR "releases") $ref
+$bundle = Join-Path (Join-Path $release "native-dist.noindex") "hoxay-cpui-windows-x64"
 $managed = Join-Path $bundle "hoxay.exe"
 $raw = Join-Path $bundle "hoxay-cpui.exe"
-$other = Join-Path $root "other/hoxay.exe"
+$other = Join-Path (Join-Path $root "other") "hoxay.exe"
 $fixture = @{ Processes = @(); Launches = @(); Shortcut = ""; FailBuild = $false }
 
 function New-FakeProcess($processId, $name, $path) {
@@ -69,7 +69,7 @@ function bun {
             $global:LASTEXITCODE = 1
             return
         }
-        $output = Join-Path (Get-Location).Path "native-dist.noindex/hoxay-cpui-windows-x64"
+        $output = Join-Path (Join-Path (Get-Location).Path "native-dist.noindex") "hoxay-cpui-windows-x64"
         New-Item -ItemType Directory -Force -Path $output | Out-Null
         Set-Content -LiteralPath (Join-Path $output "hoxay-cpui.exe") -Value "new package"
         Set-Content -LiteralPath (Join-Path $output "VERSION.txt") -Value "ui=cpui"
@@ -81,17 +81,17 @@ try {
     New-Item -ItemType Directory -Force -Path $root, $bundle, (Join-Path $release ".git") | Out-Null
     Copy-Item (Join-Path $repo "hoxay") -Destination $root -Recurse
     $hoxay = Join-Path $root "hoxay"
-    $install = Join-Path $hoxay "lifecycle/install.ps1"
-    $launch = Join-Path $hoxay "runtime/launch.ps1"
+    $install = Join-Path (Join-Path $hoxay "lifecycle") "install.ps1"
+    $launch = Join-Path (Join-Path $hoxay "runtime") "launch.ps1"
     $verify = Join-Path $hoxay "verify.ps1"
     # Keep shortcuts and plugin convergence inside the fixture.
-    Set-Content -LiteralPath (Join-Path $hoxay "runtime/shortcut.ps1") -Value @'
+    Set-Content -LiteralPath (Join-Path (Join-Path $hoxay "runtime") "shortcut.ps1") -Value @'
 $script:LegacyHoxayShortcutPath = Join-Path $env:HOXAY_STATE_DIR "unused.lnk"
 function Set-HoxayShortcut($ExePath) { $fixture.Shortcut = $ExePath }
 function Get-HoxayShortcutTarget { return $fixture.Shortcut }
 function Remove-LegacyHoxayShortcut($ExePath) { }
 '@
-    Set-Content -LiteralPath (Join-Path $hoxay "runtime/pluginSet.ps1") -Value 'exit 0'
+    Set-Content -LiteralPath (Join-Path (Join-Path $hoxay "runtime") "pluginSet.ps1") -Value 'exit 0'
     Set-Content -LiteralPath $env:HERDR_SOCKET -Value ""
     Set-Content -LiteralPath $managed -Value "old package"
     Set-Content -LiteralPath $raw -Value "legacy package"
@@ -130,12 +130,12 @@ function Remove-LegacyHoxayShortcut($ExePath) { }
     if ($LASTEXITCODE -ne 0) { throw "Live verification rejected the selected executable." }
 
     $nextRef = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-    $nextRelease = Join-Path $env:HOXAY_STATE_DIR "releases/$nextRef"
+    $nextRelease = Join-Path (Join-Path $env:HOXAY_STATE_DIR "releases") $nextRef
     New-Item -ItemType Directory -Force -Path (Join-Path $nextRelease ".git") | Out-Null
     $selected.Closed = $false
     $selected.Killed = $false
     $current = Join-Path $env:HOXAY_STATE_DIR "current"
-    $update = Join-Path $hoxay "lifecycle/update.ps1"
+    $update = Join-Path (Join-Path $hoxay "lifecycle") "update.ps1"
     $fixture.FailBuild = $true
     & $update -Ref $nextRef
     if ($LASTEXITCODE -ne 1 -or $selected.Closed -or $selected.Killed -or
@@ -158,7 +158,7 @@ function Remove-LegacyHoxayShortcut($ExePath) { }
         (Get-Content -LiteralPath (Join-Path $env:HOXAY_STATE_DIR "previous") -Raw).Trim() -ne $ref) {
         throw "Apply did not switch releases or stop the previous running app."
     }
-    & (Join-Path $hoxay "lifecycle/rollback.ps1")
+    & (Join-Path (Join-Path $hoxay "lifecycle") "rollback.ps1")
     if ($LASTEXITCODE -ne 0 -or (Get-Content -LiteralPath $current -Raw).Trim() -ne $ref -or
         $fixture.Shortcut -ne $managed) {
         throw "Rollback did not restore the previous managed executable."
