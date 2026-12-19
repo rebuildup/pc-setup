@@ -16,7 +16,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $kanataVersion = '1.13.0'
-$configRef = 'be1c61386fb6c1f79983bdb630b5e858e5ea9e61'
+$configRef = '06ac19ecf0da47c1c197a8eb3a54a5c9e191e195'
 $configUrl = "https://raw.githubusercontent.com/rebuildup/key-map-kanata/$configRef/win/kanata-jis.kbd"
 $taskName = 'PcSetupKanata'
 $marker = 'managed-by: rebuildup/pc-setup platforms/windows-11/keyboard/installKanata.ps1'
@@ -170,9 +170,15 @@ Register-ScheduledTask -TaskName $taskName -Action $action `
 
 Write-Host "Installed Kanata v$kanataVersion task $taskName (config: $configPath)"
 
-# 4. Start Kanata immediately if not already running.
+# 4. Start Kanata immediately (or restart if binary/config was updated).
 if (-not $NoStart) {
-    $running = Get-Process -Name ([System.IO.Path]::GetFileNameWithoutExtension($guiExeName)) -ErrorAction SilentlyContinue
+    $procName = [System.IO.Path]::GetFileNameWithoutExtension($guiExeName)
+    $running = Get-Process -Name $procName -ErrorAction SilentlyContinue
+    if ($running -and ($needsBinary -or $needsConfig)) {
+        $running | Stop-Process -Force -ErrorAction SilentlyContinue
+        Start-Sleep -Milliseconds 300
+        $running = $null
+    }
     if (-not $running) {
         Start-Process -FilePath $guiExePath -ArgumentList @('--cfg', $configPath) -WindowStyle Hidden
         Write-Host "Started $guiExeName with $configPath"

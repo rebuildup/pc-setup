@@ -128,6 +128,25 @@ try {
     }
     else {
         Write-Host 'ok      rex server install --user completed'
+        # rex.exe is a console-subsystem binary; wrap the HKCU Run entry with
+        # SilentExec.exe (GUI subsystem + CREATE_NO_WINDOW) so logon never
+        # flashes a transient console window (pc-setup#520).
+        $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+        $rexRun = (Get-ItemProperty -Path $runKey -Name 'Rex Server' -ErrorAction SilentlyContinue).'Rex Server'
+        if ($rexRun -and $rexRun -notlike '*SilentExec.exe*') {
+            $silentBinDir = Join-Path $env:LOCALAPPDATA 'pc-setup\bin'
+            $silentExe = Join-Path $silentBinDir 'SilentExec.exe'
+            $silentSrc = Join-Path $PSScriptRoot 'monitor\SilentExec.cs'
+            $csc = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+            if (-not (Test-Path -LiteralPath $silentExe) -and (Test-Path -LiteralPath $silentSrc) -and (Test-Path -LiteralPath $csc)) {
+                New-Item -ItemType Directory -Force -Path $silentBinDir | Out-Null
+                & $csc /nologo /target:winexe ("/out:" + $silentExe) $silentSrc | Out-Null
+            }
+            if (Test-Path -LiteralPath $silentExe) {
+                Set-ItemProperty -Path $runKey -Name 'Rex Server' -Value ('"' + $silentExe + '" ' + $rexRun)
+                Write-Host 'ok      wrapped HKCU Run "Rex Server" with SilentExec.exe'
+            }
+        }
     }
 }
 catch {
