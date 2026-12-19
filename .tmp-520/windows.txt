@@ -1,0 +1,367 @@
+﻿10058	vis=0	cls=Dwm	pid=2376	proc=dwm	title=DWM Notification Window
+10060	vis=0	cls=NvContainerWindowClass00001840	pid=6208	proc=NVDisplay.Container	title=NvContainerWindowClass00001840
+1007F6	vis=0	cls=PersonalizationThemeChangeListener	pid=39420	proc=SystemSettings	title=
+10089C	vis=0	cls=YourPhoneTrayIconWindow	pid=12336	proc=PhoneExperienceHost	title=
+10098	vis=0	cls=NvContainerWindowClass00001AD8	pid=6872	proc=nvcontainer	title=NvContainerWindowClass00001AD8
+1009C	vis=0	cls=IME	pid=6872	proc=nvcontainer	title=Default IME
+1015E	vis=0	cls=Windows.UI.Core.CoreWindow	pid=16308	proc=ShellHost	title=DesktopWindowXamlSource
+10188	vis=0	cls=IME	pid=6392	proc=WindowsTerminal	title=Default IME
+101A4	vis=0	cls=IME	pid=15948	proc=explorer	title=Default IME
+101BC	vis=0	cls=TabletPenServiceHelperClass	pid=15948	proc=explorer	title=EXPLORER
+101C4	vis=0	cls=tooltips_class32	pid=15948	proc=explorer	title=
+101C6	vis=0	cls=HwndWrapper[DSATray;;a1165bd8-7643-4cbb-a7e3-9f15b33b8ea8]	pid=15372	proc=DSATray	title=
+101C8	vis=0	cls=IME	pid=15372	proc=DSATray	title=Default IME
+101CA	vis=1	cls=Shell_SecondaryTrayWnd	pid=15948	proc=explorer	title=
+101D2	vis=0	cls=Windows Terminal c74eb7396fbd1795	pid=6392	proc=WindowsTerminal	title=Windows Terminal
+101D6	vis=0	cls=tooltips_class32	pid=15948	proc=explorer	title=
+101D8	vis=1	cls=Shell_SecondaryTrayWnd	pid=15948	proc=explorer	title=
+101E0	vis=0	cls=tooltips_class32	pid=15948	proc=explorer	title=
+101E4	vis=0	cls=CrossDeviceResumeWindowClass	pid=14472	proc=CrossDeviceResume	title=CrossDeviceResumeWindow
+101E8	vis=0	cls=IME	pid=14472	proc=CrossDeviceResume	title=Default IME
+101EA	vis=0	cls=WorkerW	pid=15948	proc=explorer	title=
+101EC	vis=0	cls=IME	pid=15948	proc=explorer	title=Default IME
+101EE	vis=1	cls=Progman	pid=15948	proc=explorer	title=Program Manager
+101F4	vis=0	cls=BroadcastListenerWindowThreadClass17484	pid=4880	proc=nvcontainer	title=BroadcastListenerWindow
+101F6	vis=0	cls=IME	pid=4880	proc=nvcontainer	title=Default IME
+10200	vis=0	cls=tooltips_class32	pid=15948	proc=explorer	title=
+1020A	vis=0	cls=WorkerW	pid=15948	proc=explorer	title=
+1020C	vis=0	cls=HwndWrapper[DSATray;;fc3ea423-8d9a-4b61-a6ac-204ada472d93]	pid=15372	proc=DSATray	title=SystemResourceNotifyWindow
+10212	vis=0	cls=WorkerW	pid=15948	proc=explorer	title=
+10214	vis=0	cls=WorkerW	pid=15948	proc=explorer	title=
+10216	vis=0	cls=IME	pid=15948	proc=explorer	title=Default IME
+10218	vis=0	cls=Postures Broadcast Listener Class	pid=15948	proc=explorer	title=
+1021E	vis=0	cls=ApplicationManager_DesktopShellWindow	pid=15948	proc=explorer	title=
+10220	vis=0	cls=MSCTFIME UI	pid=15948	proc=explorer	title=MSCTFIME UI
+10230	vis=0	cls=GamingFallbackWindow	pid=15948	proc=explorer	title=
+10232	vis=0	cls=ForegroundStaging	pid=15948	proc=explorer	title=
+10234	vis=1	cls=DummyDWMListenerWindow	pid=15948	proc=explorer	title=
+10236	vis=1	cls=DummyDWMListenerWindow	pid=15948	proc=explorer	title=
+10238	vis=1	cls=DummyDWMListenerWindow	pid=15948	proc=explorer	title=
+1023A	vis=1	cls=DummyDWMListenerWindow	pid=15948	proc=explorer	title=
+10242	vis=0	cls=GDI+ Hook Window Class	pid=6912	proc=PowerToys	title=GDI+ Window (PowerToys.exe)
+10244	vis=0	cls=IME	pid=6912	proc=PowerToys	title=Default IME
+1025E	vis=1	cls=EdgeUiInputTopWndClass	pid=15948	proc=explorer	title=
+10270	vis=0	cls=EdgeUiInputTopWndClass	pid=15948	proc=explorer	title=
+10282	vis=1	cls=EdgeUiInputTopWndClass	pid=15948	proc=explorer	title=
+10288	vis=1	cls=DummyDWMListenerWindow	pid=15948	proc=explorer	title=
+10292	vis=0	cls=ForegroundStaging	pid=15948	proc=explorer	title=
+10294	vis=0	cls=IME	pid=15948	proc=explorer	title=Default IME
+102AC	vis=0	cls=.NET-BroadcastEventWindow.21af1a5.0	pid=17428	proc=CrossDeviceService	title=.NET-BroadcastEventWindow.21af1a5.0
+102AE	vis=0	cls=IME	pid=17428	proc=CrossDeviceService	title=Default IME
+102BA	vis=0	cls=IME	pid=6912	proc=PowerToys	title=Default IME
+102D2	vis=0	cls=WorkerW	pid=15948	proc=explorer	title=
+102DA	vis=0	cls=GDI+ Hook Window Class	pid=15372	proc=DSATray	title=GDI+ Window (DSATray.exe)
+102DC	vis=0	cls=IME	pid=15372	proc=DSATray	title=Default IME
+102E2	vis=0	cls=HwndWrapper[GCUService.exe;;660ce3c4-f88d-4517-a2db-e65c5cf2eb34]	pid=18440	proc=GCUService	title=
+102E4	vis=0	cls=IME	pid=18440	proc=GCUService	title=Default IME
+102EA	vis=0	cls=BroadcastListenerWindowThreadClass19676	pid=4880	proc=nvcontainer	title=BroadcastListenerWindow
+102EC	vis=0	cls=IME	pid=4880	proc=nvcontainer	title=Default IME
+10310	vis=0	cls=BroadcastListenerWindowThreadClass19892	pid=4880	proc=nvcontainer	title=BroadcastListenerWindow
+10312	vis=0	cls=IME	pid=4880	proc=nvcontainer	title=Default IME
+1031C	vis=0	cls=BroadcastListenerWindowThreadClass19896	pid=4880	proc=nvcontainer	title=BroadcastListenerWindow
+10324	vis=0	cls=IME	pid=4880	proc=nvcontainer	title=Default IME
+1034E	vis=0	cls=IME	pid=15948	proc=explorer	title=Default IME
+10376	vis=0	cls=OleDdeWndClass	pid=6392	proc=WindowsTerminal	title=DDE Server Window
+1038E	vis=0	cls=MiracastConnectionWindow	pid=15948	proc=explorer	title=MiracastConnectionWindow
+103A8	vis=0	cls=ATL:00007FFC1EA5A050	pid=15948	proc=explorer	title=
+103AA	vis=0	cls=IME	pid=15948	proc=explorer	title=Default IME
+103B4	vis=0	cls=MSCTFIME UI	pid=6392	proc=WindowsTerminal	title=MSCTFIME UI
+103BC	vis=0	cls=WorkerW	pid=15948	proc=explorer	title=
+103BE	vis=0	cls=IME	pid=15948	proc=explorer	title=Default IME
+103D2	vis=0	cls=ConsoleWindowClass	pid=20428	proc=cua-driver	title=C:\Users\rebui\AppData\Local\Programs\Cua\cua-driver\bin\cua-driver.exe
+103D4	vis=0	cls=IME	pid=20804	proc=conhost	title=Default IME
+103D6	vis=0	cls=BluetoothNotificationAreaIconWindowClass	pid=15948	proc=explorer	title=
+1040B34	vis=1	cls=Chrome_WidgetWin_1	pid=42864	proc=vivaldi	title=手モデル設計を考える - Vivaldi
+104CC	vis=0	cls=HwndWrapper[GCUService.exe;;72a21430-91a9-487c-8e51-44347878c7ff]	pid=18440	proc=GCUService	title=
+104CE	vis=0	cls=HwndWrapper[GCUService.exe;;f502d464-4391-4895-a568-35ea20a82a39]	pid=18440	proc=GCUService	title=MediaContextNotificationWindow
+104D4	vis=0	cls=TabletPenServiceHelperClass	pid=18440	proc=GCUService	title=WISPTIS
+104D6	vis=0	cls=IME	pid=18440	proc=GCUService	title=Default IME
+104DC	vis=0	cls=WindowsForms10.Window.8.app.0.390b6ed_r6_ad1	pid=18440	proc=GCUService	title=
+104DE	vis=0	cls=IME	pid=18440	proc=GCUService	title=Default IME
+104EA	vis=0	cls=HwndWrapper[OSDTpDetect.exe;;2628ad5b-2f1b-45e6-9ddc-e09ce614d923]	pid=18936	proc=OSDTpDetect	title=
+104EC	vis=0	cls=IME	pid=18936	proc=OSDTpDetect	title=Default IME
+10652	vis=0	cls=SuperFancyZones	pid=20848	proc=PowerToys.FancyZones	title=
+10654	vis=0	cls=IME	pid=20848	proc=PowerToys.FancyZones	title=Default IME
+1066E	vis=0	cls=IME	pid=29492	proc=PowerToys.ColorPickerUI	title=Default IME
+10676	vis=0	cls=FancyZones_ZonesOverlay	pid=20848	proc=PowerToys.FancyZones	title=FancyZones_ZonesOverlay
+1067A	vis=0	cls=MSCTFIME UI	pid=19112	proc=PowerToys.QuickAccess	title=MSCTFIME UI
+10680	vis=0	cls=MSCTFIME UI	pid=29492	proc=PowerToys.ColorPickerUI	title=MSCTFIME UI
+10682	vis=0	cls=FancyZones_ZonesOverlay	pid=20848	proc=PowerToys.FancyZones	title=FancyZones_ZonesOverlay
+1068C	vis=0	cls=IME	pid=29820	proc=PowerToys.PowerDisplay	title=Default IME
+10694	vis=0	cls=WinUIDesktopWin32WindowClass	pid=28376	proc=PowerToys.MouseJump.WinUI3	title=MouseJump.WinUI3
+1069E	vis=0	cls=IME	pid=28376	proc=PowerToys.MouseJump.WinUI3	title=Default IME
+106A4	vis=0	cls=IME	pid=29492	proc=PowerToys.ColorPickerUI	title=Default IME
+106B6	vis=0	cls=MSCTFIME UI	pid=29820	proc=PowerToys.PowerDisplay	title=MSCTFIME UI
+106BC	vis=0	cls=WinUIDesktopWin32WindowClass	pid=29820	proc=PowerToys.PowerDisplay	title=WinUI Desktop
+107D0	vis=0	cls=WorkerW	pid=15948	proc=explorer	title=
+107D2	vis=0	cls=IME	pid=15948	proc=explorer	title=Default IME
+10954	vis=0	cls=Chrome_WidgetWin_0	pid=13064	proc=ChatGPT	title=
+10956	vis=0	cls=IME	pid=13064	proc=ChatGPT	title=Default IME
+10984	vis=0	cls=GDI+ Hook Window Class	pid=7096	proc=MSPCManagerCore	title=GDI+ Window (MSPCManagerCore.exe)
+10986	vis=0	cls=IME	pid=7096	proc=MSPCManagerCore	title=Default IME
+10A80	vis=0	cls=VSyncHelper-0AD38510-18f1ee4e	pid=15764	proc=Adobe Desktop Service	title=
+10A8E	vis=0	cls=#32770	pid=35312	proc=Creative Cloud Helper	title=
+10A90	vis=0	cls=IME	pid=35312	proc=Creative Cloud Helper	title=Default IME
+10AC2	vis=0	cls=Core Sync	pid=12960	proc=CoreSync	title=Core Sync
+10AC4	vis=0	cls=IME	pid=12960	proc=CoreSync	title=Default IME
+10C0AE0	vis=0	cls=IME	pid=27392	proc=wscript	title=Default IME
+1108EA	vis=0	cls=com.intel.gfx.ui.igs.window	pid=30448	proc=IntelGraphicsSoftware.Overlay	title=インテルR グラフィックス・ソフトウェア
+11A05D8	vis=0	cls=IME	pid=18600	proc=conhost	title=Default IME
+11F0AAE	vis=0	cls=AlwaysOnTop_Border	pid=23456	proc=PowerToys.AlwaysOnTop	title=
+120046	vis=0	cls=MSCTFIME UI	pid=15948	proc=explorer	title=MSCTFIME UI
+12010A	vis=0	cls=Chrome_WidgetWin_0	pid=42864	proc=vivaldi	title=
+120CA0	vis=0	cls=AlwaysOnTop_Border	pid=23456	proc=PowerToys.AlwaysOnTop	title=
+1320BB6	vis=0	cls=PseudoConsoleWindow	pid=8780	proc=powershell	title=
+13600CE	vis=1	cls=PseudoConsoleWindow	pid=40140	proc=OpenConsole	title=
+1440AFC	vis=1	cls=CASCADIA_HOSTING_WINDOW_CLASS	pid=6392	proc=WindowsTerminal	title=c:\windows\system32\cmd.exe
+1506DC	vis=0	cls=IME	pid=21952	proc=Discord	title=Default IME
+1602CE	vis=0	cls=IME	pid=32272	proc=ChatGPT	title=Default IME
+16055A	vis=0	cls=WindowsForms10.Window.0.app.0.1029822_r3_ad1	pid=5292	proc=LETS	title=
+160B48	vis=0	cls=MSCTFIME UI	pid=21952	proc=Discord	title=MSCTFIME UI
+180B44	vis=0	cls=Chrome_WidgetWin_0	pid=32272	proc=ChatGPT	title=
+1905FC	vis=0	cls={F2F3CC73-3736-49EB-8776-196F63A73824}	pid=31680	proc=lghub_agent	title=
+1A0AF6	vis=0	cls=MSCTFIME UI	pid=15948	proc=explorer	title=MSCTFIME UI
+1A309FC	vis=0	cls=IME	pid=43932	proc=conhost	title=Default IME
+1AE0AD8	vis=0	cls=ConsoleWindowClass	pid=7876	proc=HerdrBridgeWrapper	title=C:/Users/rebui/.local/bin/HerdrBridgeWrapper.exe
+20018	vis=0	cls=DDEMLEvent	pid=15948	proc=explorer	title=
+2001A	vis=0	cls=IME	pid=15948	proc=explorer	title=Default IME
+2001C	vis=0	cls=DDEMLMom	pid=15948	proc=explorer	title=
+2003E	vis=0	cls=IME	pid=4880	proc=nvcontainer	title=Default IME
+20040	vis=0	cls=NvContainerWindowClass00001310	pid=4880	proc=nvcontainer	title=NvContainerWindowClass00001310
+20042	vis=0	cls=IME	pid=4356	proc=nvcontainer	title=Default IME
+20044	vis=0	cls=NvContainerWindowClass00001104	pid=4356	proc=nvcontainer	title=NvContainerWindowClass00001104
+200B0	vis=0	cls=HelperWndClass	pid=11740	proc=ipf_helper	title=
+200C2	vis=0	cls=NVSVC64.DLL	pid=6208	proc=NVDisplay.Container	title=NvSvc
+200D08	vis=0	cls=IME	pid=27400	proc=powershell	title=Default IME
+200FC	vis=0	cls=CicLoaderWndClass	pid=14688	proc=ctfmon	title=
+20106	vis=0	cls=UxdService	pid=6208	proc=NVDisplay.Container	title=UxdService
+2010C	vis=0	cls=IME	pid=6872	proc=nvcontainer	title=Default IME
+20138	vis=0	cls=ShellHandwritingCanvas {18E91349-E229-4995-8049-7437243BBCC3}	pid=4920	proc=TabTip	title=Shell Handwriting Canvas
+20144	vis=0	cls=IME	pid=4920	proc=TabTip	title=Default IME
+20172	vis=0	cls=GDI+ Hook Window Class	pid=4920	proc=TabTip	title=GDI+ Window (TabTip.exe)
+2018A	vis=1	cls=Shell_TrayWnd	pid=15948	proc=explorer	title=
+201A2	vis=0	cls=IME	pid=4920	proc=TabTip	title=Default IME
+201A8	vis=0	cls=IME	pid=15948	proc=explorer	title=Default IME
+201B6	vis=0	cls=SystemTray_Main	pid=15948	proc=explorer	title=バッテリ メーター
+201B8	vis=0	cls=crashpad_SessionEndWatcher	pid=5444	proc=crashpad_handler	title=
+2022E	vis=0	cls=GoogleJapaneseInputCandidateWindow	pid=22900	proc=GoogleIMEJaRenderer	title=
+202B8	vis=0	cls=PToyTrayIconWindow	pid=6912	proc=PowerToys	title=PToyTrayIconWindow
+20302	vis=1	cls=CASCADIA_HOSTING_WINDOW_CLASS	pid=6392	proc=WindowsTerminal	title=C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe
+20304	vis=0	cls=PseudoConsoleWindow	pid=37520	proc=powershell	title=
+20328	vis=0	cls=PseudoConsoleWindow	pid=42524	proc=powershell	title=
+2033C	vis=0	cls=WinUIDesktopWin32WindowClass	pid=3832	proc=lghub_system_tray	title=Logicool G HUB
+2034A	vis=0	cls=WorkerW	pid=15948	proc=explorer	title=
+2036A	vis=0	cls=IME	pid=18440	proc=GCUService	title=Default IME
+203E6	vis=0	cls=MS_WebcheckMonitor	pid=15948	proc=explorer	title=MS_WebcheckMonitor
+20406	vis=0	cls=UxdService	pid=6872	proc=nvcontainer	title=UxdService
+20436	vis=0	cls=WinUIDesktopWin32WindowClass	pid=29492	proc=PowerToys.ColorPickerUI	title=カラー ピッカー
+20448	vis=0	cls=.NET-BroadcastEventWindow.4.0.0.0.390b6ed.0	pid=18440	proc=GCUService	title=.NET-BroadcastEventWindow.4.0.0.0.390b6ed.0
+20478	vis=0	cls=IME	pid=18440	proc=GCUService	title=Default IME
+2052A	vis=1	cls=XamlExplorerHostIslandWindow_WASDK	pid=15948	proc=explorer	title=
+2063C	vis=0	cls=FancyZones_ZonesOverlay	pid=20848	proc=PowerToys.FancyZones	title=FancyZones_ZonesOverlay
+206F6	vis=0	cls=IME	pid=3832	proc=lghub_system_tray	title=Default IME
+20706	vis=0	cls=IME	pid=31680	proc=lghub_agent	title=Default IME
+20712	vis=0	cls=IME	pid=31680	proc=lghub_agent	title=Default IME
+2074A	vis=0	cls=Base_PowerMessageWindow	pid=42864	proc=vivaldi	title=
+207E6	vis=0	cls=Chrome_WidgetWin_0	pid=42864	proc=vivaldi	title=
+20836	vis=0	cls=IME	pid=11352	proc=ChatGPT	title=Default IME
+2083E	vis=0	cls=crashpad_SessionEndWatcher	pid=11352	proc=ChatGPT	title=
+20840	vis=0	cls=GDI+ Hook Window Class	pid=10576	proc=MSPCManager	title=GDI+ Window (MSPCManager.exe)
+20842	vis=0	cls=IME	pid=10576	proc=MSPCManager	title=Default IME
+20844	vis=0	cls=WindowsForms10.Window.0.app.0.31be247_r3_ad1	pid=10576	proc=MSPCManager	title=
+20850	vis=0	cls=Chrome_WidgetWin_1	pid=32272	proc=ChatGPT	title=ChatGPT
+208EE	vis=0	cls=Base_PowerMessageWindow	pid=8520	proc=Creative Cloud	title=
+208F2	vis=0	cls=Chrome_WidgetWin_0	pid=8520	proc=Creative Cloud	title=
+208F4	vis=0	cls=Chrome_SystemMessageWindow	pid=8520	proc=Creative Cloud	title=
+20980	vis=0	cls=#32770	pid=8520	proc=Creative Cloud	title=
+209A2	vis=0	cls=IME	pid=28400	proc=codex-computer-use-swift	title=Default IME
+209A8	vis=0	cls=Microsoft Copilot (Undocked) Host	pid=43004	proc=copilotapphost	title=Copilot Quick View
+209B2	vis=0	cls=MSCTFIME UI	pid=43004	proc=copilotapphost	title=MSCTFIME UI
+209D2	vis=0	cls=IME	pid=5292	proc=LETS	title=Default IME
+209E8	vis=1	cls=WindowsForms10.Window.8.app.0.1029822_r3_ad1	pid=5292	proc=LETS	title=LETS
+20A10	vis=0	cls=HwndWrapper[LETS;;1d6183d3-a3e6-4ce3-aa82-03508d0c832f]	pid=5292	proc=LETS	title=
+20A52	vis=0	cls=GDI+ Hook Window Class	pid=5292	proc=LETS	title=GDI+ Window (LETS.exe)
+20A54	vis=0	cls=WindowsForms10.Window.0.app.0.1029822_r3_ad1	pid=5292	proc=LETS	title=
+20A56	vis=0	cls=.NET-BroadcastEventWindow.1029822.0	pid=5292	proc=LETS	title=.NET-BroadcastEventWindow.1029822.0
+20A58	vis=0	cls=IME	pid=5292	proc=LETS	title=Default IME
+20A66	vis=0	cls=ATL:6007CD68	pid=15764	proc=Adobe Desktop Service	title=AXWIN Frame Window
+20A6C	vis=0	cls=Chrome_StatusTrayWindow	pid=28956	proc=copilotapp	title=
+20A78	vis=0	cls=IME	pid=43004	proc=copilotapphost	title=Default IME
+20A7E	vis=1	cls=Internet Explorer_Hidden	pid=15764	proc=Adobe Desktop Service	title=
+20A94	vis=0	cls=com.intel.gfx.ui.igs.window	pid=30448	proc=IntelGraphicsSoftware.Overlay	title=インテルR グラフィックス・ソフトウェアバックグラウンド・プロセッサー
+20AD2	vis=0	cls=com.intel.gfx.ui.igs.window	pid=11964	proc=IntelGraphicsSoftware	title=インテルR グラフィックス・ソフトウェアバックグラウンド・プロセッサー
+20AD4	vis=0	cls=IME	pid=11964	proc=IntelGraphicsSoftware	title=Default IME
+20BB2	vis=0	cls=IME	pid=14404	proc=unic-desktop	title=Default IME
+20BEC	vis=0	cls=IME	pid=21276	proc=conhost	title=Default IME
+20C08	vis=0	cls=MyGoApp	pid=36424	proc=unic-desktop	title=
+20C0C	vis=0	cls=IME	pid=36424	proc=unic-desktop	title=Default IME
+230BBC	vis=0	cls=Chrome_WidgetWin_0	pid=28956	proc=copilotapp	title=
+24088C	vis=0	cls=Chrome_WidgetWin_0	pid=8520	proc=Creative Cloud	title=
+250BD8	vis=1	cls=Chrome_WidgetWin_1	pid=42864	proc=vivaldi	title=(13) ADHDの俺が買って良かった物5選 #adhd #vtuber #asd - YouTube - Vivaldi
+26F05FE	vis=0	cls=AlwaysOnTop_Border	pid=23456	proc=PowerToys.AlwaysOnTop	title=
+2907F2	vis=0	cls=TopLevelWindowForOverflowXamlIsland	pid=15948	proc=explorer	title=システム トレイ オーバーフロー ウィンドウ。
+2A050E	vis=0	cls=798c7b76-962a-4cff-8baa-871b22ed2c3d	pid=31680	proc=lghub_agent	title=
+30028	vis=0	cls=IME	pid=24056	proc=TextInputHost	title=Default IME
+30038	vis=0	cls=COMTASKSWINDOWCLASS	pid=11480	proc=taskhostw	title=Task Host Window
+3006E	vis=0	cls=GoogleJapaneseInputCandidateWindow	pid=22900	proc=GoogleIMEJaRenderer	title=
+30080	vis=1	cls=Cua.AgentCursorOverlay	pid=20428	proc=cua-driver	title=Cua.AgentCursorOverlay.default
+300BE	vis=0	cls=PushNotificationsPowerManagement	pid=15192	proc=svchost	title=Windows Push Notifications Platform
+300C6	vis=0	cls=IME	pid=15192	proc=svchost	title=Default IME
+300DE	vis=0	cls=WorkerW	pid=19200	proc=RuntimeBroker	title=
+300F4	vis=0	cls=IME	pid=11740	proc=ipf_helper	title=Default IME
+30124	vis=1	cls=ThumbnailDeviceHelperWnd	pid=15948	proc=explorer	title=
+30126	vis=0	cls=IME	pid=3832	proc=lghub_system_tray	title=Default IME
+30132	vis=0	cls=ATL:00007FFBBC59E000	pid=18948	proc=SecurityHealthSystray	title=
+30134	vis=0	cls=IME	pid=18948	proc=SecurityHealthSystray	title=Default IME
+30140	vis=0	cls=GoogleJapaneseInpuInfolistWindow	pid=22900	proc=GoogleIMEJaRenderer	title=
+30154	vis=0	cls=IME	pid=19200	proc=RuntimeBroker	title=Default IME
+301E6	vis=0	cls=WorkerW	pid=15948	proc=explorer	title=
+302FE	vis=0	cls=IME	pid=31320	proc=Discord	title=Default IME
+30358	vis=0	cls=HwndWrapper[GCUService.exe;;f82936d5-9134-408f-8e77-70a3d95bd794]	pid=18440	proc=GCUService	title=
+30444	vis=0	cls=HwndWrapper[OSDTpDetect.exe;;f53d5509-2249-4ec4-8b65-942f012588ac]	pid=18936	proc=OSDTpDetect	title=SystemResourceNotifyWindow
+30536	vis=1	cls=PseudoConsoleWindow	pid=34052	proc=pwsh	title=
+30560	vis=1	cls=CASCADIA_HOSTING_WINDOW_CLASS	pid=6392	proc=WindowsTerminal	title=UUU: guard
+305FA	vis=1	cls=WinUIDesktopWin32WindowClass	pid=19112	proc=PowerToys.QuickAccess	title=PowerToys Quick Access (Preview)
+30620	vis=0	cls=WinUIDesktopWin32WindowClass	pid=29820	proc=PowerToys.PowerDisplay	title=Power Display
+3074C	vis=0	cls=IME	pid=42864	proc=vivaldi	title=Default IME
+30780	vis=0	cls=IME	pid=16240	proc=vivaldi	title=Default IME
+30796	vis=0	cls=MSCTFIME UI	pid=42864	proc=vivaldi	title=MSCTFIME UI
+30800	vis=0	cls=OleDdeWndClass	pid=10576	proc=MSPCManager	title=DDE Server Window
+30802	vis=0	cls=HwndWrapper[MSPCManager;;6de29d57-f6cb-4ce2-8f75-129e21441e11]	pid=10576	proc=MSPCManager	title=Microsoft PC Manager
+30804	vis=0	cls=HwndWrapper[MSPCManager;;da3b3b09-fe19-4a8c-9552-fb2d61e35762]	pid=10576	proc=MSPCManager	title=
+3081A	vis=0	cls=.NET-BroadcastEventWindow.31be247.0	pid=10576	proc=MSPCManager	title=.NET-BroadcastEventWindow.31be247.0
+3081C	vis=0	cls=IME	pid=10576	proc=MSPCManager	title=Default IME
+3081E	vis=0	cls=HwndWrapper[MSPCManager;;80553613-c32a-4971-a8e4-826c4c1c9304]	pid=10576	proc=MSPCManager	title=SystemResourceNotifyWindow
+30820	vis=0	cls=HwndWrapper[MSPCManager;;232fe60f-3506-4ad0-aff4-d3b7563624e0]	pid=10576	proc=MSPCManager	title=MediaContextNotificationWindow
+3082A	vis=0	cls=Chrome_WidgetWin_0	pid=14528	proc=msedgewebview2	title=
+3084C	vis=0	cls=OwlElectron_NotifyIconHostWindow	pid=32272	proc=ChatGPT	title=
+3085E	vis=0	cls={BBCDB34C-0BB1-4B5A-BD91-86C0E4F86510}_PnPNotificatorWndClass_32388_35352	pid=32388	proc=UMCAudioCplApp	title={BBCDB34C-0BB1-4B5A-BD91-86C0E4F86510}_PnPNotificatorWndTitle_32388_35352
+3087C	vis=0	cls=IME	pid=14528	proc=msedgewebview2	title=Default IME
+30932	vis=0	cls=MSCTFIME UI	pid=10576	proc=MSPCManager	title=MSCTFIME UI
+30936	vis=0	cls=CiceroUIWndFrame	pid=10576	proc=MSPCManager	title=CiceroUIWndFrame
+309A4	vis=0	cls=MSCTFIME UI	pid=32272	proc=ChatGPT	title=MSCTFIME UI
+30A6E	vis=0	cls=PseudoConsoleWindow	pid=27644	proc=powershell	title=
+30AF0	vis=0	cls=IME	pid=39420	proc=SystemSettings	title=Default IME
+30BDC	vis=0	cls=ConsoleWindowClass	pid=43568	proc=unicd	title=C:\Users\rebui\AppData\Local\UniClipboard\unicd.exe
+3200AA	vis=1	cls=ApplicationFrameWindow	pid=9120	proc=ApplicationFrameHost	title=設定
+380B3C	vis=1	cls=Windows.UI.Core.CoreWindow	pid=39420	proc=SystemSettings	title=設定
+3B0A30	vis=1	cls=Chrome_WidgetWin_1	pid=42864	proc=vivaldi	title=PowerShellの前面表示対策 - Vivaldi
+4004C	vis=0	cls=crashpad_SessionEndWatcher	pid=31320	proc=Discord	title=
+4004E	vis=0	cls={D1A53642-E87C-4F0D-9B06-B74FD67A2A30}	pid=31680	proc=lghub_agent	title=
+40068	vis=0	cls=Electron_NotifyIconHostWindow	pid=21952	proc=Discord	title=
+400B14	vis=0	cls=IME	pid=9120	proc=ApplicationFrameHost	title=Default IME
+400C4	vis=0	cls=SecHealth Window Class	pid=18948	proc=SecurityHealthSystray	title=SecurityHealthSystray
+4016C	vis=1	cls=CASCADIA_HOSTING_WINDOW_CLASS	pid=6392	proc=WindowsTerminal	title=C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe
+402A2	vis=0	cls=IME	pid=5444	proc=crashpad_handler	title=Default IME
+4033E	vis=0	cls=GDI+ Hook Window Class	pid=29492	proc=PowerToys.ColorPickerUI	title=GDI+ Window (PowerToys.ColorPickerUI.exe)
+40370	vis=0	cls=DiscordDesktopOverlayInputTrap	pid=20084	proc=Discord	title=Discord Overlay Input Trap
+404F0	vis=0	cls=wingetWindow	pid=30876	proc=WindowsPackageManagerServer	title=WingetMessageOnlyWindow
+40530	vis=0	cls=IME	pid=31680	proc=lghub_agent	title=Default IME
+4053E	vis=0	cls=IME	pid=20084	proc=Discord	title=Default IME
+4073C	vis=0	cls=.class.1	pid=19548	proc=XboxPcAppFT	title=
+407A6	vis=0	cls=IME	pid=28956	proc=copilotapp	title=Default IME
+407C0	vis=0	cls=IME	pid=15764	proc=Adobe Desktop Service	title=Default IME
+407E4	vis=0	cls=IME	pid=10576	proc=MSPCManager	title=Default IME
+40848	vis=0	cls=Chrome_WidgetWin_0	pid=3240	proc=msedgewebview2	title=
+4084A	vis=0	cls=Chrome_WidgetWin_0	pid=3240	proc=msedgewebview2	title=
+408DC	vis=0	cls=OleDdeWndClass	pid=12336	proc=PhoneExperienceHost	title=DDE Server Window
+40934	vis=0	cls=IME	pid=3240	proc=msedgewebview2	title=Default IME
+40A36	vis=0	cls=com.intel.gfx.ui.igs.window	pid=30448	proc=IntelGraphicsSoftware.Overlay	title=インテルR グラフィックス・ソフトウェア
+40A5C	vis=0	cls=PseudoConsoleWindow	pid=20092	proc=powershell	title=
+40A5E	vis=0	cls=Chrome_WidgetWin_0	pid=38808	proc=copilotapp	title=
+420B4A	vis=0	cls=PseudoConsoleWindow	pid=21268	proc=powershell	title=
+500C8	vis=0	cls=Chrome_WidgetWin_0	pid=21952	proc=Discord	title=
+500E0	vis=0	cls=Base_PowerMessageWindow	pid=21952	proc=Discord	title=
+5012A	vis=0	cls=Windows.UI.Core.CoreWindow	pid=4920	proc=TabTip	title=DesktopWindowXamlSource
+5013E	vis=0	cls=IME	pid=20428	proc=cua-driver	title=Default IME
+50196	vis=0	cls=IME	pid=23456	proc=PowerToys.AlwaysOnTop	title=Default IME
+502FA	vis=1	cls=Windows.UI.Core.CoreWindow	pid=24056	proc=TextInputHost	title=Windows 入力エクスペリエンス
+50596	vis=0	cls=b724fe4e-4693-4ed7-a3b5-c5618b3b7a5e	pid=31680	proc=lghub_agent	title=
+506EE	vis=0	cls=IME	pid=31680	proc=lghub_agent	title=Default IME
+507CE	vis=0	cls=Base_PowerMessageWindow	pid=3240	proc=msedgewebview2	title=
+507DA	vis=0	cls=IME	pid=39420	proc=SystemSettings	title=Default IME
+507EE	vis=0	cls=IME	pid=32388	proc=UMCAudioCplApp	title=Default IME
+50944	vis=0	cls=IME	pid=5292	proc=LETS	title=Default IME
+50960	vis=0	cls=Chrome_WidgetWin_0	pid=28956	proc=copilotapp	title=
+5097C	vis=0	cls=CodexComputerUseSwiftOverlay	pid=28400	proc=codex-computer-use-swift	title=ChatGPT is using your computer. Esc to cancel
+509A0	vis=0	cls=IME	pid=32944	proc=copilotapp	title=Default IME
+509AA	vis=0	cls=AdobeDesktopServiceWindowClass	pid=15764	proc=Adobe Desktop Service	title=
+6004A	vis=0	cls=AlwaysOnTopWindow	pid=23456	proc=PowerToys.AlwaysOnTop	title=
+600EE	vis=0	cls=GoogleJapaneseInputIndicatorWindow	pid=22900	proc=GoogleIMEJaRenderer	title=
+602D0	vis=0	cls=Google.Windows.NearbyShare	pid=32324	proc=nearby_share	title=Quick Share
+60440	vis=0	cls=Chrome_WidgetWin_1	pid=21952	proc=Discord	title=#news | Altare - Discord
+604F4	vis=0	cls=.NET-BroadcastEventWindow.1b7d47e.0	pid=12336	proc=PhoneExperienceHost	title=.NET-BroadcastEventWindow.1b7d47e.0
+60582	vis=0	cls=MSCTFIME UI	pid=32324	proc=nearby_share	title=MSCTFIME UI
+60748	vis=0	cls=crashpad_SessionEndWatcher	pid=16240	proc=vivaldi	title=
+607E8	vis=0	cls=Vivaldi_StatusTrayWindow	pid=42864	proc=vivaldi	title=
+6086E	vis=0	cls=MSCTFIME UI	pid=28956	proc=copilotapp	title=MSCTFIME UI
+60926	vis=0	cls=IME	pid=21232	proc=msedgewebview2	title=Default IME
+60A44	vis=0	cls=IME	pid=38808	proc=copilotapp	title=Default IME
+610C6C	vis=0	cls=MSCTFIME UI	pid=18600	proc=conhost	title=MSCTFIME UI
+6A0C2C	vis=1	cls=MicrosoftWindowsTooltip	pid=6392	proc=WindowsTerminal	title=
+70048	vis=0	cls=Chrome_WidgetWin_0	pid=14340	proc=Discord	title=
+702C8	vis=0	cls=WorkerW	pid=15948	proc=explorer	title=
+704FC	vis=0	cls=IME	pid=12336	proc=PhoneExperienceHost	title=Default IME
+7057C	vis=0	cls=Windows.UI.Core.CoreWindow	pid=15948	proc=explorer	title=DesktopWindowXamlSource
+70598	vis=0	cls=Logi_Devio_MainWindow	pid=31680	proc=lghub_agent	title=Logi_Devio_MainWindow
+705E2	vis=0	cls=IME	pid=19112	proc=PowerToys.QuickAccess	title=Default IME
+70794	vis=0	cls=WorkerW	pid=39420	proc=SystemSettings	title=
+708AE	vis=0	cls=IME	pid=8520	proc=Creative Cloud	title=Default IME
+708B4	vis=0	cls=ComboLBox	pid=32388	proc=UMCAudioCplApp	title=
+70A14	vis=0	cls=MSCTFIME UI	pid=15764	proc=Adobe Desktop Service	title=MSCTFIME UI
+70A84	vis=0	cls=CoreSync.RunLoop	pid=12960	proc=CoreSync	title=
+70A9A	vis=0	cls=IME	pid=12960	proc=CoreSync	title=Default IME
+7E0B96	vis=0	cls=Chrome_WidgetWin_0	pid=39532	proc=vivaldi	title=
+800710	vis=0	cls=WSH-Timer	pid=27392	proc=wscript	title=
+805B0	vis=0	cls=IME	pid=25868	proc=RtkAudUService64	title=Default IME
+80720	vis=0	cls=IME	pid=19548	proc=XboxPcAppFT	title=Default IME
+80768	vis=0	cls=IME	pid=39532	proc=vivaldi	title=Default IME
+80830	vis=0	cls=#32770	pid=32388	proc=UMCAudioCplApp	title=UMC Control Panel
+8098E	vis=0	cls=Base_PowerMessageWindow	pid=28956	proc=copilotapp	title=
+80992	vis=0	cls=crashpad_SessionEndWatcher	pid=32944	proc=copilotapp	title=
+90542	vis=0	cls=IME	pid=31680	proc=lghub_agent	title=Default IME
+90876	vis=0	cls=Chrome_WidgetWin_1	pid=28956	proc=copilotapp	title=Copilot
+908B6	vis=0	cls=CPL_{215A80EF-69BD-4D85-AC71-0C6EA6E6BE17}	pid=32388	proc=UMCAudioCplApp	title=
+908BA	vis=0	cls=IME	pid=30448	proc=IntelGraphicsSoftware.Overlay	title=Default IME
+90916	vis=0	cls=CiceroUIWndFrame	pid=10576	proc=MSPCManager	title=CiceroUIWndFrame
+90A26	vis=0	cls=PseudoConsoleWindow	pid=11780	proc=powershell	title=
+90A48	vis=0	cls=.NET-BroadcastEventWindow.14177cf.0	pid=43004	proc=copilotapphost	title=.NET-BroadcastEventWindow.14177cf.0
+9C07A0	vis=0	cls=IME	pid=23456	proc=PowerToys.AlwaysOnTop	title=Default IME
+A0532	vis=0	cls=Chrome_WidgetWin_0	pid=21952	proc=Discord	title=
+A056A	vis=0	cls=OleDdeWndClass	pid=21952	proc=Discord	title=DDE Server Window
+A06D8	vis=0	cls=IME	pid=39420	proc=SystemSettings	title=Default IME
+A08A8	vis=0	cls=IME	pid=12336	proc=PhoneExperienceHost	title=Default IME
+A08C2	vis=0	cls=HwndWrapper[MSPCManager;;deba677a-9692-4520-a0c4-473a388ab571]	pid=10576	proc=MSPCManager	title=Hidden Window
+A08C8	vis=0	cls=Chrome_WidgetWin_0	pid=8520	proc=Creative Cloud	title=Creative Cloud Desktop
+A08F0	vis=0	cls=CCDHiddenWindowClass	pid=8520	proc=Creative Cloud	title=CCDHiddenWindow
+A0D02	vis=0	cls=GDI+ Hook Window Class	pid=27400	proc=powershell	title=GDI+ Window (powershell.exe)
+A80A04	vis=0	cls=AlwaysOnTop_Border	pid=23456	proc=PowerToys.AlwaysOnTop	title=
+B015A	vis=0	cls=Chrome_WidgetWin_0	pid=32272	proc=ChatGPT	title=
+B05AE	vis=0	cls=97ed1ce5-9948-4c67-9c80-a456cf1dcb97	pid=3832	proc=lghub_system_tray	title=
+B05F4	vis=0	cls=IME	pid=35464	proc=Creative Cloud UI Helper	title=Default IME
+B0892	vis=0	cls=MSCTFIME UI	pid=12336	proc=PhoneExperienceHost	title=MSCTFIME UI
+B08A0	vis=0	cls=MSCTFIME UI	pid=32388	proc=UMCAudioCplApp	title=MSCTFIME UI
+B08A6	vis=0	cls=GDI+ Hook Window Class	pid=12336	proc=PhoneExperienceHost	title=GDI+ Window (PhoneExperienceHost.exe)
+B08D0	vis=0	cls=MSCTFIME UI	pid=8520	proc=Creative Cloud	title=MSCTFIME UI
+B0B26	vis=0	cls=MyGoApp	pid=14404	proc=unic-desktop	title=
+BC0C34	vis=0	cls=IME	pid=24848	proc=conhost	title=Default IME
+C07EA	vis=0	cls=Base_PowerMessageWindow	pid=32272	proc=ChatGPT	title=
+C0888	vis=0	cls=IME	pid=32388	proc=UMCAudioCplApp	title=Default IME
+C08A2	vis=0	cls=IME	pid=43004	proc=copilotapphost	title=Default IME
+C10C44	vis=0	cls=Chrome_WidgetWin_0	pid=39532	proc=vivaldi	title=
+CD0B62	vis=0	cls=PseudoConsoleWindow	pid=31864	proc=powershell	title=
+D0558	vis=0	cls=IME	pid=32324	proc=nearby_share	title=Default IME
+D0568	vis=0	cls=IME	pid=14340	proc=Discord	title=Default IME
+D06BA	vis=0	cls=RealtekAudioBackgroundProcessClass	pid=25868	proc=RtkAudUService64	title=RealtekAudioBackgroundProcessClass
+D076E	vis=0	cls=HwndWrapper[MSPCManager;;b2e22538-be91-49e1-85b9-78bebb22fec4]	pid=10576	proc=MSPCManager	title=
+D07BE	vis=0	cls=#32770	pid=15764	proc=Adobe Desktop Service	title=
+D090A	vis=0	cls=crashpad_SessionEndWatcher	pid=21232	proc=msedgewebview2	title=
+D0D26	vis=1	cls=CASCADIA_HOSTING_WINDOW_CLASS	pid=6392	proc=WindowsTerminal	title=c:\windows\system32\cmd.exe
+D103C6	vis=0	cls=ConsoleWindowClass	pid=24424	proc=herdr	title=C:\Users\rebui\AppData\Local\mise\installs\github-herdrdev-herdr\0.9.5\herdr.exe
+DA0BE2	vis=0	cls=Chrome_WidgetWin_0	pid=39532	proc=vivaldi	title=
+DB0152	vis=0	cls=ConsoleWindowClass	pid=41596	proc=cmd	title=C:\Windows\System32\cmd.exe
+E05A0	vis=0	cls=COMTASKSWINDOWCLASS	pid=33252	proc=taskhostw	title=Task Host Window
+E0898	vis=0	cls=Microsoft Copilot (Undocked) Staging Area	pid=43004	proc=copilotapphost	title=
+F04FE	vis=0	cls=IME	pid=12336	proc=PhoneExperienceHost	title=Default IME
+F0554	vis=0	cls=IME	pid=30876	proc=WindowsPackageManagerServer	title=Default IME
+F08FE	vis=0	cls=Chrome_WidgetWin_0	pid=35464	proc=Creative Cloud UI Helper	title=

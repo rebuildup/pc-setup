@@ -1,0 +1,2 @@
+ENUM_OK=True
+TOTAL=1

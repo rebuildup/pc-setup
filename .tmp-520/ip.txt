@@ -1,0 +1,936 @@
+﻿
+
+ProcessId       : 6700
+ParentProcessId : 1888
+SessionId       : 0
+Name            : sshd.exe
+CreationDate    : 2026/12/12 17:55:25
+CommandLine     : 
+
+ProcessId       : 6980
+ParentProcessId : 1888
+SessionId       : 0
+Name            : wslservice.exe
+CreationDate    : 2026/12/12 17:55:25
+CommandLine     : 
+
+ProcessId       : 7316
+ParentProcessId : 1888
+SessionId       : 0
+Name            : codex-windows-sandbox-service.exe
+CreationDate    : 2026/12/12 17:55:25
+CommandLine     : 
+
+ProcessId       : 12052
+ParentProcessId : 12044
+SessionId       : 0
+Name            : conhost.exe
+CreationDate    : 2026/12/12 17:55:27
+CommandLine     : 
+
+ProcessId       : 12180
+ParentProcessId : 12096
+SessionId       : 0
+Name            : conhost.exe
+CreationDate    : 2026/12/12 17:55:27
+CommandLine     : 
+
+ProcessId       : 9432
+ParentProcessId : 3092
+SessionId       : 0
+Name            : powershell.exe
+CreationDate    : 2026/12/12 17:56:03
+CommandLine     : 
+
+ProcessId       : 14656
+ParentProcessId : 9432
+SessionId       : 0
+Name            : conhost.exe
+CreationDate    : 2026/12/12 17:56:03
+CommandLine     : 
+
+ProcessId       : 14824
+ParentProcessId : 3092
+SessionId       : 0
+Name            : wsl.exe
+CreationDate    : 2026/12/12 17:56:03
+CommandLine     : 
+
+ProcessId       : 6608
+ParentProcessId : 3092
+SessionId       : 0
+Name            : powershell.exe
+CreationDate    : 2026/12/12 17:56:03
+CommandLine     : 
+
+ProcessId       : 13996
+ParentProcessId : 3092
+SessionId       : 0
+Name            : wsl.exe
+CreationDate    : 2026/12/12 17:56:03
+CommandLine     : 
+
+ProcessId       : 14624
+ParentProcessId : 14824
+SessionId       : 0
+Name            : conhost.exe
+CreationDate    : 2026/12/12 17:56:03
+CommandLine     : 
+
+ProcessId       : 14640
+ParentProcessId : 13996
+SessionId       : 0
+Name            : conhost.exe
+CreationDate    : 2026/12/12 17:56:03
+CommandLine     : 
+
+ProcessId       : 15436
+ParentProcessId : 6608
+SessionId       : 0
+Name            : conhost.exe
+CreationDate    : 2026/12/12 17:56:03
+CommandLine     : 
+
+ProcessId       : 16108
+ParentProcessId : 14824
+SessionId       : 0
+Name            : wsl.exe
+CreationDate    : 2026/12/12 17:56:03
+CommandLine     : 
+
+ProcessId       : 16204
+ParentProcessId : 13996
+SessionId       : 0
+Name            : wsl.exe
+CreationDate    : 2026/12/12 17:56:03
+CommandLine     : 
+
+ProcessId       : 6392
+ParentProcessId : 1284
+SessionId       : 1
+Name            : WindowsTerminal.exe
+CreationDate    : 2026/12/12 17:56:03
+CommandLine     : "C:\Program Files\WindowsApps\Microsoft.WindowsTerminal_1.25.3131.0_x64__8wekyb3d8bbwe\WindowsTermina
+                  l.exe" -Embedding
+
+ProcessId       : 16864
+ParentProcessId : 16636
+SessionId       : 0
+Name            : vmmemWSL
+CreationDate    : 2026/12/12 17:56:03
+CommandLine     : 
+
+ProcessId       : 17720
+ParentProcessId : 9432
+SessionId       : 0
+Name            : cmd.exe
+CreationDate    : 2026/12/12 17:56:04
+CommandLine     : 
+
+ProcessId       : 17728
+ParentProcessId : 6608
+SessionId       : 0
+Name            : cmd.exe
+CreationDate    : 2026/12/12 17:56:04
+CommandLine     : 
+
+ProcessId       : 20420
+ParentProcessId : 6980
+SessionId       : 0
+Name            : wslrelay.exe
+CreationDate    : 2026/12/12 17:56:07
+CommandLine     : 
+
+ProcessId       : 20804
+ParentProcessId : 20428
+SessionId       : 1
+Name            : conhost.exe
+CreationDate    : 2026/12/12 17:56:07
+CommandLine     : 
+
+ProcessId       : 23112
+ParentProcessId : 6980
+SessionId       : 0
+Name            : wslhost.exe
+CreationDate    : 2026/12/12 17:56:09
+CommandLine     : 
+
+ProcessId       : 23132
+ParentProcessId : 23112
+SessionId       : 0
+Name            : conhost.exe
+CreationDate    : 2026/12/12 17:56:09
+CommandLine     : 
+
+ProcessId       : 23308
+ParentProcessId : 6980
+SessionId       : 0
+Name            : wslhost.exe
+CreationDate    : 2026/12/12 17:56:09
+CommandLine     : 
+
+ProcessId       : 23360
+ParentProcessId : 23308
+SessionId       : 0
+Name            : conhost.exe
+CreationDate    : 2026/12/12 17:56:09
+CommandLine     : 
+
+ProcessId       : 22956
+ParentProcessId : 6980
+SessionId       : 0
+Name            : wslhost.exe
+CreationDate    : 2026/12/12 17:56:10
+CommandLine     : 
+
+ProcessId       : 23020
+ParentProcessId : 22956
+SessionId       : 0
+Name            : conhost.exe
+CreationDate    : 2026/12/12 17:56:10
+CommandLine     : 
+
+ProcessId       : 20080
+ParentProcessId : 6980
+SessionId       : 0
+Name            : wslhost.exe
+CreationDate    : 2026/12/12 17:56:11
+CommandLine     : 
+
+ProcessId       : 17456
+ParentProcessId : 20080
+SessionId       : 0
+Name            : conhost.exe
+CreationDate    : 2026/12/12 17:56:11
+CommandLine     : 
+
+ProcessId       : 24200
+ParentProcessId : 16108
+SessionId       : 0
+Name            : wslhost.exe
+CreationDate    : 2026/12/12 17:56:15
+CommandLine     : 
+
+ProcessId       : 24256
+ParentProcessId : 24200
+SessionId       : 0
+Name            : conhost.exe
+CreationDate    : 2026/12/12 17:56:15
+CommandLine     : 
+
+ProcessId       : 16456
+ParentProcessId : 16204
+SessionId       : 0
+Name            : wslhost.exe
+CreationDate    : 2026/12/12 17:56:18
+CommandLine     : 
+
+ProcessId       : 15632
+ParentProcessId : 16456
+SessionId       : 0
+Name            : conhost.exe
+CreationDate    : 2026/12/12 17:56:18
+CommandLine     : 
+
+ProcessId       : 34024
+ParentProcessId : 6392
+SessionId       : 1
+Name            : OpenConsole.exe
+CreationDate    : 2026/12/12 17:56:54
+CommandLine     : "C:\Program Files\WindowsApps\Microsoft.WindowsTerminal_1.25.3131.0_x64__8wekyb3d8bbwe\OpenConsole.ex
+                  e" --headless --textMeasurement graphemes --width 120 --height 30 --signal 0x844 --server 0x1194
+
+ProcessId       : 34052
+ParentProcessId : 6392
+SessionId       : 1
+Name            : pwsh.exe
+CreationDate    : 2026/12/12 17:56:54
+CommandLine     : "C:\Users\rebui\AppData\Local\Microsoft\WindowsApps\Microsoft.PowerShell_8wekyb3d8bbwe\pwsh.exe"
+
+ProcessId       : 33340
+ParentProcessId : 34052
+SessionId       : 1
+Name            : herdr.exe
+CreationDate    : 2026/12/12 17:56:59
+CommandLine     : "C:\Users\rebui\AppData\Local\mise\installs\github-herdrdev-herdr\0.9.5\herdr.exe"
+
+ProcessId       : 26212
+ParentProcessId : 9420
+SessionId       : 1
+Name            : codex.exe
+CreationDate    : 2026/12/12 18:00:31
+CommandLine     : "C:\Program Files\WindowsApps\OpenAI.Codex_26.1209.2770.0_x64__2p2nqsd0c76g0\app\resources\codex.exe"
+                   -c features.code_mode_host=true app-server --analytics-default-enabled -c features.prefer_mxc=true -
+                  c plugins.codex-app-tools@openai-bundled.mcp_servers.codex_app.enabled=true -c features.windows_sandb
+                  ox_service=true --plugin-mcp-launch-cwd unified-computer-use@openai-bundled cua_repl C:\Users\rebui\.
+                  codex --mcp-launch-cwd node_repl "C:\Program Files\WindowsApps\OpenAI.Codex_26.1209.2770.0_x64__2p2nq
+                  sd0c76g0\app\resources\cua_node\bin\node_repl.exe" C:\Users\rebui\.codex --mcp-launch-cwd artifact_se
+                  ssion "C:\Program Files\WindowsApps\OpenAI.Codex_26.1209.2770.0_x64__2p2nqsd0c76g0\app\resources\cua_
+                  node\bin\node_repl.exe" C:\Users\rebui\.codex
+
+ProcessId       : 31388
+ParentProcessId : 26212
+SessionId       : 1
+Name            : conhost.exe
+CreationDate    : 2026/12/12 18:00:31
+CommandLine     : \??\C:\WINDOWS\system32\conhost.exe 0x4
+
+ProcessId       : 5488
+ParentProcessId : 32272
+SessionId       : 1
+Name            : codex.exe
+CreationDate    : 2026/12/12 18:00:36
+CommandLine     : "C:\Program Files\WindowsApps\OpenAI.Codex_26.1209.2770.0_x64__2p2nqsd0c76g0\app\resources\codex.exe"
+                   -c features.prefer_mxc=true -c "forced_login_method=\"chatgpt\"" exec-server --concurrent-requests 3
+                  2 --remote https://codex-cloud-environments.chatgpt.com/api --environment-id ccarenv_b64_Y2NhcmVudl82
+                  YWJjN2NhZmNkYzA4MTkxOWJhOWI2MzY2NTJmMTVmOQ
+
+ProcessId       : 31636
+ParentProcessId : 5488
+SessionId       : 1
+Name            : conhost.exe
+CreationDate    : 2026/12/12 18:00:36
+CommandLine     : \??\C:\WINDOWS\system32\conhost.exe 0x4
+
+ProcessId       : 8228
+ParentProcessId : 32272
+SessionId       : 1
+Name            : node.exe
+CreationDate    : 2026/12/12 18:00:38
+CommandLine     : "C:\Program Files\WindowsApps\OpenAI.CodexPrimaryRuntime.v26-1209-1414-0_26.1209.1414.0_x64__3k8sg7r9
+                  htsxt\dependencies\node\bin\node.exe" "C:\Program Files\WindowsApps\OpenAI.CodexPrimaryRuntime.v26-12
+                  09-1414-0_26.1209.1414.0_x64__3k8sg7r9htsxt\dependencies\node\node_modules\@oai\artifact-tool\dist\ar
+                  tifact-session\host-daemon.mjs"
+
+ProcessId       : 5124
+ParentProcessId : 8228
+SessionId       : 1
+Name            : conhost.exe
+CreationDate    : 2026/12/12 18:00:38
+CommandLine     : \??\C:\WINDOWS\system32\conhost.exe 0x4
+
+ProcessId       : 28400
+ParentProcessId : 32272
+SessionId       : 1
+Name            : codex-computer-use-swift.exe
+CreationDate    : 2026/12/12 18:00:39
+CommandLine     : "C:\Program Files\WindowsApps\OpenAI.Codex_26.1209.2770.0_x64__2p2nqsd0c76g0\app\resources\cua_node\b
+                  in\node_modules\@oai\sky\bin\windows\swift\x64\codex-computer-use-swift.exe" --parent-pid 32272
+
+ProcessId       : 32016
+ParentProcessId : 28400
+SessionId       : 1
+Name            : conhost.exe
+CreationDate    : 2026/12/12 18:00:39
+CommandLine     : \??\C:\WINDOWS\system32\conhost.exe 0x4
+
+ProcessId       : 36892
+ParentProcessId : 29832
+SessionId       : 1
+Name            : node.exe
+CreationDate    : 2026/12/12 18:01:28
+CommandLine     : "C:\Program Files\Adobe\Adobe Creative Cloud Experience\libs\node.exe" "C:\Program Files\Adobe\Adobe 
+                  Creative Cloud Experience\js\main.js"
+
+ProcessId       : 4844
+ParentProcessId : 36892
+SessionId       : 1
+Name            : conhost.exe
+CreationDate    : 2026/12/12 18:01:28
+CommandLine     : \??\C:\WINDOWS\system32\conhost.exe 0x4
+
+ProcessId       : 35156
+ParentProcessId : 11820
+SessionId       : 1
+Name            : herdr.exe
+CreationDate    : 2026/12/12 18:31:11
+CommandLine     : "C:\Users\rebui\AppData\Local\mise\installs\github-herdrdev-herdr\0.9.5\herdr.exe" server
+
+ProcessId       : 24736
+ParentProcessId : 35156
+SessionId       : 1
+Name            : OpenConsole.exe
+CreationDate    : 2026/12/12 18:31:13
+CommandLine     : "C:\Users\rebui\AppData\Local\mise\installs\github-herdrdev-herdr\0.9.5\conpty\x64\OpenConsole.exe" -
+                  -headless --inheritcursor --width 119 --height 40 --signal 0x330 --server 0x318
+
+ProcessId       : 20092
+ParentProcessId : 35156
+SessionId       : 1
+Name            : powershell.exe
+CreationDate    : 2026/12/12 18:31:13
+CommandLine     : C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -NoExit -Command "if ($null -eq $global:__H
+                  erdrOriginalPrompt) { $global:__HerdrOriginalPrompt = $function:prompt; function global:prompt { $out
+                   = @(& $global:__HerdrOriginalPrompt) -join ' '; $loc = $ExecutionContext.SessionState.Path.CurrentLo
+                  cation; if ($loc.Provider.Name -eq 'FileSystem') { try { [Environment]::CurrentDirectory = $loc.Provi
+                  derPath } catch {}; $esc = [string][char]27; $out += $esc + ']9;9;' + $loc.ProviderPath + $esc + '\' 
+                  }; $out } }"
+
+ProcessId       : 34484
+ParentProcessId : 35156
+SessionId       : 1
+Name            : OpenConsole.exe
+CreationDate    : 2026/12/12 18:31:13
+CommandLine     : "C:\Users\rebui\AppData\Local\mise\installs\github-herdrdev-herdr\0.9.5\conpty\x64\OpenConsole.exe" -
+                  -headless --inheritcursor --width 119 --height 40 --signal 0x360 --server 0x358
+
+ProcessId       : 27644
+ParentProcessId : 35156
+SessionId       : 1
+Name            : powershell.exe
+CreationDate    : 2026/12/12 18:31:13
+CommandLine     : C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -NoExit -Command "if ($null -eq $global:__H
+                  erdrOriginalPrompt) { $global:__HerdrOriginalPrompt = $function:prompt; function global:prompt { $out
+                   = @(& $global:__HerdrOriginalPrompt) -join ' '; $loc = $ExecutionContext.SessionState.Path.CurrentLo
+                  cation; if ($loc.Provider.Name -eq 'FileSystem') { try { [Environment]::CurrentDirectory = $loc.Provi
+                  derPath } catch {}; $esc = [string][char]27; $out += $esc + ']9;9;' + $loc.ProviderPath + $esc + '\' 
+                  }; $out } }"
+
+ProcessId       : 22852
+ParentProcessId : 35156
+SessionId       : 1
+Name            : OpenConsole.exe
+CreationDate    : 2026/12/12 18:31:13
+CommandLine     : "C:\Users\rebui\AppData\Local\mise\installs\github-herdrdev-herdr\0.9.5\conpty\x64\OpenConsole.exe" -
+                  -headless --inheritcursor --width 120 --height 40 --signal 0x38c --server 0x384
+
+ProcessId       : 11780
+ParentProcessId : 35156
+SessionId       : 1
+Name            : powershell.exe
+CreationDate    : 2026/12/12 18:31:13
+CommandLine     : C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -NoExit -Command "if ($null -eq $global:__H
+                  erdrOriginalPrompt) { $global:__HerdrOriginalPrompt = $function:prompt; function global:prompt { $out
+                   = @(& $global:__HerdrOriginalPrompt) -join ' '; $loc = $ExecutionContext.SessionState.Path.CurrentLo
+                  cation; if ($loc.Provider.Name -eq 'FileSystem') { try { [Environment]::CurrentDirectory = $loc.Provi
+                  derPath } catch {}; $esc = [string][char]27; $out += $esc + ']9;9;' + $loc.ProviderPath + $esc + '\' 
+                  }; $out } }"
+
+ProcessId       : 35896
+ParentProcessId : 35156
+SessionId       : 1
+Name            : OpenConsole.exe
+CreationDate    : 2026/12/12 18:31:13
+CommandLine     : "C:\Users\rebui\AppData\Local\mise\installs\github-herdrdev-herdr\0.9.5\conpty\x64\OpenConsole.exe" -
+                  -headless --inheritcursor --width 119 --height 40 --signal 0x31c --server 0x2b0
+
+ProcessId       : 21268
+ParentProcessId : 35156
+SessionId       : 1
+Name            : powershell.exe
+CreationDate    : 2026/12/12 18:31:13
+CommandLine     : C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -NoExit -Command "if ($null -eq $global:__H
+                  erdrOriginalPrompt) { $global:__HerdrOriginalPrompt = $function:prompt; function global:prompt { $out
+                   = @(& $global:__HerdrOriginalPrompt) -join ' '; $loc = $ExecutionContext.SessionState.Path.CurrentLo
+                  cation; if ($loc.Provider.Name -eq 'FileSystem') { try { [Environment]::CurrentDirectory = $loc.Provi
+                  derPath } catch {}; $esc = [string][char]27; $out += $esc + ']9;9;' + $loc.ProviderPath + $esc + '\' 
+                  }; $out } }"
+
+ProcessId       : 6228
+ParentProcessId : 27644
+SessionId       : 1
+Name            : devin.exe
+CreationDate    : 2026/12/12 18:31:16
+CommandLine     : "C:\Users\rebui\AppData\Local\mise\shims\devin.exe" --resume solstice-boar
+
+ProcessId       : 35944
+ParentProcessId : 11780
+SessionId       : 1
+Name            : devin.exe
+CreationDate    : 2026/12/12 18:31:16
+CommandLine     : "C:\Users\rebui\AppData\Local\mise\shims\devin.exe" --resume peat-friend
+
+ProcessId       : 37176
+ParentProcessId : 21268
+SessionId       : 1
+Name            : devin.exe
+CreationDate    : 2026/12/12 18:31:17
+CommandLine     : "C:\Users\rebui\AppData\Local\mise\shims\devin.exe" --resume ambiguous-avocado
+
+ProcessId       : 41244
+ParentProcessId : 35884
+SessionId       : 1
+Name            : cmd.exe
+CreationDate    : 2026/12/12 18:31:17
+CommandLine     : cmd.exe /e:ON /v:OFF /d /c ""C:\Users\rebui\AppData\Local\mise\installs\npm-devin\3000.17.16~aube~c8c
+                  808d1606f3234\node_modules\.bin\devin.cmd" --resume solstice-boar"
+
+ProcessId       : 13544
+ParentProcessId : 34876
+SessionId       : 1
+Name            : cmd.exe
+CreationDate    : 2026/12/12 18:31:17
+CommandLine     : cmd.exe /e:ON /v:OFF /d /c ""C:\Users\rebui\AppData\Local\mise\installs\npm-devin\3000.17.16~aube~c8c
+                  808d1606f3234\node_modules\.bin\devin.cmd" --resume peat-friend"
+
+ProcessId       : 34856
+ParentProcessId : 41244
+SessionId       : 1
+Name            : node.exe
+CreationDate    : 2026/12/12 18:31:17
+CommandLine     : node  "C:\Users\rebui\AppData\Local\mise\installs\npm-devin\3000.17.16~aube~c8c808d1606f3234\node_mod
+                  ules\.bin\\..\devin\bin\devin.js" --resume solstice-boar
+
+ProcessId       : 35260
+ParentProcessId : 13544
+SessionId       : 1
+Name            : node.exe
+CreationDate    : 2026/12/12 18:31:17
+CommandLine     : node  "C:\Users\rebui\AppData\Local\mise\installs\npm-devin\3000.17.16~aube~c8c808d1606f3234\node_mod
+                  ules\.bin\\..\devin\bin\devin.js" --resume peat-friend
+
+ProcessId       : 33752
+ParentProcessId : 36804
+SessionId       : 1
+Name            : cmd.exe
+CreationDate    : 2026/12/12 18:31:17
+CommandLine     : cmd.exe /e:ON /v:OFF /d /c ""C:\Users\rebui\AppData\Local\mise\installs\npm-devin\3000.17.16~aube~c8c
+                  808d1606f3234\node_modules\.bin\devin.cmd" --resume ambiguous-avocado"
+
+ProcessId       : 5172
+ParentProcessId : 33752
+SessionId       : 1
+Name            : node.exe
+CreationDate    : 2026/12/12 18:31:17
+CommandLine     : node  "C:\Users\rebui\AppData\Local\mise\installs\npm-devin\3000.17.16~aube~c8c808d1606f3234\node_mod
+                  ules\.bin\\..\devin\bin\devin.js" --resume ambiguous-avocado
+
+ProcessId       : 28380
+ParentProcessId : 34856
+SessionId       : 1
+Name            : devin.exe
+CreationDate    : 2026/12/12 18:31:17
+CommandLine     : C:\Users\rebui\AppData\Local\mise\installs\npm-devin\3000.17.16~aube~c8c808d1606f3234\node_modules\de
+                  vin-win32-x64\bin\devin.exe --resume solstice-boar
+
+ProcessId       : 15568
+ParentProcessId : 5172
+SessionId       : 1
+Name            : devin.exe
+CreationDate    : 2026/12/12 18:31:17
+CommandLine     : C:\Users\rebui\AppData\Local\mise\installs\npm-devin\3000.17.16~aube~c8c808d1606f3234\node_modules\de
+                  vin-win32-x64\bin\devin.exe --resume ambiguous-avocado
+
+ProcessId       : 35040
+ParentProcessId : 35260
+SessionId       : 1
+Name            : devin.exe
+CreationDate    : 2026/12/12 18:31:17
+CommandLine     : C:\Users\rebui\AppData\Local\mise\installs\npm-devin\3000.17.16~aube~c8c808d1606f3234\node_modules\de
+                  vin-win32-x64\bin\devin.exe --resume peat-friend
+
+ProcessId       : 33496
+ParentProcessId : 35040
+SessionId       : 1
+Name            : devin.exe
+CreationDate    : 2026/12/12 18:31:18
+CommandLine     : "C:\Users\rebui\AppData\Local\mise\installs\npm-devin\3000.17.16~aube~c8c808d1606f3234\node_modules\d
+                  evin-win32-x64\bin\devin.exe" acp --process-model=in-process
+
+ProcessId       : 36620
+ParentProcessId : 15568
+SessionId       : 1
+Name            : devin.exe
+CreationDate    : 2026/12/12 18:31:18
+CommandLine     : "C:\Users\rebui\AppData\Local\mise\installs\npm-devin\3000.17.16~aube~c8c808d1606f3234\node_modules\d
+                  evin-win32-x64\bin\devin.exe" acp --process-model=in-process
+
+ProcessId       : 21276
+ParentProcessId : 43568
+SessionId       : 1
+Name            : conhost.exe
+CreationDate    : 2026/12/12 18:32:45
+CommandLine     : \??\C:\WINDOWS\system32\conhost.exe 0x4
+
+ProcessId       : 32468
+ParentProcessId : 28380
+SessionId       : 1
+Name            : devin.exe
+CreationDate    : 2026/12/12 18:35:46
+CommandLine     : "C:\Users\rebui\AppData\Local\mise\installs\npm-devin\3000.17.16~aube~c8c808d1606f3234\node_modules\d
+                  evin-win32-x64\bin\devin.exe" acp --process-model=in-process
+
+ProcessId       : 37520
+ParentProcessId : 3092
+SessionId       : 1
+Name            : powershell.exe
+CreationDate    : 2026/12/12 18:43:31
+CommandLine     : "powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "C:\Users\rebui\.ssh\win-ss
+                  hd\start-sshd.ps1"
+
+ProcessId       : 43048
+ParentProcessId : 37520
+SessionId       : 1
+Name            : conhost.exe
+CreationDate    : 2026/12/12 18:43:31
+CommandLine     : \??\C:\WINDOWS\system32\conhost.exe 0x4
+
+ProcessId       : 42524
+ParentProcessId : 3092
+SessionId       : 1
+Name            : powershell.exe
+CreationDate    : 2026/12/12 18:43:31
+CommandLine     : "powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "C:\Users\rebui\.ssh\win-ss
+                  hd\console-janitor.ps1"
+
+ProcessId       : 3712
+ParentProcessId : 42524
+SessionId       : 1
+Name            : conhost.exe
+CreationDate    : 2026/12/12 18:43:31
+CommandLine     : \??\C:\WINDOWS\system32\conhost.exe 0x4
+
+ProcessId       : 5908
+ParentProcessId : 1284
+SessionId       : 1
+Name            : OpenConsole.exe
+CreationDate    : 2026/12/12 18:43:31
+CommandLine     : "C:\Program Files\WindowsApps\Microsoft.WindowsTerminal_1.25.3131.0_x64__8wekyb3d8bbwe\OpenConsole.ex
+                  e" -Embedding
+
+ProcessId       : 35712
+ParentProcessId : 1284
+SessionId       : 1
+Name            : OpenConsole.exe
+CreationDate    : 2026/12/12 18:43:32
+CommandLine     : "C:\Program Files\WindowsApps\Microsoft.WindowsTerminal_1.25.3131.0_x64__8wekyb3d8bbwe\OpenConsole.ex
+                  e" -Embedding
+
+ProcessId       : 23060
+ParentProcessId : 37520
+SessionId       : 1
+Name            : sshd.exe
+CreationDate    : 2026/12/12 18:43:32
+CommandLine     : "C:\Windows\System32\OpenSSH\sshd.exe" -D -E C:\Users\rebui\.ssh\win-sshd\sshd.log -f C:\Users\rebui\
+                  .ssh\win-sshd\sshd_config
+
+ProcessId       : 26800
+ParentProcessId : 23060
+SessionId       : 1
+Name            : sshd.exe
+CreationDate    : 2026/12/12 18:43:33
+CommandLine     : "C:\Windows\System32\OpenSSH\sshd.exe" -D -E C:\Users\rebui\.ssh\win-sshd\sshd.log -f C:\Users\rebui\
+                  .ssh\win-sshd\sshd_config -R
+
+ProcessId       : 33876
+ParentProcessId : 26800
+SessionId       : 1
+Name            : sshd.exe
+CreationDate    : 2026/12/12 18:43:34
+CommandLine     : "C:\Windows\System32\OpenSSH\sshd.exe" -D -E C:\Users\rebui\.ssh\win-sshd\sshd.log -f C:\Users\rebui\
+                  .ssh\win-sshd\sshd_config -z
+
+ProcessId       : 42664
+ParentProcessId : 38572
+SessionId       : 1
+Name            : conhost.exe
+CreationDate    : 2026/12/12 19:20:54
+CommandLine     : \??\C:\WINDOWS\system32\conhost.exe 0x4
+
+ProcessId       : 4560
+ParentProcessId : 39284
+SessionId       : 1
+Name            : cmd.exe
+CreationDate    : 2026/12/12 19:21:17
+CommandLine     : "C:\WINDOWS\system32\cmd.exe" /D /C ""C:/Users/rebui/AppData/Local/mise/installs/postgres/16.16/Libra
+                  ry/bin/postgres.exe" -D ".tmp/pgdata" -p 54329 < "nul" >> ".tmp/pg.log" 2>&1"
+
+ProcessId       : 33912
+ParentProcessId : 15788
+SessionId       : 1
+Name            : conhost.exe
+CreationDate    : 2026/12/12 23:32:29
+CommandLine     : \??\C:\WINDOWS\system32\conhost.exe 0x4
+
+ProcessId       : 3776
+ParentProcessId : 37980
+SessionId       : 1
+Name            : bash.exe
+CreationDate    : 2026/12/12 23:32:29
+CommandLine     : "C:\Program Files\Git\bin\..\usr\bin\bash.exe" -c "export HERDR_SESSION=hoxdbg$RANDOM; herdr --sessio
+                  n $HERDR_SESSION server >/dev/null 2>&1 & sleep 2; herdr --session $HERDR_SESSION workspace list 2>/d
+                  ev/null | head -5; herdr --session $HERDR_SESSION pane list 2>/dev/null | head -20"
+
+ProcessId       : 45644
+ParentProcessId : 3776
+SessionId       : 1
+Name            : herdr.exe
+CreationDate    : 2026/12/12 23:32:29
+CommandLine     : C:\Users\rebui\AppData\Local\mise\installs\github-herdrdev-herdr\0.9.5\herdr.exe --session hoxdbg339 
+                  server
+
+ProcessId       : 39172
+ParentProcessId : 35156
+SessionId       : 1
+Name            : OpenConsole.exe
+CreationDate    : 2026/12/12 23:56:36
+CommandLine     : "C:\Users\rebui\AppData\Local\mise\installs\github-herdrdev-herdr\0.9.5\conpty\x64\OpenConsole.exe" -
+                  -headless --inheritcursor --width 173 --height 54 --signal 0x25c --server 0x5f8
+
+ProcessId       : 8780
+ParentProcessId : 35156
+SessionId       : 1
+Name            : powershell.exe
+CreationDate    : 2026/12/12 23:56:36
+CommandLine     : C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -NoExit -Command "if ($null -eq $global:__H
+                  erdrOriginalPrompt) { $global:__HerdrOriginalPrompt = $function:prompt; function global:prompt { $out
+                   = @(& $global:__HerdrOriginalPrompt) -join ' '; $loc = $ExecutionContext.SessionState.Path.CurrentLo
+                  cation; if ($loc.Provider.Name -eq 'FileSystem') { try { [Environment]::CurrentDirectory = $loc.Provi
+                  derPath } catch {}; $esc = [string][char]27; $out += $esc + ']9;9;' + $loc.ProviderPath + $esc + '\' 
+                  }; $out } }"
+
+ProcessId       : 46032
+ParentProcessId : 8780
+SessionId       : 1
+Name            : devin.exe
+CreationDate    : 2026/12/12 23:57:05
+CommandLine     : "C:\Users\rebui\AppData\Local\mise\shims\devin.exe"
+
+ProcessId       : 42656
+ParentProcessId : 39644
+SessionId       : 1
+Name            : cmd.exe
+CreationDate    : 2026/12/12 23:57:05
+CommandLine     : cmd.exe /e:ON /v:OFF /d /c ""C:\Users\rebui\AppData\Local\mise\installs\npm-devin\3000.17.16~aube~c8c
+                  808d1606f3234\node_modules\.bin\devin.cmd""
+
+ProcessId       : 47008
+ParentProcessId : 42656
+SessionId       : 1
+Name            : node.exe
+CreationDate    : 2026/12/12 23:57:05
+CommandLine     : node  "C:\Users\rebui\AppData\Local\mise\installs\npm-devin\3000.17.16~aube~c8c808d1606f3234\node_mod
+                  ules\.bin\\..\devin\bin\devin.js" 
+
+ProcessId       : 39012
+ParentProcessId : 47008
+SessionId       : 1
+Name            : devin.exe
+CreationDate    : 2026/12/12 23:57:05
+CommandLine     : C:\Users\rebui\AppData\Local\mise\installs\npm-devin\3000.17.16~aube~c8c808d1606f3234\node_modules\de
+                  vin-win32-x64\bin\devin.exe
+
+ProcessId       : 20372
+ParentProcessId : 39012
+SessionId       : 1
+Name            : devin.exe
+CreationDate    : 2026/12/12 23:57:06
+CommandLine     : "C:\Users\rebui\AppData\Local\mise\installs\npm-devin\3000.17.16~aube~c8c808d1606f3234\node_modules\d
+                  evin-win32-x64\bin\devin.exe" acp --process-model=in-process
+
+ProcessId       : 4720
+ParentProcessId : 36620
+SessionId       : 1
+Name            : bash.exe
+CreationDate    : 2026/12/13 0:00:25
+CommandLine     : "C:\Program Files\Git\bin\bash.exe" -c "ssh herdr-shared-vps 'for i in 1 2 3 4 5 6; do uptime | grep 
+                  -o \"load average.*\"; sleep 20; done'"
+
+ProcessId       : 46228
+ParentProcessId : 4720
+SessionId       : 1
+Name            : conhost.exe
+CreationDate    : 2026/12/13 0:00:25
+CommandLine     : \??\C:\WINDOWS\system32\conhost.exe 0x4
+
+ProcessId       : 35736
+ParentProcessId : 4720
+SessionId       : 1
+Name            : bash.exe
+CreationDate    : 2026/12/13 0:00:25
+CommandLine     : "C:\Program Files\Git\bin\..\usr\bin\bash.exe" -c "ssh herdr-shared-vps 'for i in 1 2 3 4 5 6; do upt
+                  ime | grep -o \"load average.*\"; sleep 20; done'"
+
+ProcessId       : 44076
+ParentProcessId : 33876
+SessionId       : 1
+Name            : cmd.exe
+CreationDate    : 2026/12/13 0:01:39
+CommandLine     : "c:\windows\system32\cmd.exe" /c "C:/Users/rebui/.local/bin/HerdrBridgeWrapper.exe"
+
+ProcessId       : 30496
+ParentProcessId : 44076
+SessionId       : 1
+Name            : conhost.exe
+CreationDate    : 2026/12/13 0:01:39
+CommandLine     : \??\C:\WINDOWS\system32\conhost.exe 0x4
+
+ProcessId       : 5728
+ParentProcessId : 1284
+SessionId       : 1
+Name            : OpenConsole.exe
+CreationDate    : 2026/12/13 0:01:39
+CommandLine     : "C:\Program Files\WindowsApps\Microsoft.WindowsTerminal_1.25.3131.0_x64__8wekyb3d8bbwe\OpenConsole.ex
+                  e" -Embedding
+
+ProcessId       : 47172
+ParentProcessId : 44076
+SessionId       : 1
+Name            : HerdrBridgeWrapper.exe
+CreationDate    : 2026/12/13 0:01:39
+CommandLine     : C:/Users/rebui/.local/bin/HerdrBridgeWrapper.exe
+
+ProcessId       : 41796
+ParentProcessId : 47172
+SessionId       : 1
+Name            : conhost.exe
+CreationDate    : 2026/12/13 0:01:39
+CommandLine     : \??\C:\WINDOWS\system32\conhost.exe 0x4
+
+ProcessId       : 26672
+ParentProcessId : 47172
+SessionId       : 1
+Name            : powershell.exe
+CreationDate    : 2026/12/13 0:01:39
+CommandLine     : powershell.exe -NoLogo -NoProfile -NonInteractive -EncodedCommand WwBDAG8AbgBzAG8AbABlAF0AOgA6AE8AdQB
+                  0AC4AVwByAGkAdABlAEwAaQBuAGUAKAApADsAIABbAEMAbwBuAHMAbwBsAGUAXQA6ADoATwB1AHQALgBXAHIAaQB0AGUATABpAG4A
+                  ZQAoACcAaABlAHIAZAByAC0AcgBlAG0AbwB0AGUALQBvAHUAdABwAHUAdAAtAHIAZQBhAGQAeQA6ADEAJwApADsAIABbAEMAbwBuA
+                  HMAbwBsAGUAXQA6ADoATwB1AHQALgBGAGwAdQBzAGgAKAApADsAIAAkAFAAcgBvAGcAcgBlAHMAcwBQAHIAZQBmAGUAcgBlAG4AYw
+                  BlACAAPQAgACcAUwBpAGwAZQBuAHQAbAB5AEMAbwBuAHQAaQBuAHUAZQAnADsAIAAkAGMAYQBwAGEAYgBpAGwAaQB0AHkAIAA9ACA
+                  AJgAgACcAQwA6AFwAVQBzAGUAcgBzAFwAcgBlAGIAdQBpAFwAQQBwAHAARABhAHQAYQBcAEwAbwBjAGEAbABcAG0AaQBzAGUAXABz
+                  AGgAaQBtAHMAXABoAGUAcgBkAHIALgBlAHgAZQAnACAALQAtAHMAZQBzAHMAaQBvAG4AIABkAGUAZgBhAHUAbAB0ACAAcgBlAG0Ab
+                  wB0AGUALQBhAHAAaQAtAGIAcgBpAGQAZwBlACAALQAtAGMAaABlAGMAawAgADIAPgAkAG4AdQBsAGwAOwAgAGkAZgAgACgAJABMAE
+                  EAUwBUAEUAWABJAFQAQwBPAEQARQAgAC0AbgBlACAAMAAgAC0AbwByACAAJABjAGEAcABhAGIAaQBsAGkAdAB5ACAALQBuAGUAIAA
+                  nAGgAZQByAGQAcgAtAGEAcABpAC0AYgByAGkAZABnAGUALQB2ADEAJwApACAAewAgAFsAQwBvAG4AcwBvAGwAZQBdADoAOgBFAHIA
+                  cgBvAHIALgBXAHIAaQB0AGUATABpAG4AZQAoACcAaABlAHIAZAByAC0AbQBhAGMAaABpAG4AZQAtAG0AZQB0AGEAZABhAHQAYQAtA
+                  HMAdABhAGwAZQAtAHYAMQAnACkAOwAgAGUAeABpAHQAIAA3ADgAIAB9ADsAIAAkAHAAcgBvAGMAZQBzAHMAIAA9ACAAUwB0AGEAcg
+                  B0AC0AUAByAG8AYwBlAHMAcwAgAC0ARgBpAGwAZQBQAGEAdABoACAAJwBDADoAXABVAHMAZQByAHMAXAByAGUAYgB1AGkAXABBAHA
+                  AcABEAGEAdABhAFwATABvAGMAYQBsAFwAbQBpAHMAZQBcAHMAaABpAG0AcwBcAGgAZQByAGQAcgAuAGUAeABlACcAIAAtAEEAcgBn
+                  AHUAbQBlAG4AdABMAGkAcwB0ACAAJwAtAC0AcwBlAHMAcwBpAG8AbgAgAGQAZQBmAGEAdQBsAHQAIAByAGUAbQBvAHQAZQAtAGEAc
+                  ABpAC0AYgByAGkAZABnAGUAJwAgAC0ATgBvAE4AZQB3AFcAaQBuAGQAbwB3ACAALQBQAGEAcwBzAFQAaAByAHUAIAAtAEUAcgByAG
+                  8AcgBBAGMAdABpAG8AbgAgAFMAdABvAHAAOwAgACQAbgB1AGwAbAAgAD0AIAAkAHAAcgBvAGMAZQBzAHMALgBIAGEAbgBkAGwAZQA
+                  7ACAAJABwAHIAbwBjAGUAcwBzAC4AVwBhAGkAdABGAG8AcgBFAHgAaQB0ACgAKQA7ACAAZQB4AGkAdAAgACQAcAByAG8AYwBlAHMA
+                  cwAuAEUAeABpAHQAQwBvAGQAZQA=
+
+ProcessId       : 47156
+ParentProcessId : 26672
+SessionId       : 1
+Name            : herdr.exe
+CreationDate    : 2026/12/13 0:01:40
+CommandLine     : "C:\Users\rebui\AppData\Local\mise\shims\herdr.exe" --session default remote-api-bridge 
+
+ProcessId       : 16388
+ParentProcessId : 32032
+SessionId       : 1
+Name            : herdr.exe
+CreationDate    : 2026/12/13 0:01:40
+CommandLine     : "C:\Users\rebui\AppData\Local\mise\installs\github-herdrdev-herdr\0.9.5\herdr.exe" --session default 
+                  remote-api-bridge
+
+ProcessId       : 46408
+ParentProcessId : 23060
+SessionId       : 1
+Name            : sshd.exe
+CreationDate    : 2026/12/13 0:01:49
+CommandLine     : "C:\Windows\System32\OpenSSH\sshd.exe" -D -E C:\Users\rebui\.ssh\win-sshd\sshd.log -f C:\Users\rebui\
+                  .ssh\win-sshd\sshd_config -R
+
+ProcessId       : 22524
+ParentProcessId : 46408
+SessionId       : 1
+Name            : sshd.exe
+CreationDate    : 2026/12/13 0:01:49
+CommandLine     : "C:\Windows\System32\OpenSSH\sshd.exe" -D -E C:\Users\rebui\.ssh\win-sshd\sshd.log -f C:\Users\rebui\
+                  .ssh\win-sshd\sshd_config -z
+
+ProcessId       : 44640
+ParentProcessId : 22524
+SessionId       : 1
+Name            : cmd.exe
+CreationDate    : 2026/12/13 0:01:49
+CommandLine     : "c:\windows\system32\cmd.exe" /c "C:/Users/rebui/.local/bin/HerdrBridgeWrapper.exe"
+
+ProcessId       : 41200
+ParentProcessId : 44640
+SessionId       : 1
+Name            : conhost.exe
+CreationDate    : 2026/12/13 0:01:49
+CommandLine     : \??\C:\WINDOWS\system32\conhost.exe 0x4
+
+ProcessId       : 46960
+ParentProcessId : 1284
+SessionId       : 1
+Name            : OpenConsole.exe
+CreationDate    : 2026/12/13 0:01:49
+CommandLine     : "C:\Program Files\WindowsApps\Microsoft.WindowsTerminal_1.25.3131.0_x64__8wekyb3d8bbwe\OpenConsole.ex
+                  e" -Embedding
+
+ProcessId       : 38568
+ParentProcessId : 44640
+SessionId       : 1
+Name            : HerdrBridgeWrapper.exe
+CreationDate    : 2026/12/13 0:01:50
+CommandLine     : C:/Users/rebui/.local/bin/HerdrBridgeWrapper.exe
+
+ProcessId       : 19248
+ParentProcessId : 38568
+SessionId       : 1
+Name            : conhost.exe
+CreationDate    : 2026/12/13 0:01:50
+CommandLine     : \??\C:\WINDOWS\system32\conhost.exe 0x4
+
+ProcessId       : 38924
+ParentProcessId : 38568
+SessionId       : 1
+Name            : powershell.exe
+CreationDate    : 2026/12/13 0:01:50
+CommandLine     : powershell.exe -NoLogo -NoProfile -NonInteractive -EncodedCommand WwBDAG8AbgBzAG8AbABlAF0AOgA6AE8AdQB
+                  0AC4AVwByAGkAdABlAEwAaQBuAGUAKAApADsAIABbAEMAbwBuAHMAbwBsAGUAXQA6ADoATwB1AHQALgBXAHIAaQB0AGUATABpAG4A
+                  ZQAoACcAaABlAHIAZAByAC0AcgBlAG0AbwB0AGUALQBvAHUAdABwAHUAdAAtAHIAZQBhAGQAeQA6ADEAJwApADsAIABbAEMAbwBuA
+                  HMAbwBsAGUAXQA6ADoATwB1AHQALgBGAGwAdQBzAGgAKAApADsAIAAkAFAAcgBvAGcAcgBlAHMAcwBQAHIAZQBmAGUAcgBlAG4AYw
+                  BlACAAPQAgACcAUwBpAGwAZQBuAHQAbAB5AEMAbwBuAHQAaQBuAHUAZQAnADsAIAAkAHAAcgBvAGMAZQBzAHMAIAA9ACAAUwB0AGE
+                  AcgB0AC0AUAByAG8AYwBlAHMAcwAgAC0ARgBpAGwAZQBQAGEAdABoACAAJwBDADoAXABVAHMAZQByAHMAXAByAGUAYgB1AGkAXABB
+                  AHAAcABEAGEAdABhAFwATABvAGMAYQBsAFwAbQBpAHMAZQBcAHMAaABpAG0AcwBcAGgAZQByAGQAcgAuAGUAeABlACcAIAAtAEEAc
+                  gBnAHUAbQBlAG4AdABMAGkAcwB0ACAAcgBlAG0AbwB0AGUALQBjAGwAaQBlAG4AdAAtAGIAcgBpAGQAZwBlACAALQBOAG8ATgBlAH
+                  cAVwBpAG4AZABvAHcAIAAtAFAAYQBzAHMAVABoAHIAdQAgAC0ARQByAHIAbwByAEEAYwB0AGkAbwBuACAAUwB0AG8AcAA7ACAAJAB
+                  uAHUAbABsACAAPQAgACQAcAByAG8AYwBlAHMAcwAuAEgAYQBuAGQAbABlADsAIAAkAHAAcgBvAGMAZQBzAHMALgBXAGEAaQB0AEYA
+                  bwByAEUAeABpAHQAKAApADsAIABlAHgAaQB0ACAAJABwAHIAbwBjAGUAcwBzAC4ARQB4AGkAdABDAG8AZABlAA==
+
+ProcessId       : 25348
+ParentProcessId : 38924
+SessionId       : 1
+Name            : herdr.exe
+CreationDate    : 2026/12/13 0:01:50
+CommandLine     : "C:\Users\rebui\AppData\Local\mise\shims\herdr.exe" remote-client-bridge 
+
+ProcessId       : 24208
+ParentProcessId : 20372
+SessionId       : 1
+Name            : bash.exe
+CreationDate    : 2026/12/13 0:01:50
+CommandLine     : "C:\Program Files\Git\bin\bash.exe" -c "powershell -NoProfile -ExecutionPolicy Bypass -File \"C:\User
+                  s\rebui\src\pc-setup\.tmp-520\collect.ps1\""
+
+ProcessId       : 46896
+ParentProcessId : 23808
+SessionId       : 1
+Name            : herdr.exe
+CreationDate    : 2026/12/13 0:01:50
+CommandLine     : "C:\Users\rebui\AppData\Local\mise\installs\github-herdrdev-herdr\0.9.5\herdr.exe" remote-client-brid
+                  ge
+
+ProcessId       : 39676
+ParentProcessId : 24208
+SessionId       : 1
+Name            : conhost.exe
+CreationDate    : 2026/12/13 0:01:51
+CommandLine     : \??\C:\WINDOWS\system32\conhost.exe 0x4
+
+ProcessId       : 23416
+ParentProcessId : 24208
+SessionId       : 1
+Name            : bash.exe
+CreationDate    : 2026/12/13 0:01:51
+CommandLine     : "C:\Program Files\Git\bin\..\usr\bin\bash.exe" -c "powershell -NoProfile -ExecutionPolicy Bypass -Fil
+                  e \"C:\Users\rebui\src\pc-setup\.tmp-520\collect.ps1\""
+
+ProcessId       : 3844
+ParentProcessId : 23416
+SessionId       : 1
+Name            : powershell.exe
+CreationDate    : 2026/12/13 0:01:51
+CommandLine     : C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:
+                  \Users\rebui\src\pc-setup\.tmp-520\collect.ps1
+
+
+

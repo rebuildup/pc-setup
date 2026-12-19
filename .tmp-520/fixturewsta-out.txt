@@ -1,0 +1,3 @@
+00:31:22.827 winsta FixtureWS520 handle=0 err=5
+00:31:22.835 EX System.Exception: no winsta
+   場所 FixtureWinsta.Main(String[] args)
