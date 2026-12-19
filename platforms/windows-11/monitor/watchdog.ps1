@@ -30,6 +30,14 @@ param(
 $ErrorActionPreference = 'Continue'
 Set-StrictMode -Version 2.0
 
+# Windows PowerShell 5.1 launched from a PowerShell 7 session inherits pwsh's
+# PSModulePath, hiding Import-PowerShellDataFile. Kept inline because this
+# script is deployed standalone into %ProgramData%\pc-setup\watchdog.
+if ($PSVersionTable.PSVersion.Major -lt 7) {
+    $machineModulePath = [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')
+    if ($machineModulePath) { $env:PSModulePath = $machineModulePath }
+}
+
 # Windows PowerShell 5.1 does not populate $PSScriptRoot while the param block
 # is evaluated (rebuildup/pc-setup#293); resolve script-relative defaults here.
 if (-not $ConfigPath) {

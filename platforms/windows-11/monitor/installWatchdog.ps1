@@ -1,4 +1,4 @@
-# Install, refresh, or remove the unattended recovery watchdog scheduled tasks
+﻿# Install, refresh, or remove the unattended recovery watchdog scheduled tasks
 # and its privilege-protected deployment (ADR-0036). Same interface as
 # install-converge.ps1.
 #
@@ -41,6 +41,13 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+
+# Windows PowerShell 5.1 launched from a PowerShell 7 session inherits pwsh's
+# PSModulePath, hiding Get-Acl and Import-PowerShellDataFile.
+if ($PSVersionTable.PSVersion.Major -lt 7) {
+    $machineModulePath = [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')
+    if ($machineModulePath) { $env:PSModulePath = $machineModulePath }
+}
 
 $taskSystem = 'pc-setup-watchdog'
 $taskUser = 'pc-setup-watchdog-user'
