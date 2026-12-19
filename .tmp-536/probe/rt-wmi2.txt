@@ -1,0 +1,1 @@
+﻿wmiChildPID=5588 RT=OFF parent=11820 parentName=11820

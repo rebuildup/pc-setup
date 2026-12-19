@@ -1,0 +1,2 @@
+﻿taskPID=42952 RT=OFF parent=3092
+wmi-create ret=0 pid=5588
