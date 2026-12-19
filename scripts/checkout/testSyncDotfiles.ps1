@@ -157,6 +157,110 @@ try {
     $worktreeCode = Invoke-Sync -DotfilesDir $worktree -RepoUrl $originUrl
     if ($worktreeCode -eq 0) { throw 'a linked git worktree must be refused' }
     Write-Host 'ok      a linked git worktree is refused'
+
+    # The shared checkout update lock (<gitdir>/dotfiles-update.lock) is
+    # a regular file carrying an OS byte-range lock — LockFile via
+    # FileStream.Lock, the same primitive dotfiles' snippet-sync holds
+    # via msvcrt.locking on byte 0 (rebuildup/pc-setup#545,
+    # dotfiles#360). The kernel releases it when the holder dies: no
+    # pid file, no stale reclaim, no double-ownership window. Put the
+    # checkout back into a convergable state first — the diverged/ahead
+    # cases above left local commits.
+    & git -C $checkout reset --quiet --hard 'origin/main'
+    & git -C $checkout clean --quiet -fd
+    $gitDir = (& git -C $checkout rev-parse --path-format=absolute --git-dir).Trim()
+    $lockFile = Join-Path $gitDir 'dotfiles-update.lock'
+    $lockFileLiteral = $lockFile.Replace("'", "''")
+    $holderScript = @"
+`$fs = [System.IO.File]::Open('$lockFileLiteral', 'OpenOrCreate', 'ReadWrite', 'ReadWrite')
+`$fs.Lock(0, 1)
+Start-Sleep -Seconds 30
+"@
+    $holder = Start-Process -FilePath $shell `
+        -ArgumentList '-NoProfile','-NonInteractive','-Command',$holderScript `
+        -PassThru
+    Start-Sleep -Seconds 2
+    $syncOut = Join-Path $root 'sync-out.txt'
+    $syncErr = Join-Path $root 'sync-err.txt'
+    $syncProc = Start-Process -FilePath $shell `
+        -ArgumentList '-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',$syncScript,
+            '-DotfilesDir',$checkout,'-RepoUrl',$originUrl,'-Ref','main' `
+        -PassThru -RedirectStandardOutput $syncOut -RedirectStandardError $syncErr
+    Start-Sleep -Seconds 3
+    if ($syncProc.HasExited) {
+        throw 'the sync finished without waiting for the live lock owner'
+    }
+    # Killing the holder drops the OS lock — the waiting sync converges.
+    Stop-Process -Id $holder.Id -Force -ErrorAction SilentlyContinue
+    $holder.WaitForExit()
+    $syncProc.WaitForExit()
+    if ($syncProc.ExitCode -ne 0) {
+        throw "the sync did not converge after the lock was released (exit $($syncProc.ExitCode))"
+    }
+    if (-not (Test-Path -LiteralPath $lockFile -PathType Leaf)) {
+        throw 'the checkout update lock file was removed'
+    }
+    Write-Host 'ok      the checkout update lock serializes the merge section'
+
+    # A holder KILLED while holding the lock releases it immediately —
+    # the kernel owns the lifetime, so there is no stale wait and no
+    # window for double ownership.
+    $holder2 = Start-Process -FilePath $shell `
+        -ArgumentList '-NoProfile','-NonInteractive','-Command',$holderScript `
+        -PassThru
+    Start-Sleep -Seconds 2
+    Stop-Process -Id $holder2.Id -Force -ErrorAction SilentlyContinue
+    $holder2.WaitForExit()
+    $watch = [System.Diagnostics.Stopwatch]::StartNew()
+    $deadCode = Invoke-Sync -DotfilesDir $checkout -RepoUrl $originUrl
+    $watch.Stop()
+    if ($deadCode -ne 0) { throw 'the sync failed after the lock holder was killed' }
+    if ($watch.Elapsed.TotalSeconds -ge 10) { throw 'the sync waited out a dead lock holder' }
+    if (-not (Test-Path -LiteralPath $lockFile -PathType Leaf)) {
+        throw 'the lock file was removed'
+    }
+    Write-Host 'ok      a killed lock holder releases the OS lock immediately'
+
+    # Preflight runs BEFORE lock acquisition, so a tree clean at
+    # preflight can become dirty while the sync waits — e.g. a snippet
+    # edit completing mid-transaction. The merge section re-verifies
+    # cleanliness under the lock and must refuse, preserving the late
+    # change and leaving HEAD unconverged.
+    Set-Content -LiteralPath (Join-Path $seed 'late.txt') -Value 'late'
+    & git -C $seed add -A
+    & git -C $seed -c user.email='ci@example.invalid' -c user.name='CI' commit --quiet -m 'late'
+    & git -C $seed push --quiet $originUrl main
+    if ($LASTEXITCODE -ne 0) { throw 'could not advance origin/main for the lock-wait case' }
+
+    $holder3 = Start-Process -FilePath $shell `
+        -ArgumentList '-NoProfile','-NonInteractive','-Command',$holderScript `
+        -PassThru
+    Start-Sleep -Seconds 2
+    $syncOut2 = Join-Path $root 'sync-out2.txt'
+    $syncErr2 = Join-Path $root 'sync-err2.txt'
+    $syncProc2 = Start-Process -FilePath $shell `
+        -ArgumentList '-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',$syncScript,
+            '-DotfilesDir',$checkout,'-RepoUrl',$originUrl,'-Ref','main' `
+        -PassThru -RedirectStandardOutput $syncOut2 -RedirectStandardError $syncErr2
+    Start-Sleep -Seconds 3
+    $lateMarker = Join-Path $checkout 'late-change.txt'
+    Set-Content -LiteralPath $lateMarker -Value 'appeared during the wait'
+    Stop-Process -Id $holder3.Id -Force -ErrorAction SilentlyContinue
+    $holder3.WaitForExit()
+    $syncProc2.WaitForExit()
+    if ($syncProc2.ExitCode -eq 0) {
+        throw 'a checkout dirtied during the lock wait must be refused'
+    }
+    if (-not (Test-Path -LiteralPath $lateMarker)) {
+        throw 'the late local change was discarded'
+    }
+    $headAfter = (& git -C $checkout rev-parse HEAD).Trim()
+    $remoteAfter = (& git -C $checkout rev-parse 'origin/main').Trim()
+    if ($headAfter -eq $remoteAfter) {
+        throw 'the refused sync still fast-forwarded the checkout'
+    }
+    Remove-Item -LiteralPath $lateMarker -Force
+    Write-Host 'ok      a checkout dirtied during the lock wait is refused, changes preserved'
 }
 finally {
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue

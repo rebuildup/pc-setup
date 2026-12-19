@@ -824,4 +824,10 @@ if command -v pwsh >/dev/null 2>&1; then
   pwsh -NoProfile -NonInteractive -File scripts/checkout/testSyncDotfiles.ps1
 fi
 
+printf 'Running the dotfiles sync contract tests...\n'
+# The POSIX counterpart gets the same behavioural coverage, including the
+# shared checkout update lock that serializes merge --ff-only against
+# dotfiles' snippet-sync manifest transactions (rebuildup/pc-setup#545).
+bash scripts/checkout/testSyncDotfiles.sh
+
 printf 'All repository checks passed.\n'
