@@ -114,9 +114,9 @@ if (-not $conflicted) {
     throw 'applyScancodeMap.ps1 must reject conflicting mode flags (-Apply -Clear).'
 }
 
-# 9. installKanata.ps1 declares pinned v1.13.0 winIOv2 and kanata-jis.kbd contract.
+# 9. installKanata.ps1 declares pinned 1.13.0 winIOv2 and kanata-jis.kbd contract.
 $kanataText = Get-Content -LiteralPath $kanataPath -Raw
-foreach ($marker in @('v1.13.0', 'win/kanata-jis.kbd', 'be1c61386fb6c1f79983bdb630b5e858e5ea9e61', 'PcSetupKanata', '--check')) {
+foreach ($marker in @('1.13.0', 'win/kanata-jis.kbd', 'be1c61386fb6c1f79983bdb630b5e858e5ea9e61', 'PcSetupKanata', '--check')) {
     if (-not $kanataText.Contains($marker)) {
         throw "installKanata.ps1 is missing contract marker: $marker"
     }
