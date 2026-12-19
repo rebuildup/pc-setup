@@ -117,7 +117,6 @@ $script:UntrustedPrincipalPatterns = @(
 # contract because users still cannot delete or re-permission it.
 $script:UntrustedWriteMask = [int]([System.Security.AccessControl.FileSystemRights]::Delete -bor
     [System.Security.AccessControl.FileSystemRights]::DeleteSubdirectoriesAndFiles -bor
-    [System.Security.AccessControl.FileSystemRights]::DeleteChild -bor
     [System.Security.AccessControl.FileSystemRights]::ChangePermissions -bor
     [System.Security.AccessControl.FileSystemRights]::TakeOwnership)
 
