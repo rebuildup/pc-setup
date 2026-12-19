@@ -13,7 +13,7 @@
 # `current_app` pointer selects the active one; any other managed app in
 # the apps dir is archived out of discovery (rebuildup/pc-setup#479).
 #
-# Usage: install.sh [--flavor electron|native|cpui|--native|--electron] [ref]
+# Usage: install.sh [--flavor electron|native|cpui|--native|--electron] [--stage-only] [--allow-restart] [ref]
 #   ref: a v* tag or a full commit SHA (default: newest v* tag on origin).
 #   flavor: electron builds the desktop:pack bundle (default/web fallback);
 #           native builds the GPUI shell via native:pack; cpui builds the
@@ -21,6 +21,15 @@
 #           same hoxay.app product (rebuildup/pc-setup#394,
 #           rebuildup/hoxay#1117). Defaults to the recorded install flavor
 #           so update.sh keeps the same backend.
+#   --stage-only: clone, build and verify the release, then record it as
+#           the pending update — never quit the running app, never touch
+#           the apps dir or the current/previous pointers. This is the
+#           staging half of the user-applied update flow
+#           (rebuildup/hoxay#1606); `update.sh --apply` performs the swap.
+#   --allow-restart (or HOXAY_ALLOW_RESTART=1): consent to quit and
+#           replace a running managed app. Without it, activating a
+#           release while hoxay is running is refused — agents and dev
+#           scripts must never kill the user's everyday app on their own.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -59,6 +68,8 @@ if [[ -z "$flavor" && -f "$STATE_DIR/flavor" ]]; then
   flavor="$(cat "$STATE_DIR/flavor")"
 fi
 flavor="${flavor:-$flavor_fallback}"
+stage_only=0
+allow_restart=0
 ref_arg=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -69,6 +80,8 @@ while [[ $# -gt 0 ]]; do
       flavor="${1#--flavor=}"; shift ;;
     --native) flavor="native"; shift ;;
     --electron) flavor="electron"; shift ;;
+    --stage-only) stage_only=1; shift ;;
+    --allow-restart) allow_restart=1; shift ;;
     *)
       [[ -z "$ref_arg" ]] || die "unexpected argument: $1"
       ref_arg="$1"; shift ;;
@@ -175,44 +188,24 @@ expected_bid="$(bundle_id_for_flavor "$flavor")"
 [[ "$(bundle_id_of "$built")" == "$expected_bid" ]] \
   || die "built app has unexpected bundle id: $(bundle_id_of "$built")"
 
-dst="$APPS_DIR/$(staged_app_name "$built")"
-quit_running_apps
-stage_app "$built" "$dst"
-register_active_app "$dst"
-# The in-checkout build output is an artifact, never a launch candidate:
-# keep it unregistered even if a previous flow opened it directly.
-if [[ -x "$LSREGISTER" ]]; then
-  "$LSREGISTER" -u "$built" >/dev/null 2>&1 || true
+if [[ "$stage_only" == "1" ]]; then
+  # Staged update (rebuildup/hoxay#1606): the release is cloned, built and
+  # verified, but nothing running or installed is touched — no quit, no
+  # apps-dir staging, no pointer flip, no plugin converge. `update.sh
+  # --apply` performs the swap when the user chooses "update & restart".
+  {
+    printf 'name=%s\n' "$name"
+    printf 'commit=%s\n' "$commit"
+    printf 'flavor=%s\n' "$flavor"
+  } > "$STATE_DIR/pending"
+  log "staged $name ($commit, $flavor) -> $target"
+  log "the running app was not touched; apply with: $HERE/update.sh --apply"
+  exit 0
 fi
 
-prev_current=""
-[[ -f "$CURRENT_FILE" ]] && prev_current="$(cat "$CURRENT_FILE")"
-printf '%s\n' "$name" > "$CURRENT_FILE"
-printf '%s\n' "$dst" > "$APP_FILE"
-printf '%s\n%s\n' "$name" "$commit" > "$INSTALLED_FILE"
-printf '%s\n' "$flavor" > "$STATE_DIR/flavor"
-log "installed $name ($commit, $flavor) -> $dst"
-
-# Record the superseded release for rollback and prune stale generations.
-# update.sh delegates here and repeats both steps idempotently; direct
-# install.sh runs (pinned-SHA redeploys, flavor migrations) hit the same
-# accumulation otherwise (rebuildup/hoxay#977). `previous` is written
-# before pruning so the superseded release is never deleted first.
-if [[ -n "$prev_current" && "$prev_current" != "$name" ]]; then
-  printf '%s\n' "$prev_current" > "$STATE_DIR/previous"
-fi
-prune_hoxay_releases "$STATE_DIR"
-
-# Converge the pinned hoxay-plugins set on this host and every enabled
-# SSH machine in the local herdr registry (pc-setup#511). Plugin state
-# is per herdr installation, so this covers all sessions on each
-# target. Converge is best-effort: a plugin or remote failure must not
-# roll back a successful app install — rerun runtime/pluginSet.sh
-# --all (or --check) to inspect.
-plugin_set="$HERE/../runtime/pluginSet.sh"
-if [[ -x "$plugin_set" ]]; then
-  "$plugin_set" --all \
-    || log "WARN: plugin converge incomplete — run hoxay/runtime/pluginSet.sh --all"
-else
-  log "WARN: runtime/pluginSet.sh missing — plugins not converged"
-fi
+# Replacing a running install is the user's explicit choice only
+# (rebuildup/hoxay#1606). The staged update flow reaches activation
+# through `update.sh --apply`, which is itself the consent; a direct
+# install.sh run while hoxay is running needs --allow-restart.
+require_restart_consent "$allow_restart"
+activate_hoxay_release "$name" "$target" "$flavor" "$commit"

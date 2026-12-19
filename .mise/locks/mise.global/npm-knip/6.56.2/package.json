@@ -2,6 +2,6 @@
   "name": "mise-npm-install",
   "private": true,
   "dependencies": {
-    "devin": "3000.17.16"
+    "knip": "6.56.2"
   }
 }
