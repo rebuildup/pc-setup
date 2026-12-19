@@ -2,8 +2,9 @@
 #
 # Runs all Administrator-required steps in one elevated PowerShell session so
 # bootstrap.ps1 only prompts UAC once:
-#   1. Keyboard Scancode Map (HKLM) via keyboard\applyScancodeMap.ps1 -Apply
-#   2. Unattended recovery watchdog (SYSTEM + User tasks) via monitor\installWatchdog.ps1
+#   1. Windows OpenSSH Server capability (required by user-level HerdrSshListener)
+#   2. Keyboard Scancode Map (HKLM) via keyboard\applyScancodeMap.ps1 -Apply
+#   3. Unattended recovery watchdog (SYSTEM + User tasks) via monitor\installWatchdog.ps1
 #
 # Usage:
 #   applyElevated.ps1           # run directly (requires an elevated shell)
@@ -29,7 +30,7 @@ if (-not (Test-IsElevated)) {
         throw 'Administrator privileges are required. Re-run in an elevated PowerShell or pass -Elevate.'
     }
 
-    Write-Host '==> Requesting a single UAC elevation for Scancode Map and Watchdog setup...'
+    Write-Host '==> Requesting a single UAC elevation for OpenSSH Server, Scancode Map, and Watchdog setup...'
     $shellExe = (Get-Command powershell.exe -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
     $argsList = @(
         '-NoProfile',
@@ -43,9 +44,29 @@ if (-not (Test-IsElevated)) {
     exit 0
 }
 
-$scancodeScript = Join-Path $PSScriptRoot 'keyboard\applyScancodeMap.ps1'
-$watchdogScript = Join-Path $PSScriptRoot 'monitor\installWatchdog.ps1'
+$winDir = Split-Path -Parent $PSScriptRoot
+$scancodeScript = Join-Path $winDir 'keyboard\applyScancodeMap.ps1'
+$watchdogScript = Join-Path $winDir 'monitor\installWatchdog.ps1'
+$sshdPath = 'C:\Windows\System32\OpenSSH\sshd.exe'
 $failures = New-Object System.Collections.Generic.List[string]
+
+if (-not (Test-Path -LiteralPath $sshdPath)) {
+    Write-Host '==> Installing Windows OpenSSH Server capability (for HerdrSshListener)'
+    try {
+        Add-WindowsCapability -Online -Name 'OpenSSH.Server~~~~0.0.1.0' | Out-Null
+        if (-not (Test-Path -LiteralPath $sshdPath)) {
+            throw "OpenSSH.Server capability completed but $sshdPath is still absent."
+        }
+        Write-Host "ok      OpenSSH Server installed ($sshdPath)"
+    }
+    catch {
+        Write-Warning "OpenSSH Server install failed: $($_.Exception.Message)"
+        [void]$failures.Add('openssh-server')
+    }
+}
+else {
+    Write-Host "ok      OpenSSH Server already present ($sshdPath)"
+}
 
 if (Test-Path -LiteralPath $scancodeScript) {
     Write-Host '==> Applying Windows Keyboard Scancode Map (Onishi + F1/CapsLock)'

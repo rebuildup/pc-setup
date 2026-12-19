@@ -7,7 +7,7 @@ $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
 $winDir = Join-Path $repo 'platforms\windows-11'
 $keyboardDir = Join-Path $winDir 'keyboard'
-$elevatedPath = Join-Path $winDir 'applyElevated.ps1'
+$elevatedPath = Join-Path $winDir 'monitor\applyElevated.ps1'
 
 # 1. Verify all keyboard and elevation PowerShell scripts parse cleanly in this runtime.
 $scriptsToParse = @(Get-ChildItem -LiteralPath $keyboardDir -Filter '*.ps1' | ForEach-Object { $_.FullName }) + @($elevatedPath)

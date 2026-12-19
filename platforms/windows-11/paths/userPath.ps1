@@ -1,4 +1,4 @@
-# Converges the per-user PATH for the mise-managed Windows baseline.
+﻿# Converges the per-user PATH for the mise-managed Windows baseline.
 #
 #   userPath.ps1                 plan: report what would change, change nothing
 #   userPath.ps1 -Apply          write the User PATH (no elevation needed)
@@ -45,6 +45,7 @@ $userKeyPath = 'HKCU:\Environment'
 $legacyCargoBin = Join-Path $env:USERPROFILE '.cargo\bin'
 
 $miseShimEntry = '%LOCALAPPDATA%\mise\shims'
+$windowsAppsDir = Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps'
 
 function Split-PathValue {
     param([string]$Value)
@@ -65,6 +66,12 @@ function Test-MiseShimEntry {
     $expanded = [Environment]::ExpandEnvironmentVariables($Entry).Trim().TrimEnd('\')
     $expected = [Environment]::ExpandEnvironmentVariables($miseShimEntry).TrimEnd('\')
     return ($expanded.Equals($expected, [StringComparison]::OrdinalIgnoreCase))
+}
+
+function Test-WindowsAppsEntry {
+    param([Parameter(Mandatory)][string]$Entry)
+    $expanded = [Environment]::ExpandEnvironmentVariables($Entry).Trim().TrimEnd('\')
+    return ($expanded.Equals($windowsAppsDir.TrimEnd('\'), [StringComparison]::OrdinalIgnoreCase))
 }
 
 if (-not $StateDir) {
@@ -111,7 +118,14 @@ if ($Restore) {
 $current = Get-UserPathRaw
 $entries = Split-PathValue -Value $current.Value
 $removals = @($entries | Where-Object { Test-LegacyCargoEntry -Entry $_ })
-$shimPresent = @($entries | Where-Object { Test-MiseShimEntry -Entry $_ }).Count -gt 0
+$shimIndex = -1
+$winAppsIndex = -1
+for ($i = 0; $i -lt $entries.Count; $i++) {
+    if ($shimIndex -lt 0 -and (Test-MiseShimEntry -Entry $entries[$i])) { $shimIndex = $i }
+    if ($winAppsIndex -lt 0 -and (Test-WindowsAppsEntry -Entry $entries[$i])) { $winAppsIndex = $i }
+}
+$shimPresent = ($shimIndex -ge 0)
+$needsReorder = ($shimPresent -and $winAppsIndex -ge 0 -and $shimIndex -gt $winAppsIndex)
 
 Write-Host "User PATH entries: $($entries.Count)"
 foreach ($entry in $removals) {
@@ -120,15 +134,18 @@ foreach ($entry in $removals) {
 if ($removals.Count -eq 0) {
     Write-Host '  (no legacy .cargo\bin entry)'
 }
-if ($shimPresent) {
-    Write-Host "  keep    $miseShimEntry (already present)"
+if ($shimPresent -and -not $needsReorder) {
+    Write-Host "  keep    $miseShimEntry (already ahead of WindowsApps)"
+}
+elseif ($needsReorder) {
+    Write-Host "  move    $miseShimEntry ahead of WindowsApps (so mise python wins over Store stubs)"
 }
 else {
-    Write-Host "  add     $miseShimEntry (mise shims; appended, order of existing entries unchanged)"
+    Write-Host "  add     $miseShimEntry (mise shims; placed before WindowsApps when present)"
 }
 
 if (-not $Apply) {
-    $changes = $removals.Count + $(if ($shimPresent) { 0 } else { 1 })
+    $changes = $removals.Count + $(if (-not $shimPresent -or $needsReorder) { 1 } else { 0 })
     if ($changes -eq 0) {
         Write-Host 'ok      User PATH already converged'
     }
@@ -138,15 +155,27 @@ if (-not $Apply) {
     exit 0
 }
 
-$kept = @($entries | Where-Object { -not (Test-LegacyCargoEntry -Entry $_) })
-if (-not $shimPresent) {
+$existingShim = if ($shimPresent) { $entries[$shimIndex] } else {
     # A REG_SZ User PATH is never environment-expanded at runtime, so the
     # shim entry must be stored pre-expanded there; REG_EXPAND_SZ keeps the
     # portable %LOCALAPPDATA% form.
-    $shimEntry = if ($current.Kind -eq [Microsoft.Win32.RegistryValueKind]::String) {
+    if ($current.Kind -eq [Microsoft.Win32.RegistryValueKind]::String) {
         [Environment]::ExpandEnvironmentVariables($miseShimEntry)
     } else { $miseShimEntry }
-    $kept += $shimEntry
+}
+$kept = New-Object System.Collections.Generic.List[string]
+$insertedShim = $false
+foreach ($entry in $entries) {
+    if (Test-LegacyCargoEntry -Entry $entry) { continue }
+    if (($needsReorder -or -not $shimPresent) -and (Test-MiseShimEntry -Entry $entry)) { continue }
+    if ((-not $shimPresent -or $needsReorder) -and -not $insertedShim -and (Test-WindowsAppsEntry -Entry $entry)) {
+        [void]$kept.Add($existingShim)
+        $insertedShim = $true
+    }
+    [void]$kept.Add($entry)
+}
+if (-not $shimPresent -and -not $insertedShim) {
+    [void]$kept.Add($existingShim)
 }
 $newValue = ($kept -join ';')
 
