@@ -1,92 +1,125 @@
+# Contract test for platforms/windows-11/keyboard/* and applyElevated.ps1.
+# Non-destructive: never writes to the registry or registers scheduled tasks.
+# Safe to run under both PowerShell 7 (pwsh) and Windows PowerShell 5.1.
+[CmdletBinding()]
+param()
+
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
-$keyboardDir = Join-Path $repo 'platforms\windows-11\keyboard'
+$winDir = Split-Path -Parent $PSScriptRoot
+$keyboardDir = Join-Path $winDir 'keyboard'
+$helperPath = Join-Path $keyboardDir 'scancodeMap.ps1'
+$applyPath = Join-Path $keyboardDir 'applyScancodeMap.ps1'
+$kanataPath = Join-Path $keyboardDir 'installKanata.ps1'
+$elevatedPath = Join-Path $winDir 'applyElevated.ps1'
+$specPath = Join-Path $keyboardDir 'onishiMap.psd1'
 
-# 1. Verify all keyboard PowerShell scripts parse cleanly in this runtime (both pwsh and Windows PowerShell 5.1).
-Get-ChildItem -LiteralPath $keyboardDir -Filter '*.ps1' | ForEach-Object {
+# 1. All keyboard and elevation scripts parse cleanly.
+foreach ($file in @($helperPath, $applyPath, $kanataPath, $elevatedPath)) {
     $tokens = $null
-    $errors = $null
-    [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$tokens, [ref]$errors)
-    if ($errors.Count -gt 0) {
-        throw "Parse errors in $($_.Name): $($errors -join '; ')"
+    $parseErrors = $null
+    [void][System.Management.Automation.Language.Parser]::ParseFile($file, [ref]$tokens, [ref]$parseErrors)
+    if ($parseErrors.Count -gt 0) {
+        throw "Parse failed for ${file}: $($parseErrors[0].Message)"
     }
 }
 
-. (Join-Path $repo 'platforms\windows-11\paths\psModulePath.ps1')
-Reset-WindowsPowerShellModulePath | Out-Null
-. (Join-Path $keyboardDir 'scancodeMap.ps1')
+. $helperPath
 
-$mapPath = Join-Path $keyboardDir 'onishiMap.psd1'
-$spec = Import-ScancodeMapSpec -Path $mapPath
+# 2. Onishi spec is a valid 27-key bijection (25 Onishi keys + F1 <-> CapsLock).
+$spec = Import-ScancodeMapSpec -Path $specPath
+if ($spec.Mappings.Count -ne 27) {
+    throw "Expected 27 Onishi + F1/CapsLock mappings, got $($spec.Mappings.Count)."
+}
 
-# 2. Verify Onishi 25-key bijection.
-if ($spec.Mappings.Count -ne 25) {
-    throw "Expected 25 Onishi mappings, got $($spec.Mappings.Count)"
+$fromSet = @{}
+$toSet = @{}
+foreach ($m in $spec.Mappings) {
+    $fromSet[[int]$m.From] = $true
+    $toSet[[int]$m.To] = $true
 }
-$fromCodes = @($spec.Mappings | ForEach-Object { [int]$_.From } | Sort-Object -Unique)
-$toCodes = @($spec.Mappings | ForEach-Object { [int]$_.To } | Sort-Object -Unique)
-if ($fromCodes.Count -ne 25 -or $toCodes.Count -ne 25) {
-    throw 'Onishi mapping must have 25 unique From and 25 unique To scancodes.'
-}
-for ($i = 0; $i -lt 25; $i++) {
-    if ($fromCodes[$i] -ne $toCodes[$i]) {
-        throw 'Onishi mapping must be a closed bijection on its 25 keys.'
+foreach ($code in $fromSet.Keys) {
+    if (-not $toSet.ContainsKey($code)) {
+        throw ("Scancode 0x{0:X4} is in From but missing from To (not a bijection)." -f $code)
     }
 }
 
-# 3. Verify REG_BINARY layout (8-byte header + 4-byte count + 25*4 entries + 4-byte null = 116 bytes).
+# Verify F1 (0x003B) <-> CapsLock (0x003A) swap is present for kanata-jis.kbd.
+$f1Map = $spec.Mappings | Where-Object { [int]$_.From -eq 0x003B } | Select-Object -First 1
+$capsMap = $spec.Mappings | Where-Object { [int]$_.From -eq 0x003A } | Select-Object -First 1
+if (-not $f1Map -or [int]$f1Map.To -ne 0x003A) { throw 'Expected F1 (0x003B) -> CapsLock (0x003A).' }
+if (-not $capsMap -or [int]$capsMap.To -ne 0x003B) { throw 'Expected CapsLock (0x003A) -> F1 (0x003B).' }
+
+# 3. Binary format matches Windows Scancode Map specification.
+# Header (8 bytes) + count (4 bytes, N+1) + N*4 bytes + null terminator (4 bytes)
+# For N = 27: 8 + 4 + 27*4 + 4 = 124 bytes.
 $bytes = ConvertTo-ScancodeMapBytes -Mappings $spec.Mappings
-if ($bytes.Length -ne 116) {
-    throw "Expected 116 bytes, got $($bytes.Length)"
+if ($bytes.Length -ne 124) {
+    throw "Expected 124 bytes for 27 mappings, got $($bytes.Length)."
 }
-for ($i = 0; $i -lt 8; $i++) {
-    if ($bytes[$i] -ne 0) { throw "Header byte $i must be 0." }
+if ([BitConverter]::ToUInt32($bytes, 0) -ne 0) { throw 'Version header must be 0.' }
+if ([BitConverter]::ToUInt32($bytes, 4) -ne 0) { throw 'Flags header must be 0.' }
+if ([BitConverter]::ToUInt32($bytes, 8) -ne 28) { throw 'Entry count must be 28 (27 + null terminator).' }
+if ([BitConverter]::ToUInt32($bytes, $bytes.Length - 4) -ne 0) { throw 'Null terminator must be 0.' }
+
+# First entry is W (0x0011) -> L (0x0026): low word = To (0x0026), high word = From (0x0011).
+if ([BitConverter]::ToUInt16($bytes, 12) -ne 0x0026) { throw 'First mapping To word must be 0x0026 (L).' }
+if ([BitConverter]::ToUInt16($bytes, 14) -ne 0x0011) { throw 'First mapping From word must be 0x0011 (W).' }
+
+# 4. Round-trip encode -> decode -> encode is lossless and byte-identical.
+$decoded = @(ConvertFrom-ScancodeMapBytes -Bytes $bytes)
+if ($decoded.Count -ne 27) {
+    throw "Decoded mapping count mismatch: $($decoded.Count)."
 }
-if ($bytes[8] -ne 0x1A -or $bytes[9] -ne 0 -or $bytes[10] -ne 0 -or $bytes[11] -ne 0) {
-    throw 'Entry count field must be 26 (0x1A) little-endian.'
-}
-# First entry: '-' (0x000C) -> '/' (0x0035) encoded as [0x35, 0x00, 0x0C, 0x00].
-if ($bytes[12] -ne 0x35 -or $bytes[13] -ne 0x00 -or $bytes[14] -ne 0x0C -or $bytes[15] -ne 0x00) {
-    throw 'First entry encoding mismatch for - -> /.'
-}
-for ($i = 112; $i -lt 116; $i++) {
-    if ($bytes[$i] -ne 0) { throw "Terminator byte $i must be 0." }
+$reencoded = ConvertTo-ScancodeMapBytes -Mappings $decoded
+if (-not (Compare-ScancodeMapBytes -Actual $bytes -Expected $reencoded)) {
+    throw 'Round-trip Scancode Map bytes did not match.'
 }
 
-# 4. Verify round-trip parse and hex serialization.
-$parsed = ConvertFrom-ScancodeMapBytes -Bytes $bytes
-if ($parsed.EntryCount -ne 26 -or $parsed.Mappings.Count -ne 25) {
-    throw 'Round-trip parse count mismatch.'
-}
-for ($i = 0; $i -lt 25; $i++) {
-    if ($parsed.Mappings[$i].From -ne [uint16]$spec.Mappings[$i].From -or
-        $parsed.Mappings[$i].To -ne [uint16]$spec.Mappings[$i].To) {
-        throw "Round-trip mismatch at index $i."
-    }
-}
-$hex = Format-ScancodeMapHex -Bytes $bytes
-$fromHex = ConvertFrom-ScancodeMapHex -Hex $hex
-if (-not (Compare-ScancodeMapBytes -Actual $fromHex -Expected $bytes)) {
-    throw 'Hex round-trip mismatch.'
-}
-
-# 5. Verify byte comparison edge cases.
-if (Compare-ScancodeMapBytes -Actual $null -Expected $bytes) { throw 'null must not equal non-null.' }
+# 5. Byte comparison handles nulls and differences accurately.
+if (-not (Compare-ScancodeMapBytes -Actual $null -Expected $null)) { throw 'null == null must be true.' }
+if (Compare-ScancodeMapBytes -Actual $null -Expected $bytes) { throw 'null == bytes must be false.' }
 $mutated = [byte[]]$bytes.Clone()
-$mutated[12] = 0xFF
+$mutated[12] = [byte]($mutated[12] -bxor 0x01)
 if (Compare-ScancodeMapBytes -Actual $mutated -Expected $bytes) { throw 'Mutated bytes must not match.' }
 
-# 6. Verify applyScancodeMap.ps1 dry-run succeeds without elevation and rejects conflicting flags.
-$applyScript = Join-Path $keyboardDir 'applyScancodeMap.ps1'
-& $applyScript -MapPath $mapPath | Out-Null
+# 6. Hex formatting is deterministic.
+$hex = Format-ScancodeMapHex -Bytes ([byte[]]@(0x00, 0x00, 0x26, 0x00))
+if ($hex -ne '00 00 26 00') { throw "Unexpected hex output: $hex" }
+
+# 7. applyScancodeMap.ps1 dry-run plan executes cleanly without modifying HKLM.
+$before = Get-InstalledScancodeMapBytes
+$planOut = (& $applyPath -MapPath $specPath *>&1 | Out-String)
 if ($LASTEXITCODE -ne 0) {
-    throw "Plan mode exited with $LASTEXITCODE."
+    throw "applyScancodeMap.ps1 dry-run failed with exit code $LASTEXITCODE`n$planOut"
 }
-& $applyScript -Apply -Clear 2>$null
-if ($LASTEXITCODE -eq 0) {
-    throw 'Conflicting -Apply -Clear flags must be rejected.'
+if ($planOut -notmatch 'onishi-base' -or $planOut -notmatch 'Plan only') {
+    throw "Unexpected dry-run output:`n$planOut"
+}
+$after = Get-InstalledScancodeMapBytes
+if (-not (Compare-ScancodeMapBytes -Actual $before -Expected $after)) {
+    throw 'applyScancodeMap.ps1 modified Scancode Map during dry-run.'
 }
 
-Write-Host 'Windows keyboard Scancode Map contract passed.'
+# 8. Conflicting mode flags fail closed.
+$conflicted = $false
+try {
+    & $applyPath -Apply -Clear *> $null
+}
+catch {
+    $conflicted = $true
+}
+if (-not $conflicted) {
+    throw 'applyScancodeMap.ps1 must reject conflicting mode flags (-Apply -Clear).'
+}
+
+# 9. installKanata.ps1 declares pinned v1.13.0 winIOv2 and kanata-jis.kbd contract.
+$kanataText = Get-Content -LiteralPath $kanataPath -Raw
+foreach ($marker in @('v1.13.0', 'win/kanata-jis.kbd', 'be1c61386fb6c1f79983bdb630b5e858e5ea9e61', 'PcSetupKanata', '--check')) {
+    if (-not $kanataText.Contains($marker)) {
+        throw "installKanata.ps1 is missing contract marker: $marker"
+    }
+}
+
+Write-Host 'Scancode Map & Kanata contract tests passed.'
