@@ -172,11 +172,14 @@ try {
     $wslExe = Get-Command wsl.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($wslExe) {
         $savedEnc = [Console]::OutputEncoding
+        $prevPref = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
         try {
             [Console]::OutputEncoding = [Text.Encoding]::Unicode
             $distros = (& $wslExe.Source -l -q 2>$null | Out-String)
         }
         finally {
+            $ErrorActionPreference = $prevPref
             [Console]::OutputEncoding = $savedEnc
         }
         if (-not $distros -or $distros -notmatch '(^|\s)Ubuntu(\s|$)') {
@@ -185,12 +188,20 @@ try {
             }
             else {
                 Write-Host '  installing WSL2 Ubuntu distribution (--no-launch)...'
-                & $wslExe.Source --install -d Ubuntu --no-launch 2>&1 | ForEach-Object { Write-Host ([string]$_) }
-                if ($LASTEXITCODE -eq 0) {
+                $prevPref = $ErrorActionPreference
+                $ErrorActionPreference = 'Continue'
+                try {
+                    & $wslExe.Source --install -d Ubuntu --no-launch 2>&1 | ForEach-Object { Write-Host ([string]$_) }
+                    $wslCode = $LASTEXITCODE
+                }
+                finally {
+                    $ErrorActionPreference = $prevPref
+                }
+                if ($wslCode -eq 0) {
                     Write-Host 'ok      WSL2 Ubuntu installed'
                 }
                 else {
-                    Write-Warning "wsl --install -d Ubuntu exited $LASTEXITCODE (may require a reboot first)"
+                    Write-Warning "wsl --install -d Ubuntu exited $wslCode (may require a reboot first)"
                 }
             }
         }

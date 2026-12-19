@@ -102,7 +102,7 @@ if ($LASTEXITCODE -eq 0) {
 
 # 7. Verify installKanata.ps1 declares pinned 1.13.0 winIOv2 and kanata-jis.kbd contract.
 $kanataText = Get-Content -LiteralPath (Join-Path $keyboardDir 'installKanata.ps1') -Raw
-foreach ($marker in @('1.13.0', 'win/kanata-jis.kbd', 'be1c61386fb6c1f79983bdb630b5e858e5ea9e61', 'PcSetupKanata', '--check')) {
+foreach ($marker in @('1.13.0', 'win/kanata-jis.kbd', '06ac19ecf0da47c1c197a8eb3a54a5c9e191e195', 'PcSetupKanata', '--check')) {
     if (-not $kanataText.Contains($marker)) {
         throw "installKanata.ps1 is missing contract marker: $marker"
     }
