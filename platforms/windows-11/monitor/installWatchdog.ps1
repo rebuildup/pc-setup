@@ -138,6 +138,11 @@ function Test-DaclGrantsUntrustedWrite {
     $acl = Get-Acl -LiteralPath $Path
     foreach ($rule in @($acl.Access)) {
         if ($rule.AccessControlType -ne 'Allow') { continue }
+        # InheritOnly ACEs (such as stock Windows C:\ "Authenticated Users:
+        # Modify, Subfolders and files only" and ProgramData CREATOR OWNER) do
+        # not apply to the directory itself; protected managed subtrees block
+        # inheritance explicitly.
+        if (([int]$rule.PropagationFlags -band [int][System.Security.AccessControl.PropagationFlags]::InheritOnly) -ne 0) { continue }
         $id = [string]$rule.IdentityReference.Value
         $untrusted = $false
         foreach ($pat in $script:UntrustedPrincipalPatterns) {

@@ -13,7 +13,8 @@
 # Windows PowerShell 5.1 and PowerShell 7 compatible. Pure ASCII.
 [CmdletBinding()]
 param(
-    [switch]$Elevate
+    [switch]$Elevate,
+    [string]$LogFile = ''
 )
 
 Set-StrictMode -Version Latest
@@ -39,16 +40,28 @@ if (-not (Test-IsElevated)) {
 
     Write-Host '==> Requesting a single UAC elevation for OpenSSH Server, Scancode Map, and Watchdog setup...'
     $shellExe = (Get-Command powershell.exe -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+    $logDir = Join-Path $env:LOCALAPPDATA 'pc-setup\state\logs'
+    New-Item -ItemType Directory -Force -Path $logDir | Out-Null
+    $logFile = Join-Path $logDir 'apply-elevated.log'
+    if (Test-Path -LiteralPath $logFile) { Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue }
     $argsList = @(
         '-NoProfile',
         '-ExecutionPolicy', 'Bypass',
-        '-File', ('"' + $PSCommandPath + '"')
+        '-File', ('"' + $PSCommandPath + '"'),
+        '-LogFile', ('"' + $logFile + '"')
     )
     $proc = Start-Process -FilePath $shellExe -ArgumentList $argsList -Verb RunAs -Wait -PassThru
+    if (Test-Path -LiteralPath $logFile) {
+        Get-Content -LiteralPath $logFile | ForEach-Object { Write-Host $_ }
+    }
     if ($proc.ExitCode -ne 0) {
         throw "Elevated Windows setup exited with code $($proc.ExitCode)."
     }
     exit 0
+}
+
+if ($LogFile) {
+    try { Start-Transcript -Path $LogFile -Force | Out-Null } catch { }
 }
 
 $winDir = Split-Path -Parent $PSScriptRoot
@@ -98,7 +111,9 @@ if (Test-Path -LiteralPath $watchdogScript) {
 }
 
 if ($failures.Count -gt 0) {
+    if ($LogFile) { try { Stop-Transcript | Out-Null } catch { } }
     throw "Elevated setup completed with failures: $($failures -join ', ')"
 }
 
 Write-Host 'Elevated Windows setup complete. Reboot Windows once for Scancode Map to take effect.'
+if ($LogFile) { try { Stop-Transcript | Out-Null } catch { } }
