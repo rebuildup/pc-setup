@@ -39,33 +39,16 @@ Cubase version/edition follows the user's license. Do not hard-code a product ed
 
 Sound libraries and large content packs are intentionally not auto-downloaded by `bootstrap.ps1`.
 
-## ChgKey / Change Key
+## ChgKey / Change Key (retired)
 
-ChgKey is a legacy, portable keyboard-remapping utility that writes Windows keyboard scan-code mappings.
+ChgKey is no longer required on Windows 11. `pc-setup` now manages the OS-level `HKLM:\SYSTEM\CurrentControlSet\Control\Keyboard Layout\Scancode Map` (`REG_BINARY`) directly through `platforms/windows-11/keyboard/applyScancodeMap.ps1` and `platforms/windows-11/keyboard/onishiMap.psd1` (matching `platforms/macos/keyboard/onishi.json`).
 
-Current desired state:
+Run from an elevated PowerShell after bootstrap, then restart Windows:
 
-- keep ChgKey available
-- launch it as Administrator when changing mappings
-- do not run it persistently
-- do not silently replace its role with kanata
-
-Trusted historical distribution/reference:
-
-- 窓の杜 Change Key page: https://forest.watch.impress.co.jp/library/software/changekey/
-
-The upstream application is old and does not declare Windows 11 support. Therefore `bootstrap.ps1` does **not** download or execute it automatically.
-
-When rebuilding a machine:
-
-1. Download from a trusted source.
-2. Verify the downloaded archive/source before execution.
-3. Extract to a stable utilities directory.
-4. Run `ChgKey.exe` as Administrator.
-5. Apply the intended scan-code mapping.
-6. Restart Windows and verify the result.
-
-Do not infer the actual key mapping from this installer inventory. Capture the mapping itself separately once the current machine configuration has been observed.
+```powershell
+pwsh -NoProfile -File platforms/windows-11/keyboard/applyScancodeMap.ps1          # plan only
+pwsh -NoProfile -File platforms/windows-11/keyboard/applyScancodeMap.ps1 -Apply   # write + backup (elevated)
+```
 
 ## Visual Studio workloads
 

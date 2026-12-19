@@ -63,12 +63,9 @@ GUI / desktop application は `platforms/windows-11/desktop/apps.psd1` が canon
 - WizTree
 - Google 日本語入力
 - Logitech G HUB
-- Linear
 - Slack
 - Microsoft Teams
-- Cursor
 - Visual Studio Code
-- Warp
 - Adobe Creative Cloud
 - kanata GUI
 
@@ -99,7 +96,7 @@ Rust は machine-global から外れ、プロジェクトスコープ (ADR-0031)
 
 ### Optional apps and pending items
 
-`apps.psd1` の `Optional = $true` は任意アプリ (Microsoft Teams、Warp)。
+`apps.psd1` の `Optional = $true` は任意アプリ (Microsoft Teams)。
 
 - 導入に失敗したら `%LOCALAPPDATA%\pc-setup\pending-apps.json` に記録し、以後 `install-apps.ps1` は自動再試行しない。再試行したい場合はその entry を削除する。
 - `verify.ps1` は未導入でも FAIL にせず WARN (pending) とする。必須の開発環境の成立を妨げない。
@@ -109,7 +106,7 @@ Rust は machine-global から外れ、プロジェクトスコープ (ADR-0031)
 
 Windows の PowerShell は WinGet 管理の `Microsoft.PowerShell` を正本とし、`mise.global.toml` の `powershell` は Linux/macOS 限定。
 
-Machine PATH で x86 版 (`Program Files (x86)\PowerShell`) が x64 版より先にある場合、`pwsh` は x86 版に解決される。Machine PATH は User PATH より先に評価されるため、User 側では直せない。
+Machine PATH で x86 版 (`Program Files (x86)\PowerShell\7`) が x64 版より先にある場合、`pwsh` は x86 版に解決される。Machine PATH は User PATH より先に評価されるため、User 側では直せない。
 
 ```powershell
 pwsh -NoProfile -File platforms/windows-11/paths/powershellPath.ps1          # plan のみ
@@ -271,10 +268,17 @@ active projectに必要なworkloadだけをVisual Studio Installerから有効�
 
 ### Keyboard
 
-- ChgKey: registry/scan-code based persistent remap
-- kanata: runtime/layer based remap
+- OS/kernel 層のベース配列 (Onishi 25-key): `platforms/windows-11/keyboard/onishiMap.psd1` (`platforms/macos/keyboard/onishi.json` と同一配列) を `HKLM:\SYSTEM\CurrentControlSet\Control\Keyboard Layout\Scancode Map` (`REG_BINARY`) に直接書き込む。ChgKey は不要。
+- kanata: runtime/layer based remap (presence だけで設定完了とは判定しない)
 
-presenceだけで設定完了とは判定しない。
+```powershell
+pwsh -NoProfile -File platforms/windows-11/keyboard/applyScancodeMap.ps1                  # plan のみ
+pwsh -NoProfile -File platforms/windows-11/keyboard/applyScancodeMap.ps1 -Apply           # 書き込み (管理者シェル・自動バックアップ)
+pwsh -NoProfile -File platforms/windows-11/keyboard/applyScancodeMap.ps1 -Restore <file>  # バックアップ復元 (管理者シェル)
+pwsh -NoProfile -File platforms/windows-11/keyboard/applyScancodeMap.ps1 -Clear           # Scancode Map 削除・既定へ戻す (管理者シェル)
+```
+
+`Scancode Map` は Windows 起動時に読み込まれるため、`-Apply` / `-Restore` / `-Clear` 実行後は Windows を再起動する。`verify.ps1` は読み取り専用で `Scancode Map` のバイト列一致を検証する。
 
 ## Verify
 
@@ -291,6 +295,7 @@ verifyは:
 - Store apps / Notion MSIX
 - Tailscale backend / WSL SSH Serve mapping
 - Adobe/Cubase child apps
+- keyboard Scancode Map (`onishiMap.psd1`)
 - GitHub auth
 - Git identity
 
