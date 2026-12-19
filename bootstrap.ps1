@@ -4,6 +4,15 @@ param()
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+# A fresh Windows 11 install defaults Windows PowerShell 5.1 to Restricted,
+# which allows `irm ... | iex` in memory but blocks local `.ps1` invocations.
+# Scope Bypass to this process only so a clean-install bootstrap completes in
+# one run without requiring manual Set-ExecutionPolicy intervention.
+try {
+    Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force -ErrorAction SilentlyContinue
+}
+catch { }
+
 $RepoUrl = if ($env:PC_SETUP_REPO_URL) { $env:PC_SETUP_REPO_URL } else { 'https://github.com/rebuildup/pc-setup.git' }
 $RepoRef = if ($env:PC_SETUP_REF) { $env:PC_SETUP_REF } else { 'main' }
 $DeployDir = if ($env:PC_SETUP_DEPLOY_DIR) { $env:PC_SETUP_DEPLOY_DIR } else { Join-Path $env:LOCALAPPDATA 'pc-setup\deploy' }
@@ -30,6 +39,15 @@ function Refresh-Path {
     $env:Path = @($machinePath, $userPath) -join ';'
 }
 
+function Get-WindowsArchitecture {
+    $rawArch = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
+    switch -Regex ($rawArch) {
+        '^ARM64$' { return 'Arm64' }
+        '^AMD64$' { return 'X64' }
+        default { return $rawArch }
+    }
+}
+
 function Test-NotionInstalled {
     $wingetOutput = & winget list --id Notion.Notion --exact --accept-source-agreements --disable-interactivity 2>$null
     if ($LASTEXITCODE -eq 0 -and ($wingetOutput -join "`n") -notmatch 'No installed package found') {
@@ -49,7 +67,7 @@ function Install-NotionMsix {
         return
     }
 
-    $architecture = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
+    $architecture = Get-WindowsArchitecture
     $downloadUrl = switch ($architecture) {
         'X64' { 'https://www.notion.com/desktop/windows-msix/download' }
         'Arm64' { 'https://www.notion.com/desktop/windows-msix-arm/download' }
@@ -63,6 +81,7 @@ function Install-NotionMsix {
 
     $tempPath = Join-Path ([System.IO.Path]::GetTempPath()) "notion-$([guid]::NewGuid()).msix"
     try {
+        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
         Invoke-WebRequest -Uri $downloadUrl -OutFile $tempPath -MaximumRedirection 10
         Add-AppxPackage -Path $tempPath -ErrorAction Stop
 
@@ -103,6 +122,26 @@ function Install-StoreApps {
         if ($LASTEXITCODE -ne 0) {
             Write-Warning "$($app.Name) could not be installed automatically. Store availability can depend on account/region."
         }
+    }
+}
+
+function Invoke-OptionalPhase {
+    param(
+        [Parameter(Mandatory)][string]$Label,
+        [Parameter(Mandatory)][string]$ScriptPath,
+        [string[]]$Arguments = @()
+    )
+
+    if (-not (Test-Path -LiteralPath $ScriptPath)) {
+        return
+    }
+
+    Write-Step $Label
+    try {
+        & $ScriptPath @Arguments
+    }
+    catch {
+        Write-Warning "$Label failed: $($_.Exception.Message)"
     }
 }
 
@@ -240,21 +279,51 @@ Install-StoreApps
 
 # User PATH convergence (ADR-0021): drop the legacy .cargo\bin rustup proxy
 # entry and guarantee the mise shims entry. HKCU only with a backup; a failure
-# must not stop bootstrap — verify.ps1 reports the resulting state.
-try {
-    & (Join-Path $applyDir 'platforms\windows-11\paths\userPath.ps1') -Apply
-}
-catch {
-    Write-Warning "User PATH convergence failed: $($_.Exception.Message)"
+# must not stop bootstrap -- verify.ps1 reports the resulting state.
+$userPathScript = Join-Path $applyDir 'platforms\windows-11\paths\userPath.ps1'
+if (Test-Path -LiteralPath $userPathScript) {
+    try {
+        & $userPathScript -Apply
+        Refresh-Path
+    }
+    catch {
+        Write-Warning "User PATH convergence failed: $($_.Exception.Message)"
+    }
 }
 
 # Rex is in public beta and its Windows server still requires tester
-# enrollment, so a failed install or `rex server install --user` must not stop
-# the rest of the machine bootstrap. platforms/windows-11/verify.ps1 reports
-# the resulting state.
-try {
-    & (Join-Path $applyDir 'platforms\windows-11\install-rex.ps1')
+# enrollment, so a failed install must not stop the rest of the bootstrap.
+Invoke-OptionalPhase -Label 'Installing Rex' -ScriptPath (Join-Path $applyDir 'platforms\windows-11\install-rex.ps1')
+
+# Register hourly convergence task and run initial convergence (dotfiles link,
+# guard adopt, devices sync) so the machine reaches desired state on first run.
+Invoke-OptionalPhase -Label 'Registering pc-setup converge task' -ScriptPath (Join-Path $applyDir 'platforms\windows-11\installConverge.ps1')
+Invoke-OptionalPhase -Label 'Running initial Windows convergence' -ScriptPath (Join-Path $applyDir 'platforms\windows-11\converge.ps1')
+
+# Register and start the detached herdr server daemon.
+Invoke-OptionalPhase -Label 'Registering herdr server task' -ScriptPath (Join-Path $applyDir 'platforms\windows-11\herdr\install-server.ps1')
+Invoke-OptionalPhase -Label 'Starting detached herdr server' -ScriptPath (Join-Path $applyDir 'platforms\windows-11\herdr\ensure-server.ps1')
+
+# Install and start Windows Kanata (v1.13.0 winIOv2 + pinned kanata-jis.kbd).
+Invoke-OptionalPhase -Label 'Configuring Windows Kanata' -ScriptPath (Join-Path $applyDir 'platforms\windows-11\keyboard\installKanata.ps1')
+
+# Interactive and elevated phases run on real desktop machines, skipped in CI.
+$runInteractive = (-not $env:CI) -and ($env:PC_SETUP_SKIP_INTERACTIVE -ne '1') -and [Environment]::UserInteractive
+if ($runInteractive) {
+    # Infisical login (if needed) + Tailscale node enrollment + Serve 2222/2223.
+    Invoke-OptionalPhase -Label 'Configuring Tailscale via Infisical' -ScriptPath (Join-Path $applyDir 'platforms\windows-11\setup-tailscale.ps1')
+
+    # User-level herdr SSH listener (binds Tailscale IPv4:22222).
+    Invoke-OptionalPhase -Label 'Installing herdr SSH listener' -ScriptPath (Join-Path $applyDir 'platforms\windows-11\ssh\install-listener.ps1')
+
+    # Single UAC elevation for HKLM Scancode Map (Onishi + F1/CapsLock) and
+    # SYSTEM/User recovery watchdog tasks.
+    Invoke-OptionalPhase -Label 'Applying elevated Windows settings (Scancode Map + Watchdog)' `
+        -ScriptPath (Join-Path $applyDir 'platforms\windows-11\applyElevated.ps1') `
+        -Arguments @('-Elevate')
+
+    # Final read-only verification report.
+    Invoke-OptionalPhase -Label 'Verifying Windows 11 setup' -ScriptPath (Join-Path $applyDir 'platforms\windows-11\verify.ps1')
 }
-catch {
-    Write-Warning "Rex could not be installed automatically: $($_.Exception.Message)"
-}
+
+Write-Host "`npc-setup Windows bootstrap complete. Reboot Windows once if Scancode Map was newly applied."

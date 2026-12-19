@@ -122,9 +122,18 @@ if (-not $Injected) {
         throw 'Infisical CLI is missing. Run the pc-setup Windows bootstrap first.'
     }
 
-    $pwsh = Resolve-Application -Name 'pwsh'
-    if (-not $pwsh) {
-        throw 'PowerShell 7 is required to run the injected Tailscale setup.'
+    $pwsh = Resolve-Application -Name 'pwsh' -FallbackPath (Join-Path $env:ProgramFiles 'PowerShell\7\pwsh.exe')
+    $shellExe = if ($pwsh -is [System.Management.Automation.CommandInfo]) {
+        $pwsh.Source
+    }
+    elseif ($pwsh) {
+        [string]$pwsh
+    }
+    else {
+        (Resolve-Application -Name 'powershell.exe').Source
+    }
+    if (-not $shellExe) {
+        throw 'PowerShell is required to run the injected Tailscale setup.'
     }
 
     $previousApiUrl = $env:INFISICAL_API_URL
@@ -137,7 +146,7 @@ if (-not $Injected) {
             "--env=$($config.Infisical.Environment)",
             "--path=$($config.Infisical.Path)",
             '--',
-            $pwsh.Source,
+            $shellExe,
             '-NoProfile',
             '-ExecutionPolicy',
             'Bypass',
@@ -148,7 +157,17 @@ if (-not $Injected) {
             $ConfigPath
         )
 
-        Invoke-Checked -Command $infisical -Arguments $arguments -Description 'Infisical-backed Tailscale setup'
+        & $infisical @arguments
+        if ($LASTEXITCODE -ne 0) {
+            if ([Environment]::UserInteractive -and (-not $env:CI)) {
+                Write-Host "Infisical authentication required for $($config.Infisical.ApiUrl); running 'infisical login'..."
+                Invoke-Checked -Command $infisical -Arguments @('login') -Description 'Infisical interactive login'
+                Invoke-Checked -Command $infisical -Arguments $arguments -Description 'Infisical-backed Tailscale setup'
+            }
+            else {
+                throw "Infisical-backed Tailscale setup failed with exit code $LASTEXITCODE"
+            }
+        }
     }
     finally {
         if ($null -eq $previousApiUrl) {
