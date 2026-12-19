@@ -19,6 +19,13 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+# Windows PowerShell 5.1 launched from a PowerShell 7 session inherits pwsh's
+# PSModulePath, hiding 5.1 modules (Get-Acl, Import-PowerShellDataFile, etc.).
+if ($PSVersionTable.PSVersion.Major -lt 7) {
+    $machineModulePath = [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')
+    if ($machineModulePath) { $env:PSModulePath = $machineModulePath }
+}
+
 function Test-IsElevated {
     $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
     $principal = New-Object Security.Principal.WindowsPrincipal($identity)
