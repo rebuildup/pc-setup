@@ -599,7 +599,17 @@ try {
 catch {
     Write-WarnLocal "Keyboard Scancode Map check failed: $($_.Exception.Message)"
 }
-Write-WarnLocal 'kanata package presence does not prove the intended config/service/autostart state; verify those separately.'
+$kanataBaseDir = Join-Path $env:LOCALAPPDATA 'pc-setup\kanata'
+$kanataConfigPath = Join-Path $kanataBaseDir 'kanata-jis.kbd'
+$kanataRefPath = Join-Path $kanataBaseDir 'SOURCE_REF'
+$kanataTask = Get-ScheduledTask -TaskName 'PcSetupKanata' -ErrorAction SilentlyContinue
+if ((Test-Path -LiteralPath $kanataConfigPath) -and (Test-Path -LiteralPath $kanataRefPath) -and $kanataTask) {
+    $kanataRef = (Get-Content -LiteralPath $kanataRefPath -Raw).Trim()
+    Write-Ok "Kanata configured (task PcSetupKanata, ref $kanataRef)"
+}
+else {
+    Write-WarnLocal 'Kanata config or PcSetupKanata task missing; run platforms/windows-11/keyboard/installKanata.ps1'
+}
 
 gh auth status *> $null
 if ($LASTEXITCODE -eq 0) {
