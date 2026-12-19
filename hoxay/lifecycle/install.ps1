@@ -150,6 +150,35 @@ $prevPath = $env:PATH
 $env:MISE_GLOBAL_CONFIG_FILE = $miseEmptyGlobal
 $env:MISE_IGNORED_CONFIG_PATHS = $ignored
 
+# Non-interactive callers (the CPUI app's in-app "Prepare update"
+# button, scheduled tasks) carry a bare PATH: no `mise` on PATH and
+# no %LOCALAPPDATA%\mise\shims, so the checkout's bun/cargo/zig cannot
+# resolve — and its mise.toml is untrusted on first sight, which makes
+# `mise install` refuse it (rebuildup/pc-setup#565). Resolve mise,
+# trust the checkout and put the shims dir on PATH for the build;
+# machines without mise keep the inherited PATH and the previous
+# behavior. A `mise` function (test doubles, user wrappers) counts as
+# resolved — bare `mise` invocations keep reaching it.
+$miseOnPath = $null -ne (Get-Command mise -ErrorAction SilentlyContinue | Select-Object -First 1) `
+    -or $null -ne (Get-Item Function:\mise -ErrorAction SilentlyContinue)
+$miseExe = $null
+if (-not $miseOnPath -and $env:LOCALAPPDATA) {
+    foreach ($candidate in @(
+        (Join-Path $env:LOCALAPPDATA "mise\bin\mise.exe"),
+        (Join-Path $env:USERPROFILE ".local\bin\mise.exe")
+    )) {
+        if (Test-Path $candidate) { $miseExe = $candidate; break }
+    }
+}
+if ($env:LOCALAPPDATA) {
+    $miseShims = Join-Path $env:LOCALAPPDATA "mise\shims"
+    if ((Test-Path $miseShims) -and (($env:PATH -split ';') -notcontains $miseShims)) {
+        $env:PATH = "$miseShims;$env:PATH"
+    }
+}
+if ($miseOnPath) { mise trust $target 2>&1 | Out-Null }
+elseif ($miseExe) { & $miseExe trust $target 2>&1 | Out-Null }
+
 Push-Location $target
 try {
   # Windows PowerShell 5.1 turns a native command's stderr into a
@@ -158,7 +187,8 @@ try {
   # build steps with the preference relaxed and with stderr folded into
   # stdout, and judge them by their exit code.
   $ErrorActionPreference = "Continue"
-  mise install --locked 2>&1 | Out-Null
+  if ($miseExe -and -not $miseOnPath) { & $miseExe install --locked 2>&1 | Out-Null }
+  else { mise install --locked 2>&1 | Out-Null }
   if ($LASTEXITCODE -ne 0) { Die "mise install failed" }
   bun install --frozen-lockfile 2>&1 | Out-Null
   if ($LASTEXITCODE -ne 0) { Die "bun install failed" }
