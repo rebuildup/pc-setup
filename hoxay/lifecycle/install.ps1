@@ -7,11 +7,26 @@
 # release.
 #
 # Usage: install.ps1 [-Ref <ref>] [-Flavor electron|native|cpui] [-Native|-Electron]
+#                    [-StageOnly] [-AllowRestart] [-NoBuild]
+#   -StageOnly: clone/checkout/build/verify the release and record it as the
+#           pending update — never stop a running app, never flip the
+#           current/previous pointers or the Start Menu shortcut. This is
+#           the staging half of the user-applied update flow
+#           (rebuildup/hoxay#1606); `update.ps1 -Apply` performs the swap.
+#   -AllowRestart (or $env:HOXAY_ALLOW_RESTART=1): consent to stop and
+#           replace a running managed app. Without it, activating a
+#           release while hoxay is running is refused — agents and dev
+#           scripts must never kill the user's everyday app on their own.
+#   -NoBuild: reuse an already-built release checkout (used by
+#           update.ps1 -Apply after -StageOnly built it).
 param(
     [string]$Ref = "",
     [string]$Flavor = "",
     [switch]$Native,
-    [switch]$Electron
+    [switch]$Electron,
+    [switch]$StageOnly,
+    [switch]$AllowRestart,
+    [switch]$NoBuild
 )
 
 $ErrorActionPreference = "Stop"
@@ -39,33 +54,6 @@ New-Item -ItemType Directory -Force -Path $ReleasesDir, $LogDir | Out-Null
 
 function Log($msg) { Write-Host "[hoxay] $msg" }
 function Die($msg) { Write-Host "[hoxay] ERROR: $msg" -ForegroundColor Red; exit 1 }
-
-# The build can replace executable and DLL files in the target bundle.
-function Stop-ManagedApp {
-    param([string]$ExePath, [string]$Flavor)
-    if (-not $ExePath) { return }
-
-    $running = @(Get-HoxayProcess $ExePath)
-    if ($Flavor -eq "cpui" -and (Split-Path -Leaf $ExePath) -eq "hoxay.exe") {
-        $raw = Join-Path (Split-Path -Parent $ExePath) "hoxay-cpui.exe"
-        $running += @(Get-HoxayProcess $raw)
-    }
-    if (-not $running) { return }
-    foreach ($process in $running) {
-        Log "stopping running $($process.ProcessName) (pid $($process.Id))"
-        try { $process.CloseMainWindow() | Out-Null } catch { }
-    }
-    for ($i = 0; $i -lt 25; $i++) {
-        $running = @($running | Where-Object { -not $_.HasExited })
-        if (-not $running) { return }
-        Start-Sleep -Milliseconds 200
-    }
-    foreach ($process in $running | Where-Object { -not $_.HasExited }) {
-        Log "force stopping $($process.ProcessName) (pid $($process.Id))"
-        Stop-Process -InputObject $process -Force -ErrorAction SilentlyContinue
-    }
-    Start-Sleep -Seconds 1
-}
 
 if (-not $Ref) {
   # Stable release tags only: a prerelease tag like v1.1.0-rc.1 would fail
@@ -98,9 +86,27 @@ git -C $target checkout --quiet $Ref
 if ($LASTEXITCODE -ne 0) { Die "git checkout $Ref failed in $target" }
 $commit = (git -C $target rev-parse HEAD).Trim()
 
-$existingExe = Get-BuiltExecutable $target -Flavor $Flavor
-Stop-ManagedApp -ExePath $existingExe -Flavor $Flavor
+# The app runs from the release directory, so a running instance FROM THIS
+# release locks the executable the build replaces and electron-builder
+# fails (observed on a real Windows host: `update.ps1` over a running
+# install). Processes running from OTHER release dirs are never touched —
+# the staged-update contract (rebuildup/hoxay#1606) keeps the user's
+# running app alive; switching the selected release while one is running
+# needs explicit consent checked before the pointer flip below. The app
+# owns no herdr session — panes, agents and workspaces live in herdr.
+$managedRunning = @(Get-HoxayManagedProcesses)
+$runningHere = @($managedRunning | Where-Object {
+    $exePath = Get-HoxayProcessPath $_
+    $exePath -and $exePath.StartsWith($target, [System.StringComparison]::OrdinalIgnoreCase)
+})
+if ($runningHere.Count -gt 0) {
+    if (-not $AllowRestart -and $env:HOXAY_ALLOW_RESTART -ne "1") {
+        Die "hoxay is running from $target; refusing to stop it. Pass -AllowRestart to consent, or stage with update.ps1 and apply with update.ps1 -Apply."
+    }
+    Stop-HoxayProcesses -Processes $runningHere
+}
 
+if (-not $NoBuild) {
 Log "building $name ($commit)"
 
 # `mise install --locked` must see only the checkout's own mise.toml /
@@ -181,9 +187,22 @@ try {
   else { $env:MISE_IGNORED_CONFIG_PATHS = $prevMiseIgnored }
   $env:PATH = $prevPath
 }
+} # end if (-not $NoBuild)
 
 $exe = Get-BuiltExecutable $target -Flavor $Flavor
 if (-not $exe) { Die "no built $Flavor app under $target" }
+
+# The CPUI bundle ships `hoxay-cpui.exe`; the product presents a single
+# name (rebuildup/hoxay#1117), so normalize the executable to `hoxay.exe`
+# inside its bundle dir — same contract as the macOS hoxay.app staging.
+if ($Flavor -eq "cpui" -and (Split-Path -Leaf $exe) -eq "hoxay-cpui.exe") {
+  $normalized = Join-Path (Split-Path -Parent $exe) "hoxay.exe"
+  if (-not (Test-Path -LiteralPath $normalized)) {
+    Rename-Item -LiteralPath $exe -NewName "hoxay.exe"
+    $exe = $normalized
+    Log "normalized cpui executable to $exe"
+  }
+}
 
 # Native bundles carry a VERSION.txt `ui=` marker; a mismatch means the
 # build resolved a different backend than requested.
@@ -195,20 +214,26 @@ if ($Flavor -ne "electron") {
   if ($uiLine -ne "ui=$Flavor") { Die "built app flavor marker mismatch: expected ui=$Flavor, got '$uiLine'" }
 }
 
-# The build stages a fresh hoxay-cpui.exe even for a reinstall. Promote it
-# over the previous managed hoxay.exe after validating the bundle marker.
-if ($Flavor -eq "cpui") {
-  $bundleDir = Split-Path -Parent $exe
-  $rawExe = Join-Path $bundleDir "hoxay-cpui.exe"
-  $normalized = Join-Path $bundleDir "hoxay.exe"
-  if (-not (Test-Path -LiteralPath $rawExe -PathType Leaf)) { Die "new CPUI executable missing: $rawExe" }
-  if (Test-Path -LiteralPath $normalized) {
-    [IO.File]::Replace($rawExe, $normalized, [NullString]::Value)
-  } else {
-    Rename-Item -LiteralPath $rawExe -NewName "hoxay.exe"
-  }
-  $exe = $normalized
-  Log "normalized cpui executable to $exe"
+if ($StageOnly) {
+    # Staged update (rebuildup/hoxay#1606): the release is checked out,
+    # built and verified, but nothing running or installed is touched —
+    # no process stop beyond a same-release rebuild lock, no pointer or
+    # shortcut flip, no plugin converge. `update.ps1 -Apply` performs the
+    # swap when the user chooses "update & restart".
+    $pendingFile = Join-Path $StateDir "pending"
+    Set-Content -Path $pendingFile -Value "name=$name`ncommit=$commit`nflavor=$Flavor`n" -NoNewline
+    Log "staged $name ($commit, $Flavor) -> $target"
+    Log "the running app was not touched; apply with: update.ps1 -Apply"
+    exit 0
+}
+
+# Switching the selected release while a managed app is running is the
+# user's explicit choice only (rebuildup/hoxay#1606). The staged update
+# flow reaches this point through `update.ps1 -Apply`, which passes
+# -AllowRestart as that consent; a direct install.ps1 run needs the flag
+# (or HOXAY_ALLOW_RESTART=1) itself.
+if ($managedRunning.Count -gt 0 -and -not $AllowRestart -and $env:HOXAY_ALLOW_RESTART -ne "1") {
+    Die "hoxay is running; refusing to switch the installed release without consent. Stage with update.ps1 and apply with update.ps1 -Apply, or pass -AllowRestart."
 }
 
 $prevCurrent = if (Test-Path $CurrentFile) { (Get-Content $CurrentFile -Raw).Trim() } else { $null }
@@ -241,20 +266,6 @@ $prevFile = Join-Path $StateDir "previous"
 if ($prevCurrent -and $prevCurrent -ne $name) {
   Set-Content -Path $prevFile -Value "$prevCurrent`n" -NoNewline
 }
-# Once the new selection is committed, release the previous managed app's
-# single-instance slot. Leave it running if the new build or selection fails.
-if ($prevCurrent) {
-  $previousRelease = Get-ChildItem -LiteralPath $ReleasesDir -Directory |
-    Where-Object { $_.Name -eq $prevCurrent } | Select-Object -First 1
-  if ($previousRelease) {
-    $previousFlavor = if ($prevFlavorContent) { $prevFlavorContent } else { "electron" }
-    $previousExe = Get-BuiltExecutable $previousRelease.FullName -Flavor $previousFlavor
-    if ($previousExe -and $previousExe -ne $exe) {
-      Stop-ManagedApp -ExePath $previousExe -Flavor $previousFlavor
-    }
-  }
-}
-
 try {
   Invoke-HoxayReleasePrune -StateDir $StateDir
 } catch {
@@ -269,10 +280,10 @@ $pluginSet = Join-Path (Split-Path $Here -Parent) "runtime/pluginSet.ps1"
 if (Test-Path $pluginSet) {
   try {
     & $pluginSet
-    if ($LASTEXITCODE -ne 0) { Write-Warning "plugin converge incomplete (exit $LASTEXITCODE). Run hoxay/runtime/pluginSet.ps1" }
+    if ($LASTEXITCODE -ne 0) { Write-Warning "plugin converge incomplete (exit $LASTEXITCODE) — run hoxay/runtime/pluginSet.ps1" }
   } catch {
     Write-Warning "plugin converge failed: $($_.Exception.Message)"
   }
 } else {
-  Write-Warning "runtime/pluginSet.ps1 missing. Plugin convergence skipped."
+  Write-Warning "runtime/pluginSet.ps1 missing — plugins not converged"
 }
