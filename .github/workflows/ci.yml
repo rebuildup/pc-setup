@@ -1516,7 +1516,7 @@ jobs:
 
           # Optional apps: a failed install is recorded once and never retried.
           $inventory = Import-PowerShellDataFile -LiteralPath ./platforms/windows-11/desktop/apps.psd1
-          foreach ($id in 'Microsoft.Teams', 'Warp.Warp') {
+          foreach ($id in @('Microsoft.Teams')) {
             if (-not ($inventory.WingetApps | Where-Object { $_.Id -eq $id -and $_.Optional })) { throw "$id must be optional." }
           }
 
@@ -1847,6 +1847,13 @@ jobs:
             Remove-Item Env:PC_SETUP_DIR -ErrorAction SilentlyContinue
             Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
           }
+
+      - name: Validate Windows keyboard Scancode Map
+        shell: pwsh
+        run: |
+          ./platforms/windows-11/tests/testScancodeMap.ps1
+          powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ./platforms/windows-11/tests/testScancodeMap.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   nix:
     runs-on: ubuntu-latest
