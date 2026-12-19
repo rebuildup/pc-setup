@@ -192,18 +192,6 @@ try {
 $exe = Get-BuiltExecutable $target -Flavor $Flavor
 if (-not $exe) { Die "no built $Flavor app under $target" }
 
-# The CPUI bundle ships `hoxay-cpui.exe`; the product presents a single
-# name (rebuildup/hoxay#1117), so normalize the executable to `hoxay.exe`
-# inside its bundle dir — same contract as the macOS hoxay.app staging.
-if ($Flavor -eq "cpui" -and (Split-Path -Leaf $exe) -eq "hoxay-cpui.exe") {
-  $normalized = Join-Path (Split-Path -Parent $exe) "hoxay.exe"
-  if (-not (Test-Path -LiteralPath $normalized)) {
-    Rename-Item -LiteralPath $exe -NewName "hoxay.exe"
-    $exe = $normalized
-    Log "normalized cpui executable to $exe"
-  }
-}
-
 # Native bundles carry a VERSION.txt `ui=` marker; a mismatch means the
 # build resolved a different backend than requested.
 if ($Flavor -ne "electron") {
@@ -212,6 +200,27 @@ if ($Flavor -ne "electron") {
     Get-Content $versionFile | Where-Object { $_ -like "ui=*" } | Select-Object -First 1
   }
   if ($uiLine -ne "ui=$Flavor") { Die "built app flavor marker mismatch: expected ui=$Flavor, got '$uiLine'" }
+}
+
+# The build stages a fresh hoxay-cpui.exe even for a reinstall. Promote it
+# over the previous managed hoxay.exe after validating the bundle marker.
+# Under -NoBuild (e.g. update.ps1 -Apply after -StageOnly), promotion already
+# happened during staging so only the normalized hoxay.exe may remain.
+if ($Flavor -eq "cpui") {
+  $bundleDir = Split-Path -Parent $exe
+  $rawExe = Join-Path $bundleDir "hoxay-cpui.exe"
+  $normalized = Join-Path $bundleDir "hoxay.exe"
+  if (Test-Path -LiteralPath $rawExe -PathType Leaf) {
+    if (Test-Path -LiteralPath $normalized) {
+      [IO.File]::Replace($rawExe, $normalized, [NullString]::Value)
+    } else {
+      Rename-Item -LiteralPath $rawExe -NewName "hoxay.exe"
+    }
+    $exe = $normalized
+    Log "normalized cpui executable to $exe"
+  } elseif (-not $NoBuild) {
+    Die "new CPUI executable missing: $rawExe"
+  }
 }
 
 if ($StageOnly) {
@@ -280,10 +289,10 @@ $pluginSet = Join-Path (Split-Path $Here -Parent) "runtime/pluginSet.ps1"
 if (Test-Path $pluginSet) {
   try {
     & $pluginSet
-    if ($LASTEXITCODE -ne 0) { Write-Warning "plugin converge incomplete (exit $LASTEXITCODE) — run hoxay/runtime/pluginSet.ps1" }
+    if ($LASTEXITCODE -ne 0) { Write-Warning "plugin converge incomplete (exit $LASTEXITCODE). Run hoxay/runtime/pluginSet.ps1" }
   } catch {
     Write-Warning "plugin converge failed: $($_.Exception.Message)"
   }
 } else {
-  Write-Warning "runtime/pluginSet.ps1 missing — plugins not converged"
+  Write-Warning "runtime/pluginSet.ps1 missing. Plugin convergence skipped."
 }

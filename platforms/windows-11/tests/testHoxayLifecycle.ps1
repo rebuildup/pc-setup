@@ -36,13 +36,21 @@ function New-FakeProcess($processId, $name, $path) {
 }
 
 function Get-Process {
-    param($Name, $ErrorAction)
+    param($Name, $Id, $ErrorAction)
+    if ($null -ne $Id) {
+        return $fixture.Processes | Where-Object { $_.Id -in $Id -and -not $_.HasExited }
+    }
     $fixture.Processes | Where-Object { $_.ProcessName -in $Name -and -not $_.HasExited }
 }
 function Stop-Process {
-    param($InputObject, [switch]$Force, $ErrorAction)
-    $InputObject.Killed = $true
-    $InputObject.HasExited = $true
+    param($Id, $InputObject, [switch]$Force, $ErrorAction)
+    $targets = @()
+    if ($null -ne $InputObject) { $targets += @($InputObject) }
+    if ($null -ne $Id) { $targets += @($fixture.Processes | Where-Object { $_.Id -in $Id }) }
+    foreach ($t in $targets) {
+        $t.Killed = $true
+        $t.HasExited = $true
+    }
 }
 function Start-Sleep { param($Milliseconds, $Seconds) }
 function Start-Process($FilePath) { $fixture.Launches += $FilePath }
@@ -93,7 +101,7 @@ function Remove-LegacyHoxayShortcut($ExePath) { }
     $unreadable = New-FakeProcess 104 "hoxay" $null
     $fixture.Processes = @($selected, $legacy, $outside, $unreadable)
 
-    & $install -Ref $ref -Flavor cpui
+    & $install -Ref $ref -Flavor cpui -AllowRestart
     if ($LASTEXITCODE -ne 0 -or -not $selected.Closed -or -not $legacy.Closed -or
         -not $selected.Killed -or -not $legacy.Killed) {
         throw "The installer did not stop the two executables in the rebuilt bundle."
@@ -120,6 +128,7 @@ function Remove-LegacyHoxayShortcut($ExePath) { }
     $global:LASTEXITCODE = 0
     & $verify -Live
     if ($LASTEXITCODE -ne 0) { throw "Live verification rejected the selected executable." }
+
     $nextRef = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
     $nextRelease = Join-Path $env:HOXAY_STATE_DIR "releases/$nextRef"
     New-Item -ItemType Directory -Force -Path (Join-Path $nextRelease ".git") | Out-Null
@@ -134,12 +143,20 @@ function Remove-LegacyHoxayShortcut($ExePath) { }
         throw "A failed update disturbed the selected release."
     }
     $fixture.FailBuild = $false
+    # Staged update by default (rebuildup/hoxay#1606): builds and records pending
+    # without stopping the running app or flipping pointers.
     & $update -Ref $nextRef
+    if ($LASTEXITCODE -ne 0 -or $selected.Closed -or $selected.Killed -or
+        (Get-Content -LiteralPath $current -Raw).Trim() -ne $ref -or
+        -not (Test-Path -LiteralPath (Join-Path $env:HOXAY_STATE_DIR "pending"))) {
+        throw "A staged update disturbed the running release or missed the pending marker."
+    }
+    # Explicit -Apply performs the swap and restarts the running app.
+    & $update -Apply
     if ($LASTEXITCODE -ne 0 -or -not $selected.Closed -or -not $selected.Killed -or
         (Get-Content -LiteralPath $current -Raw).Trim() -ne $nextRef -or
-        (Get-Content -LiteralPath (Join-Path $env:HOXAY_STATE_DIR "previous") -Raw).Trim() -ne $ref -or
-        $outside.Closed -or $outside.Killed -or $unreadable.Closed -or $unreadable.Killed) {
-        throw "A successful update did not switch releases or touched an unrelated process."
+        (Get-Content -LiteralPath (Join-Path $env:HOXAY_STATE_DIR "previous") -Raw).Trim() -ne $ref) {
+        throw "Apply did not switch releases or stop the previous running app."
     }
     & (Join-Path $hoxay "lifecycle/rollback.ps1")
     if ($LASTEXITCODE -ne 0 -or (Get-Content -LiteralPath $current -Raw).Trim() -ne $ref -or
