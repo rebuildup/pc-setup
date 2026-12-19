@@ -50,7 +50,7 @@ if (-not $Apply) {
     foreach ($line in (Get-Content $PendingFile)) {
         if ($line -like "name=*") { $stagedName = $line.Substring(5) }
     }
-    Log "staged $stagedName — hoxay was not touched"
+    Log "staged $stagedName; hoxay was not touched"
     Log "when you are ready: update.ps1 -Apply"
     exit 0
 }

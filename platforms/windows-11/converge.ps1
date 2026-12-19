@@ -24,6 +24,12 @@ param(
     # (DOTFILES_REPO_URL, default below). The checkout is refused, and its link.ps1 is
     # never run, when its origin differs.
     [string]$DotfilesRepoUrl = $(if ($env:DOTFILES_REPO_URL) { $env:DOTFILES_REPO_URL } else { 'https://github.com/rebuildup/dotfiles.git' }),
+    # Contract ref the dotfiles deployment checkout must already be on.
+    # syncDotfiles.ps1 refuses any other ref instead of switching branches,
+    # so during a release freeze the operator sets DOTFILES_REF to the
+    # release branch rather than letting converge pull the deployment back
+    # to main (rebuildup/pc-setup#537).
+    [string]$DotfilesRef = $(if ($env:DOTFILES_REF) { $env:DOTFILES_REF } else { 'main' }),
     [string]$StateDir = $(if ($env:PC_SETUP_STATE_DIR) { $env:PC_SETUP_STATE_DIR } else { Join-Path (Join-Path $env:LOCALAPPDATA 'pc-setup') 'state' }),
     # WSL distro that bare `wsl` should launch. The per-distro default user is
     # owned by platforms/ubuntu-wsl/configureDistribution.sh inside the distro.
@@ -282,24 +288,24 @@ function Invoke-DotfilesSync {
             Add-Step 'dotfiles-sync' 'error' ("dotfiles origin is '" + $dotfilesOrigin + "', expected " + $DotfilesRepoUrl + '; sync and link skipped')
             return
         }
-        $fetch = Invoke-Git -Dir $DotfilesDir -GitArgs @('fetch', '--quiet', 'origin', 'main')
+        $fetch = Invoke-Git -Dir $DotfilesDir -GitArgs @('fetch', '--quiet', 'origin', $DotfilesRef)
         if ($fetch.Code -ne 0) {
-            Add-Step 'dotfiles-sync' 'error' 'fetch of dotfiles origin/main failed'
+            Add-Step 'dotfiles-sync' 'error' ('fetch of dotfiles origin/' + $DotfilesRef + ' failed')
             return
         }
         # The sync itself lives in scripts/checkout/syncDotfiles.ps1, the Windows
         # counterpart of scripts/checkout/syncDotfiles.sh, so the machine-global dotfiles
-        # checkout converges the same way on every OS. In particular the checkout
-        # is moved onto main before it is fast-forwarded: a checkout left on a
-        # release branch cannot fast-forward to origin/main and would fail on
-        # every run (rebuildup/pc-setup#283).
+        # checkout converges the same way on every OS. The checkout must already
+        # be on the contract ref: syncDotfiles.ps1 refuses linked worktrees,
+        # dirty checkouts, and unexpected refs instead of switching branches
+        # behind the operator's back (rebuildup/pc-setup#537).
         $syncScript = Join-Path (Join-Path (Join-Path $DeployDir 'scripts') 'checkout') 'syncDotfiles.ps1'
         if (-not (Test-Path -LiteralPath $syncScript)) {
             Add-Step 'dotfiles-sync' 'skipped' 'no syncDotfiles.ps1 in the deploy checkout'
             return
         }
         & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $syncScript `
-            -DotfilesDir $DotfilesDir -RepoUrl $DotfilesRepoUrl -Ref 'main' *>&1 |
+            -DotfilesDir $DotfilesDir -RepoUrl $DotfilesRepoUrl -Ref $DotfilesRef *>&1 |
             ForEach-Object { Write-Log ([string]$_) }
         $syncCode = $LASTEXITCODE
         if ($syncCode -ne 0) {
@@ -742,6 +748,47 @@ function Invoke-DevHygiene {
     }
 }
 
+# hoxay-plugin-set: converge the pinned hoxay-plugins contract on this host
+# (rebuildup/pc-setup#511). Periodic owner of plugin convergence, independent
+# of the hoxay GUI lifecycle — install.ps1 still calls pluginSet.ps1
+# best-effort, but a machine that never updates the app still converges on
+# the regular tick. pluginSet.ps1 is local-only; enabled SSH machines
+# registered in the local herdr registry are converged from the POSIX
+# lifecycle (pluginSet.sh --all). Missing herdr/bun prerequisites record a
+# skip, never a silent pass.
+function Invoke-HoxayPluginSet {
+    if (-not $script:DeployOk) {
+        Add-Step 'hoxay-plugin-set' 'skipped' 'deploy checkout not converged in this run'
+        return
+    }
+    $pluginSet = Join-Path (Join-Path (Join-Path $DeployDir 'hoxay') 'runtime') 'pluginSet.ps1'
+    if (-not (Test-Path -LiteralPath $pluginSet)) {
+        Add-Step 'hoxay-plugin-set' 'skipped' 'pluginSet.ps1 not in deploy checkout'
+        return
+    }
+    # pluginSet.ps1 needs herdr and bun; the Scheduled Task PATH has no mise
+    # shims, so the shims directory is added for this call only (same pattern
+    # as Sync-Devices).
+    $previousPath = $env:PATH
+    $env:PATH = (Join-Path $env:LOCALAPPDATA 'mise\shims') + ';' + $env:PATH
+    $out = @()
+    $code = 0
+    try {
+        $out = @(& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $pluginSet *>&1 | ForEach-Object { [string]$_ })
+        $code = $LASTEXITCODE
+    } finally {
+        $env:PATH = $previousPath
+    }
+    $out | ForEach-Object { Write-Log $_ }
+    if ($code -eq 0) {
+        Add-Step 'hoxay-plugin-set' 'ok' 'plugin set converged on local herdr'
+    } elseif (($out -join "`n") -match 'not found on PATH') {
+        Add-Step 'hoxay-plugin-set' 'skipped' 'herdr or bun not on PATH; no managed herdr plugins on this host'
+    } else {
+        Add-Step 'hoxay-plugin-set' 'error' ('plugin converge exited ' + $code + '; see ' + $script:LogFile)
+    }
+}
+
 function Invoke-Main {
     New-Item -ItemType Directory -Force -Path $script:LogDir | Out-Null
     New-Item -ItemType Directory -Force -Path $script:ConvergeDir | Out-Null
@@ -755,6 +802,7 @@ function Invoke-Main {
     Invoke-Step 'dotfiles-sync' { Invoke-DotfilesSync }
     Invoke-Step 'guard-adopt' { Invoke-GuardAdopt }
     Invoke-Step 'devices-sync' { Sync-Devices }
+    Invoke-Step 'hoxay-plugin-set' { Invoke-HoxayPluginSet }
     Invoke-Step 'verify' { Invoke-Verify }
     Invoke-Step 'dev-hygiene' { Invoke-DevHygiene }
 

@@ -150,6 +150,35 @@ $prevPath = $env:PATH
 $env:MISE_GLOBAL_CONFIG_FILE = $miseEmptyGlobal
 $env:MISE_IGNORED_CONFIG_PATHS = $ignored
 
+# Non-interactive callers (the CPUI app's in-app "Prepare update"
+# button, scheduled tasks) carry a bare PATH: no `mise` on PATH and
+# no %LOCALAPPDATA%\mise\shims, so the checkout's bun/cargo/zig cannot
+# resolve — and its mise.toml is untrusted on first sight, which makes
+# `mise install` refuse it (rebuildup/pc-setup#565). Resolve mise,
+# trust the checkout and put the shims dir on PATH for the build;
+# machines without mise keep the inherited PATH and the previous
+# behavior. A `mise` function (test doubles, user wrappers) counts as
+# resolved — bare `mise` invocations keep reaching it.
+$miseOnPath = $null -ne (Get-Command mise -ErrorAction SilentlyContinue | Select-Object -First 1) `
+    -or $null -ne (Get-Item Function:\mise -ErrorAction SilentlyContinue)
+$miseExe = $null
+if (-not $miseOnPath -and $env:LOCALAPPDATA) {
+    foreach ($candidate in @(
+        (Join-Path $env:LOCALAPPDATA "mise\bin\mise.exe"),
+        (Join-Path $env:USERPROFILE ".local\bin\mise.exe")
+    )) {
+        if (Test-Path $candidate) { $miseExe = $candidate; break }
+    }
+}
+if ($env:LOCALAPPDATA) {
+    $miseShims = Join-Path $env:LOCALAPPDATA "mise\shims"
+    if ((Test-Path $miseShims) -and (($env:PATH -split ';') -notcontains $miseShims)) {
+        $env:PATH = "$miseShims;$env:PATH"
+    }
+}
+if ($miseOnPath) { mise trust $target 2>&1 | Out-Null }
+elseif ($miseExe) { & $miseExe trust $target 2>&1 | Out-Null }
+
 Push-Location $target
 try {
   # Windows PowerShell 5.1 turns a native command's stderr into a
@@ -158,7 +187,8 @@ try {
   # build steps with the preference relaxed and with stderr folded into
   # stdout, and judge them by their exit code.
   $ErrorActionPreference = "Continue"
-  mise install --locked 2>&1 | Out-Null
+  if ($miseExe -and -not $miseOnPath) { & $miseExe install --locked 2>&1 | Out-Null }
+  else { mise install --locked 2>&1 | Out-Null }
   if ($LASTEXITCODE -ne 0) { Die "mise install failed" }
   bun install --frozen-lockfile 2>&1 | Out-Null
   if ($LASTEXITCODE -ne 0) { Die "bun install failed" }
@@ -192,18 +222,6 @@ try {
 $exe = Get-BuiltExecutable $target -Flavor $Flavor
 if (-not $exe) { Die "no built $Flavor app under $target" }
 
-# The CPUI bundle ships `hoxay-cpui.exe`; the product presents a single
-# name (rebuildup/hoxay#1117), so normalize the executable to `hoxay.exe`
-# inside its bundle dir — same contract as the macOS hoxay.app staging.
-if ($Flavor -eq "cpui" -and (Split-Path -Leaf $exe) -eq "hoxay-cpui.exe") {
-  $normalized = Join-Path (Split-Path -Parent $exe) "hoxay.exe"
-  if (-not (Test-Path -LiteralPath $normalized)) {
-    Rename-Item -LiteralPath $exe -NewName "hoxay.exe"
-    $exe = $normalized
-    Log "normalized cpui executable to $exe"
-  }
-}
-
 # Native bundles carry a VERSION.txt `ui=` marker; a mismatch means the
 # build resolved a different backend than requested.
 if ($Flavor -ne "electron") {
@@ -212,6 +230,27 @@ if ($Flavor -ne "electron") {
     Get-Content $versionFile | Where-Object { $_ -like "ui=*" } | Select-Object -First 1
   }
   if ($uiLine -ne "ui=$Flavor") { Die "built app flavor marker mismatch: expected ui=$Flavor, got '$uiLine'" }
+}
+
+# The build stages a fresh hoxay-cpui.exe even for a reinstall. Promote it
+# over the previous managed hoxay.exe after validating the bundle marker.
+# Under -NoBuild (e.g. update.ps1 -Apply after -StageOnly), promotion already
+# happened during staging so only the normalized hoxay.exe may remain.
+if ($Flavor -eq "cpui") {
+  $bundleDir = Split-Path -Parent $exe
+  $rawExe = Join-Path $bundleDir "hoxay-cpui.exe"
+  $normalized = Join-Path $bundleDir "hoxay.exe"
+  if (Test-Path -LiteralPath $rawExe -PathType Leaf) {
+    if (Test-Path -LiteralPath $normalized) {
+      [IO.File]::Replace($rawExe, $normalized, [NullString]::Value)
+    } else {
+      Rename-Item -LiteralPath $rawExe -NewName "hoxay.exe"
+    }
+    $exe = $normalized
+    Log "normalized cpui executable to $exe"
+  } elseif (-not $NoBuild) {
+    Die "new CPUI executable missing: $rawExe"
+  }
 }
 
 if ($StageOnly) {
@@ -280,10 +319,10 @@ $pluginSet = Join-Path (Split-Path $Here -Parent) "runtime/pluginSet.ps1"
 if (Test-Path $pluginSet) {
   try {
     & $pluginSet
-    if ($LASTEXITCODE -ne 0) { Write-Warning "plugin converge incomplete (exit $LASTEXITCODE) — run hoxay/runtime/pluginSet.ps1" }
+    if ($LASTEXITCODE -ne 0) { Write-Warning "plugin converge incomplete (exit $LASTEXITCODE). Run hoxay/runtime/pluginSet.ps1" }
   } catch {
     Write-Warning "plugin converge failed: $($_.Exception.Message)"
   }
 } else {
-  Write-Warning "runtime/pluginSet.ps1 missing — plugins not converged"
+  Write-Warning "runtime/pluginSet.ps1 missing. Plugin convergence skipped."
 }
