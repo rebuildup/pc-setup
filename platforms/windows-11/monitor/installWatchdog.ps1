@@ -362,6 +362,11 @@ To install only the unelevated herdr lane now, pass -UserOnly.
     New-Item -ItemType Directory -Path $stagingDir | Out-Null
     Copy-Item -LiteralPath $sourceScript -Destination (Join-Path $stagingDir 'watchdog.ps1')
     Copy-Item -LiteralPath $sourceConfig -Destination (Join-Path $stagingDir 'watchdog.psd1')
+    $silentSrc = Join-Path $PSScriptRoot 'SilentExec.cs'
+    $csc = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+    if ((Test-Path -LiteralPath $silentSrc) -and (Test-Path -LiteralPath $csc)) {
+        & $csc /nologo /target:winexe ("/out:" + (Join-Path $stagingDir 'SilentExec.exe')) $silentSrc | Out-Null
+    }
     Protect-ManagedDirectory -Path $stagingDir
     Assert-StagedDeployment -StagingDir $stagingDir
     Invoke-DeploySwitch -DeployDir $deployDir -StagingDir $stagingDir
@@ -453,10 +458,16 @@ function Register-WatchdogTask {
         [string]$Scope,
         [string]$StateDir,
         [object[]]$Triggers,
-        [object]$Principal
+        [object]$Principal,
+        [string]$SilentLauncher = ''
     )
-    $argument = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $taskScript + '" -Scope ' + $Scope + ' -StateDir "' + $StateDir + '"'
-    $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $argument
+    $psArgs = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $taskScript + '" -Scope ' + $Scope + ' -StateDir "' + $StateDir + '"'
+    if ($SilentLauncher -and (Test-Path -LiteralPath $SilentLauncher)) {
+        $action = New-ScheduledTaskAction -Execute $SilentLauncher -Argument ('powershell.exe ' + $psArgs)
+    }
+    else {
+        $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $psArgs
+    }
     Register-ScheduledTask -TaskName $Name -Action $action `
         -Trigger $Triggers -Settings $settings -Principal $Principal `
         -Description $marker -Force | Out-Null
@@ -471,9 +482,21 @@ if (-not $UserOnly) {
     Write-Host "-UserOnly: skipping $taskSystem (needs an elevated install)"
 }
 
+$userSilentExe = Join-Path $deployDir 'SilentExec.exe'
+if (-not (Test-Path -LiteralPath $userSilentExe)) {
+    $localBin = Join-Path $env:LOCALAPPDATA 'pc-setup\bin'
+    $localSilentExe = Join-Path $localBin 'SilentExec.exe'
+    $silentSrc = Join-Path $PSScriptRoot 'SilentExec.cs'
+    $csc = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+    if (-not (Test-Path -LiteralPath $localSilentExe) -and (Test-Path -LiteralPath $silentSrc) -and (Test-Path -LiteralPath $csc)) {
+        New-Item -ItemType Directory -Force -Path $localBin | Out-Null
+        & $csc /nologo /target:winexe ("/out:" + $localSilentExe) $silentSrc | Out-Null
+    }
+    if (Test-Path -LiteralPath $localSilentExe) { $userSilentExe = $localSilentExe }
+}
 $userPrincipal = New-ScheduledTaskPrincipal -UserId $userId -LogonType Interactive -RunLevel Limited
 Register-WatchdogTask -Name $taskUser -Scope 'Herdr' -StateDir $stateUserDir `
-    -Triggers @($logonTrigger, $herdrRepeatTrigger) -Principal $userPrincipal
+    -Triggers @($logonTrigger, $herdrRepeatTrigger) -Principal $userPrincipal -SilentLauncher $userSilentExe
 Write-Host "installed scheduled task $taskUser (Limited, scope Herdr, interval ${IntervalSeconds}s, state $stateUserDir)"
 
 # First-line service recovery independent of the watchdog: SCM restarts a

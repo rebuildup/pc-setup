@@ -97,7 +97,20 @@ $logDir = Join-Path (Join-Path $localRoot 'state') 'logs'
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
 
 $argument = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $ConvergeScript + '"'
-$action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $argument
+$silentBinDir = Join-Path $localRoot 'bin'
+$silentExe = Join-Path $silentBinDir 'SilentExec.exe'
+$silentSrc = Join-Path (Split-Path -Parent $ConvergeScript) 'monitor\SilentExec.cs'
+$csc = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+if (-not (Test-Path -LiteralPath $silentExe) -and (Test-Path -LiteralPath $silentSrc) -and (Test-Path -LiteralPath $csc)) {
+    New-Item -ItemType Directory -Force -Path $silentBinDir | Out-Null
+    & $csc /nologo /target:winexe ("/out:" + $silentExe) $silentSrc | Out-Null
+}
+if (Test-Path -LiteralPath $silentExe) {
+    $action = New-ScheduledTaskAction -Execute $silentExe -Argument ('powershell.exe ' + $argument)
+}
+else {
+    $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $argument
+}
 
 # AtLogOn gives a run per logon; the repetition trigger gives the periodic runs.
 $logonTrigger = New-ScheduledTaskTrigger -AtLogOn -User $userId

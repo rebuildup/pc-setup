@@ -313,15 +313,11 @@ if ($runInteractive) {
     # Infisical login (if needed) + Tailscale node enrollment + Serve 2222/2223.
     Invoke-OptionalPhase -Label 'Configuring Tailscale via Infisical' -ScriptPath (Join-Path $applyDir 'platforms\windows-11\setup-tailscale.ps1')
 
-    # Single UAC elevation for OpenSSH Server capability, HKLM Scancode Map
-    # (Onishi + F1/CapsLock), and SYSTEM/User recovery watchdog tasks.
-    Invoke-OptionalPhase -Label 'Applying elevated Windows settings (OpenSSH Server + Scancode Map + Watchdog)' `
+    # Single UAC elevation for Session-0 OpenSSH Server (:22), WSL2/Ubuntu,
+    # HKLM Scancode Map (Onishi + F1/CapsLock), and Watchdog tasks.
+    Invoke-OptionalPhase -Label 'Applying elevated Windows settings (Session-0 OpenSSH + WSL + Scancode Map + Watchdog)' `
         -ScriptPath (Join-Path $applyDir 'platforms\windows-11\monitor\applyElevated.ps1') `
         -Arguments @('-Elevate')
-
-    # User-level herdr SSH listener (binds Tailscale IPv4:22222; requires sshd.exe
-    # ensured by applyElevated.ps1 above).
-    Invoke-OptionalPhase -Label 'Installing herdr SSH listener' -ScriptPath (Join-Path $applyDir 'platforms\windows-11\ssh\install-listener.ps1')
 
     # Final read-only verification report.
     Invoke-OptionalPhase -Label 'Verifying Windows 11 setup' -ScriptPath (Join-Path $applyDir 'platforms\windows-11\verify.ps1')

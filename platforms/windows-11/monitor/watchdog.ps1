@@ -1247,7 +1247,7 @@ function Resolve-HerdrExe {
     # `mise which herdr`, then the installs tree; PATH/shim is the last resort.
     $mise = Get-Command mise -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($mise) {
-        $resolved = & mise.Source which herdr 2>$null
+        $resolved = & $mise.Source which herdr 2>$null
         if ($LASTEXITCODE -eq 0 -and $resolved -and (Test-Path -LiteralPath $resolved) -and ($resolved -notmatch '\\mise\\shims\\')) {
             return [string]$resolved
         }
