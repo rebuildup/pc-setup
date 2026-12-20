@@ -535,6 +535,22 @@ $(apps_with_bundle_id "$APPS_DIR")
 EOF
 }
 
+# Print the commit the installed managed app reports (`<exe> --version`
+# JSON `commit` field — the cpui binary does; other backends print
+# nothing and the caller decides whether that is acceptable). Probing
+# the exe path of the installed app ties the identity to the managed
+# install, not to whatever binary happens to be on PATH
+# (rebuildup/pc-setup#570 audit). $1 = state dir.
+managed_running_commit() {
+  local app exe out
+  app="$(head -n1 "$1/current_app" 2>/dev/null || true)"
+  [[ -n "$app" && -d "$app" ]] || return 0
+  exe="$(app_executable_path "$app")"
+  [[ -n "$exe" && -x "$exe" ]] || return 0
+  out="$("$exe" --version 2>/dev/null | head -c 4096 || true)"
+  printf '%s' "$out" | sed -n 's/.*"commit"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n1
+}
+
 # Die when a managed app is running and no restart consent was given.
 # $1 = the caller's allow_restart flag.
 require_restart_consent() { # $1 = allow_restart flag
@@ -563,6 +579,15 @@ activate_hoxay_release() { # $1 = release name, $2 = release checkout, $3 = flav
 
   dst="$APPS_DIR/$(staged_app_name "$built")"
   quit_running_apps
+  # Fail closed before replacing anything: every managed exe path must be
+  # confirmed stopped. quit_running_app already dies per-app, but a
+  # process that re-spawned or was missed by the per-app pgrep must not
+  # reach the swap — the relaunch would then activate the stale instance
+  # and the user would silently stay on the old version
+  # (rebuildup/pc-setup#570 audit).
+  if [[ -n "$(running_managed_apps)" ]]; then
+    die "a managed hoxay process is still running after quit; refusing to replace the install"
+  fi
   stage_app "$built" "$dst"
   register_active_app "$dst"
   # The in-checkout build output is an artifact, never a launch candidate:

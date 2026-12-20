@@ -187,8 +187,14 @@ done
 
 # --- HOXAY_EXPECT_RESTART: launch.sh verifies a new process started ---------
 # update.sh --apply sets this after quitting the old instance; `open` can
-# activate a stale survivor instead, so launch.sh diffs the exe-path pid
-# set and warns when nothing new appears (rebuildup/pc-setup#570).
+# activate a stale survivor instead. launch.sh diffs the exe-path pid set,
+# SIGTERMs stale pids on the managed exe path, retries `open` once, and
+# exits non-zero when no new process can be confirmed — a warning is not
+# a successful update (rebuildup/pc-setup#570 audit).
+#
+# pgrep call order: 1 pre-scan, then up to 40 find_new_pid polls, 1 stale
+# scan, then up to 40 retry polls. `kill`/`kill -0` are real, so the fake
+# pids are always confirmed dead and the retry always runs.
 
 launch_env=(
   env "PATH=$stub_bin:$PATH"
@@ -208,23 +214,55 @@ else
   bad "HOXAY_EXPECT_RESTART did not log new pid (got: $(cat "$tmp/launch-restart-ok.log"))"
 fi
 
-# Case 2: only the pre-existing pid remains -> WARN about the stale instance.
-printf '111\n111\n111\n' >"$tmp/pgrep.scenario"
+# Case 2: stale pid survives, retry finds a new pid -> success after retry.
+# pgrep answers: pre=111, polls=111 (x40), stale-scan=111, retry polls=222.
+{ for _ in $(seq 1 42); do printf '111\n'; done; printf '222\n'; } \
+  >"$tmp/pgrep.scenario"
 : >"$tmp/pgrep.n"
+: >"$tmp/open.calls"
 "${launch_env[@]}" HOXAY_EXPECT_RESTART=1 \
-  bash "$repo_root/hoxay/runtime/launch.sh" >"$tmp/launch-restart-stale.log" 2>&1
-if grep -q 'WARN: no new' "$tmp/launch-restart-stale.log"; then
-  good "HOXAY_EXPECT_RESTART warns when no new process appears"
+  bash "$repo_root/hoxay/runtime/launch.sh" >"$tmp/launch-restart-retry.log" 2>&1
+if grep -q 'pid 222' "$tmp/launch-restart-retry.log" \
+  && grep -q 'WARN: stale' "$tmp/launch-restart-retry.log" \
+  && [[ "$(wc -l <"$tmp/open.calls" | tr -d ' ')" -ge 2 ]]; then
+  good "HOXAY_EXPECT_RESTART kills stale pid and retries open"
 else
-  bad "HOXAY_EXPECT_RESTART missed stale-instance warning (got: $(cat "$tmp/launch-restart-stale.log"))"
+  bad "HOXAY_EXPECT_RESTART retry path failed (got: $(cat "$tmp/launch-restart-retry.log"))"
 fi
 
-# update.sh --apply must actually set the flag when it relaunches.
-if grep -q 'HOXAY_EXPECT_RESTART=1' "$repo_root/hoxay/lifecycle/update.sh"; then
-  good "update.sh --apply sets HOXAY_EXPECT_RESTART"
+# Case 3: stale pid survives and no new pid ever appears -> hard failure.
+{ for _ in $(seq 1 42); do printf '111\n'; done; printf '\n'; } \
+  >"$tmp/pgrep.scenario"
+: >"$tmp/pgrep.n"
+set +e
+"${launch_env[@]}" HOXAY_EXPECT_RESTART=1 \
+  bash "$repo_root/hoxay/runtime/launch.sh" >"$tmp/launch-restart-fail.log" 2>&1
+rc=$?
+set -e
+if [[ $rc -ne 0 ]] && grep -q 'relaunch verification failed' "$tmp/launch-restart-fail.log"; then
+  good "HOXAY_EXPECT_RESTART exits non-zero when relaunch cannot be verified"
 else
-  bad "update.sh --apply does not set HOXAY_EXPECT_RESTART"
+  bad "HOXAY_EXPECT_RESTART did not fail closed (rc=$rc, got: $(cat "$tmp/launch-restart-fail.log"))"
 fi
+
+# update.sh --apply must actually set the flag when it relaunches, and its
+# failure must propagate: no warn-only success path may remain.
+if grep -q 'HOXAY_EXPECT_RESTART=1' "$repo_root/hoxay/lifecycle/update.sh" \
+  && ! grep -q 'WARN: relaunch failed' "$repo_root/hoxay/lifecycle/update.sh"; then
+  good "update.sh --apply sets HOXAY_EXPECT_RESTART and propagates launch failure"
+else
+  bad "update.sh --apply lost the fail-closed relaunch contract"
+fi
+
+# The apply result marker and the running-identity check are part of the
+# contract: success is only recorded after verification passes.
+for want in 'apply-result' 'managed_running_commit' 'write_apply_result ok'; do
+  if grep -q "$want" "$repo_root/hoxay/lifecycle/update.sh"; then
+    good "update.sh --apply contains: $want"
+  else
+    bad "update.sh --apply missing: $want"
+  fi
+done
 
 if [[ $failures -eq 0 ]]; then
   note "testIsolatedInstall: all checks passed"

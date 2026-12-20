@@ -75,16 +75,52 @@ if [[ "$apply" == "1" ]]; then
   was_running=0
   [[ -n "$(running_managed_apps)" ]] && was_running=1
 
+  apply_result="$STATE_DIR/apply-result"
+  write_apply_result() { # $1 = ok|failed, $2 = detail
+    {
+      printf 'status=%s\n' "$1"
+      printf 'name=%s\n' "$pending_name"
+      printf 'commit=%s\n' "$pending_commit"
+      printf 'at=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+      printf 'detail=%s\n' "$2"
+    } > "$apply_result"
+  }
+
   # --apply is the explicit consent to quit and replace the running app.
-  activate_hoxay_release "$pending_name" "$release_dir" "$pending_flavor" "$pending_commit"
+  # activate_hoxay_release fails closed before replacing anything when a
+  # managed process cannot be confirmed stopped (rebuildup/pc-setup#570).
+  # The subshell keeps its `die` from bypassing the failure marker below;
+  # all state changes it makes are file side effects and survive.
+  if ! ( activate_hoxay_release "$pending_name" "$release_dir" "$pending_flavor" "$pending_commit" ); then
+    write_apply_result failed "activate failed before relaunch"
+    die "apply failed; the previous install was left untouched — see log above"
+  fi
 
   if [[ "$was_running" == "1" ]]; then
-    # HOXAY_EXPECT_RESTART tells launch.sh to verify a new process actually
-    # started: `open` can activate a stale instance that survived quit,
-    # leaving the user silently on the old version (rebuildup/pc-setup#570).
-    HOXAY_EXPECT_RESTART=1 "$HERE/../runtime/launch.sh" \
-      || log "WARN: relaunch failed; start hoxay manually"
+    # HOXAY_EXPECT_RESTART makes launch.sh verify a NEW process on the
+    # managed exe path actually started (with one stale-instance retry);
+    # it exits non-zero when the staged version cannot be confirmed
+    # running. Apply is only a success when that verification passes —
+    # a warning is not a successful update (rebuildup/pc-setup#570 audit).
+    if ! HOXAY_EXPECT_RESTART=1 "$HERE/../runtime/launch.sh"; then
+      write_apply_result failed "relaunch verification failed; staged version did not start"
+      die "apply failed: the new version is installed but did not start — roll back with: $HERE/rollback.sh --allow-restart"
+    fi
+    # Running-identity check: the new process must be the expected
+    # commit, not merely any new pid on the managed exe path. The Rust
+    # backends (native/cpui) report their commit via `<exe> --version`;
+    # the electron bundle has no such probe, so the check applies only
+    # where an identity can actually be verified.
+    expected_commit="$pending_commit"
+    if [[ "$expected_commit" != "unknown" && "$pending_flavor" != "electron" ]]; then
+      running_commit="$(managed_running_commit "$STATE_DIR" || true)"
+      if [[ "$running_commit" != "$expected_commit" ]]; then
+        write_apply_result failed "running identity '${running_commit:-unreported}' != expected $expected_commit"
+        die "apply failed: running app reports commit '${running_commit:-unreported}', expected $expected_commit — roll back with: $HERE/rollback.sh --allow-restart"
+      fi
+    fi
   fi
+  write_apply_result ok "applied and verified"
   rollback_hint="$HERE/rollback.sh"
   [[ "$was_running" == "1" ]] && rollback_hint="$rollback_hint --allow-restart"
   log "applied $pending_name; roll back with: $rollback_hint"
