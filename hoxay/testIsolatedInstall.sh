@@ -114,6 +114,23 @@ exit 0
 EOF
 chmod +x "$stub_bin/open"
 
+# PlistBuddy is a fixed macOS path; non-macOS CI injects this stand-in via
+# PLISTBUDDY. It answers `-c "Print <key>" <plist>` for the flat plist
+# make_app writes.
+cat >"$tmp/plistbuddy" <<'EOF'
+#!/usr/bin/env bash
+key="" plist=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -c) shift; key="${1#Print }" ;;
+    *) plist="$1" ;;
+  esac
+  shift
+done
+sed -n "s:.*<key>$key</key><string>\([^<]*\)</string>.*:\1:p" "$plist" | head -1
+EOF
+chmod +x "$tmp/plistbuddy"
+
 launch_state="$tmp/launch-state"
 launch_apps="$tmp/launch-apps"
 mkdir -p "$launch_state" "$launch_apps"
@@ -124,6 +141,7 @@ make_app "$launch_apps/hoxay.app" "com.github.rebuildup.herdr-t3.cpui"
 : >"$tmp/open.calls"
 
 PATH="$stub_bin:$PATH" \
+  PLISTBUDDY="$tmp/plistbuddy" \
   HOXAY_STATE_DIR="$launch_state" HOXAY_APPS_DIR="$launch_apps" \
   HERDR_T3_CONFIG_DIR="$tmp/hoxay-config" \
   HERDR_SOCKET="$tmp/herdr.sock" \

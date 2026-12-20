@@ -161,14 +161,20 @@ migrate_legacy_state_dir() {
   log "state dir renamed: $legacy -> $current"
 }
 
+# PlistBuddy lives at a fixed macOS path; tests on non-macOS hosts inject a
+# stub through PLISTBUDDY.
+plistbuddy() {
+  "${PLISTBUDDY:-/usr/libexec/PlistBuddy}" "$@"
+}
+
 # Print the CFBundleIdentifier of an app bundle (empty when unreadable).
 bundle_id_of() { # $1 = .app path
-  /usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$1/Contents/Info.plist" 2>/dev/null || true
+  plistbuddy -c "Print CFBundleIdentifier" "$1/Contents/Info.plist" 2>/dev/null || true
 }
 
 # Print the CFBundleExecutable of an app bundle (empty when unreadable).
 bundle_executable_of() { # $1 = .app path
-  /usr/libexec/PlistBuddy -c "Print CFBundleExecutable" "$1/Contents/Info.plist" 2>/dev/null || true
+  plistbuddy -c "Print CFBundleExecutable" "$1/Contents/Info.plist" 2>/dev/null || true
 }
 
 # Print the path of the app's executable inside the bundle (empty when the
