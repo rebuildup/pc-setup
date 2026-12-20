@@ -245,6 +245,63 @@ else
   bad "HOXAY_EXPECT_RESTART did not fail closed (rc=$rc, got: $(cat "$tmp/launch-restart-fail.log"))"
 fi
 
+# --- ancestor-instance detection ---------------------------------------------
+# `update.sh --apply` is always a descendant of the app it replaces, and
+# macOS pgrep cannot see the caller's own ancestor chain — without the
+# ps-based parent walk, was_running/quit would silently no-op on every
+# GUI apply (rebuildup/pc-setup#570 audit). Simulate the app as an
+# ancestor whose argv[0] is the managed exe path; real pgrep (no stub)
+# must not be what detects it.
+
+anc_apps="$tmp/anc-apps"
+mkdir -p "$anc_apps"
+make_app "$anc_apps/hoxay.app" "com.github.rebuildup.herdr-t3.cpui"
+anc_exe="$anc_apps/hoxay.app/Contents/MacOS/hoxay"
+
+cat >"$tmp/ancestor-child.sh" <<EOF
+#!/usr/bin/env bash
+. "$repo_root/hoxay/state.sh"
+APPS_DIR="$anc_apps"
+echo "APPS:[\$(running_managed_apps)]"
+echo "PID:[\$(ancestor_pid_of_exe "$anc_exe")]"
+EOF
+chmod +x "$tmp/ancestor-child.sh"
+
+anc_out="$tmp/ancestor.out"
+# The fake app must be a real ancestor, not the script process itself:
+# argv[0] is set on an intermediate bash that spawns the child script
+# (`; exit 0` keeps bash from tail-exec collapsing the chain).
+PLISTBUDDY="$tmp/plistbuddy" \
+  bash -c "exec -a '$anc_exe' bash -c 'bash \"$tmp/ancestor-child.sh\"; exit 0'" \
+  >"$anc_out" 2>&1 &
+anc_pid=$!
+wait $anc_pid || true
+anc_apps_out="$(sed -n 's/^APPS:\[\(.*\)\]$/\1/p' "$anc_out")"
+anc_pid_out="$(sed -n 's/^PID:\[\(.*\)\]$/\1/p' "$anc_out")"
+if [[ "$anc_apps_out" == "$anc_apps/hoxay.app" && "$anc_pid_out" == "$anc_pid" ]]; then
+  good "ancestor-managed app detected without pgrep visibility"
+else
+  bad "ancestor detection failed (apps='$anc_apps_out' pid='$anc_pid_out' want pid=$anc_pid)"
+fi
+
+# A non-matching ancestor must not be reported.
+cat >"$tmp/ancestor-child-neg.sh" <<EOF
+#!/usr/bin/env bash
+. "$repo_root/hoxay/state.sh"
+APPS_DIR="$anc_apps"
+echo "APPS:[\$(running_managed_apps)]"
+echo "PID:[\$(ancestor_pid_of_exe "$anc_exe")]"
+EOF
+PLISTBUDDY="$tmp/plistbuddy" \
+  bash -c "exec -a /usr/bin/true bash -c 'bash \"$tmp/ancestor-child-neg.sh\"; exit 0'" \
+  >"$tmp/ancestor-neg.out" 2>&1
+if [[ "$(cat "$tmp/ancestor-neg.out")" == 'APPS:[]
+PID:[]' ]]; then
+  good "non-matching ancestor not reported"
+else
+  bad "non-matching ancestor reported: $(cat "$tmp/ancestor-neg.out")"
+fi
+
 # update.sh --apply must actually set the flag when it relaunches, and its
 # failure must propagate: no warn-only success path may remain.
 if grep -q 'HOXAY_EXPECT_RESTART=1' "$repo_root/hoxay/lifecycle/update.sh" \
