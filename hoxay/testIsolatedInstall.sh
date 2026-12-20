@@ -262,8 +262,8 @@ cat >"$tmp/ancestor-child.sh" <<EOF
 #!/usr/bin/env bash
 . "$repo_root/hoxay/state.sh"
 APPS_DIR="$anc_apps"
-running_managed_apps
-ancestor_pid_of_exe "$anc_exe"
+echo "APPS:[\$(running_managed_apps)]"
+echo "PID:[\$(ancestor_pid_of_exe "$anc_exe")]"
 EOF
 chmod +x "$tmp/ancestor-child.sh"
 
@@ -271,12 +271,13 @@ anc_out="$tmp/ancestor.out"
 # The fake app must be a real ancestor, not the script process itself:
 # argv[0] is set on an intermediate bash that spawns the child script
 # (`; exit 0` keeps bash from tail-exec collapsing the chain).
-bash -c "exec -a '$anc_exe' bash -c 'bash \"$tmp/ancestor-child.sh\"; exit 0'" \
+PLISTBUDDY="$tmp/plistbuddy" \
+  bash -c "exec -a '$anc_exe' bash -c 'bash \"$tmp/ancestor-child.sh\"; exit 0'" \
   >"$anc_out" 2>&1 &
 anc_pid=$!
 wait $anc_pid || true
-anc_apps_out="$(sed -n '1p' "$anc_out")"
-anc_pid_out="$(sed -n '2p' "$anc_out")"
+anc_apps_out="$(sed -n 's/^APPS:\[\(.*\)\]$/\1/p' "$anc_out")"
+anc_pid_out="$(sed -n 's/^PID:\[\(.*\)\]$/\1/p' "$anc_out")"
 if [[ "$anc_apps_out" == "$anc_apps/hoxay.app" && "$anc_pid_out" == "$anc_pid" ]]; then
   good "ancestor-managed app detected without pgrep visibility"
 else
@@ -288,12 +289,14 @@ cat >"$tmp/ancestor-child-neg.sh" <<EOF
 #!/usr/bin/env bash
 . "$repo_root/hoxay/state.sh"
 APPS_DIR="$anc_apps"
-running_managed_apps
-ancestor_pid_of_exe "$anc_exe"
+echo "APPS:[\$(running_managed_apps)]"
+echo "PID:[\$(ancestor_pid_of_exe "$anc_exe")]"
 EOF
-bash -c "exec -a /usr/bin/true bash -c 'bash \"$tmp/ancestor-child-neg.sh\"; exit 0'" \
+PLISTBUDDY="$tmp/plistbuddy" \
+  bash -c "exec -a /usr/bin/true bash -c 'bash \"$tmp/ancestor-child-neg.sh\"; exit 0'" \
   >"$tmp/ancestor-neg.out" 2>&1
-if [[ ! -s "$tmp/ancestor-neg.out" ]]; then
+if [[ "$(cat "$tmp/ancestor-neg.out")" == 'APPS:[]
+PID:[]' ]]; then
   good "non-matching ancestor not reported"
 else
   bad "non-matching ancestor reported: $(cat "$tmp/ancestor-neg.out")"
