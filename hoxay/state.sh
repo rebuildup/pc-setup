@@ -448,12 +448,13 @@ register_active_app() { # $1 = active .app path
 # Quit a running app before its bundle is replaced. The app owns no herdr
 # session, pane or agent: those keep running inside herdr.
 quit_running_app() { # $1 = .app path
-  local exe_path
+  local exe_path anc_pid
   exe_path="$(app_executable_path "$1")"
   if [[ -z "$exe_path" ]]; then
     return 0
   fi
-  if ! pgrep -f "$exe_path" >/dev/null 2>&1; then
+  anc_pid="$(ancestor_pid_of_exe "$exe_path" || true)"
+  if ! pgrep -f "$exe_path" >/dev/null 2>&1 && [[ -z "$anc_pid" ]]; then
     return 0
   fi
   log "quitting running $(basename "$1") before replacing it"
@@ -471,17 +472,28 @@ quit_running_app() { # $1 = .app path
       osascript -e "tell application id \"$bid\" to quit" >/dev/null 2>&1 || true
     fi
   fi
+  # pgrep cannot see the ancestor instance `update.sh --apply` descends
+  # from, so liveness is tracked through the pid walk as well.
+  app_exe_still_running() { # $1 = exe path, $2 = ancestor pid (may be empty)
+    pgrep -f "$1" >/dev/null 2>&1 && return 0
+    [[ -n "$2" ]] && kill -0 "$2" 2>/dev/null && return 0
+    return 1
+  }
   local _
   for _ in $(seq 1 25); do
-    if ! pgrep -f "$exe_path" >/dev/null 2>&1; then
+    if ! app_exe_still_running "$exe_path" "$anc_pid"; then
       return 0
     fi
     sleep 0.2
   done
-  # Graceful quit failed; SIGTERM is safe for the same reason.
+  # Graceful quit failed; SIGTERM is safe for the same reason. The
+  # ancestor pid is signalled directly because pkill -f cannot reach it.
   pkill -f "$exe_path" || true
+  if [[ -n "$anc_pid" ]]; then
+    kill "$anc_pid" 2>/dev/null || true
+  fi
   for _ in $(seq 1 25); do
-    if ! pgrep -f "$exe_path" >/dev/null 2>&1; then
+    if ! app_exe_still_running "$exe_path" "$anc_pid"; then
       return 0
     fi
     sleep 0.2
@@ -518,6 +530,31 @@ restart_consent_granted() { # $1 = script-local allow_restart flag ("1"/"")
   [[ "$1" == "1" || "${HOXAY_ALLOW_RESTART:-}" == "1" ]]
 }
 
+# Print the pid of the nearest ancestor process whose command path
+# equals $1, or nothing. `update.sh --apply` always runs as a descendant
+# of the app it is asked to replace, and macOS pgrep/pkill cannot see
+# the caller's own ancestor chain — so the running app is invisible to
+# every pgrep-based probe and a GUI "Update & restart" would report
+# success without ever quitting or relaunching it
+# (rebuildup/pc-setup#570 audit). `ps` does see ancestors, so the parent
+# chain is walked explicitly.
+ancestor_pid_of_exe() { # $1 = executable path
+  local pid="$PPID" ppid cmdline
+  while [[ "$pid" =~ ^[0-9]+$ && "$pid" -gt 1 ]]; do
+    # `command` carries argv[0] whole (`comm` truncates to ~16 chars);
+    # match it as a prefix so appended arguments still compare equal.
+    cmdline="$(ps -o command= -p "$pid" 2>/dev/null | head -n1)"
+    if [[ "$cmdline" == "$1" || "$cmdline" == "$1 "* ]]; then
+      printf '%s\n' "$pid"
+      return 0
+    fi
+    ppid="$(ps -o ppid= -p "$pid" 2>/dev/null | tr -d '[:space:]')"
+    [[ "$ppid" =~ ^[0-9]+$ && "$ppid" -gt 0 && "$ppid" != "$pid" ]] || break
+    pid="$ppid"
+  done
+  return 1
+}
+
 # Print every managed app in the apps dir whose executable is currently
 # running (one path per line). $APPS_DIR must be set by the caller, same
 # contract as quit_running_apps.
@@ -527,7 +564,8 @@ running_managed_apps() {
     [[ -n "$app" ]] || continue
     exe="$(app_executable_path "$app")"
     [[ -n "$exe" ]] || continue
-    if pgrep -f "$exe" >/dev/null 2>&1; then
+    if pgrep -f "$exe" >/dev/null 2>&1 \
+      || [[ -n "$(ancestor_pid_of_exe "$exe" || true)" ]]; then
       printf '%s\n' "$app"
     fi
   done <<EOF
