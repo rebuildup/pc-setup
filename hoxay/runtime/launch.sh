@@ -54,5 +54,38 @@ for var in HOXAY_STATE_DIR HOXAY_APPS_DIR HERDR_T3_CONFIG_DIR HERDR_SOCKET; do
   fi
 done
 
+# update.sh --apply sets HOXAY_EXPECT_RESTART after quitting the previous
+# instance. `open` on a still-running old process activates it instead of
+# starting the staged bundle — silently leaving the user on the old version
+# (observed during rebuildup/hoxay#1617 E2E). Verify a new pid appears; the
+# pid-set difference cannot tell a stale instance apart from a fresh one by
+# path alone, so this only warns and never kills.
+verify_restart="${HOXAY_EXPECT_RESTART:-}"
+exe_path=""
+pre_pids=""
+if [[ "$verify_restart" == "1" ]]; then
+  exe_path="$(app_executable_path "$app")"
+  pre_pids="$(pgrep -f "$exe_path" | tr '\n' ' ' || true)"
+fi
+
 open "${open_env[@]+"${open_env[@]}"}" "$app"
-log "launched $name ($app)"
+
+if [[ "$verify_restart" == "1" && -n "$exe_path" ]]; then
+  new_pid=""
+  for _ in $(seq 1 40); do
+    for pid in $(pgrep -f "$exe_path" || true); do
+      case " $pre_pids " in
+        *" $pid "*) ;;
+        *) new_pid="$pid"; break 2 ;;
+      esac
+    done
+    sleep 0.25
+  done
+  if [[ -n "$new_pid" ]]; then
+    log "launched $name ($app) pid $new_pid"
+  else
+    log "WARN: no new $name process appeared after open; a previous instance may still be running — the staged version may not have started"
+  fi
+else
+  log "launched $name ($app)"
+fi

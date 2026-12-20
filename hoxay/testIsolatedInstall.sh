@@ -114,6 +114,30 @@ exit 0
 EOF
 chmod +x "$stub_bin/open"
 
+# pgrep/sleep stubs drive the HOXAY_EXPECT_RESTART verification in
+# launch.sh deterministically: pgrep.scenario holds one answer per call
+# (the last line repeats once exhausted), pgrep.n counts invocations.
+cat >"$stub_bin/pgrep" <<EOF
+#!/usr/bin/env bash
+n_file="$tmp/pgrep.n"
+n=0
+[[ -f "\$n_file" ]] && n=\$(cat "\$n_file")
+n=\$((n+1))
+echo "\$n" >"\$n_file"
+total=\$(wc -l <"$tmp/pgrep.scenario" | tr -d ' ')
+if [[ "\$n" -le "\$total" ]]; then
+  sed -n "\${n}p" "$tmp/pgrep.scenario"
+else
+  tail -n 1 "$tmp/pgrep.scenario"
+fi
+exit 0
+EOF
+cat >"$stub_bin/sleep" <<'EOF'
+#!/usr/bin/env bash
+exit 0
+EOF
+chmod +x "$stub_bin/pgrep" "$stub_bin/sleep"
+
 # PlistBuddy is a fixed macOS path; non-macOS CI injects this stand-in via
 # PLISTBUDDY. It answers `-c "Print <key>" <plist>` for the flat plist
 # make_app writes.
@@ -160,6 +184,47 @@ for want in \
     bad "launch.sh open args missing: $want (got: $open_call)"
   fi
 done
+
+# --- HOXAY_EXPECT_RESTART: launch.sh verifies a new process started ---------
+# update.sh --apply sets this after quitting the old instance; `open` can
+# activate a stale survivor instead, so launch.sh diffs the exe-path pid
+# set and warns when nothing new appears (rebuildup/pc-setup#570).
+
+launch_env=(
+  env "PATH=$stub_bin:$PATH"
+  "PLISTBUDDY=$tmp/plistbuddy"
+  "HOXAY_STATE_DIR=$launch_state" "HOXAY_APPS_DIR=$launch_apps"
+  "HERDR_T3_CONFIG_DIR=$tmp/hoxay-config" "HERDR_SOCKET=$tmp/herdr.sock"
+)
+
+# Case 1: a new pid appears after open -> clean launch logged.
+printf '111\n111 222\n' >"$tmp/pgrep.scenario"
+: >"$tmp/pgrep.n"
+"${launch_env[@]}" HOXAY_EXPECT_RESTART=1 \
+  bash "$repo_root/hoxay/runtime/launch.sh" >"$tmp/launch-restart-ok.log" 2>&1
+if grep -q 'pid 222' "$tmp/launch-restart-ok.log"; then
+  good "HOXAY_EXPECT_RESTART logs the new pid"
+else
+  bad "HOXAY_EXPECT_RESTART did not log new pid (got: $(cat "$tmp/launch-restart-ok.log"))"
+fi
+
+# Case 2: only the pre-existing pid remains -> WARN about the stale instance.
+printf '111\n111\n111\n' >"$tmp/pgrep.scenario"
+: >"$tmp/pgrep.n"
+"${launch_env[@]}" HOXAY_EXPECT_RESTART=1 \
+  bash "$repo_root/hoxay/runtime/launch.sh" >"$tmp/launch-restart-stale.log" 2>&1
+if grep -q 'WARN: no new' "$tmp/launch-restart-stale.log"; then
+  good "HOXAY_EXPECT_RESTART warns when no new process appears"
+else
+  bad "HOXAY_EXPECT_RESTART missed stale-instance warning (got: $(cat "$tmp/launch-restart-stale.log"))"
+fi
+
+# update.sh --apply must actually set the flag when it relaunches.
+if grep -q 'HOXAY_EXPECT_RESTART=1' "$repo_root/hoxay/lifecycle/update.sh"; then
+  good "update.sh --apply sets HOXAY_EXPECT_RESTART"
+else
+  bad "update.sh --apply does not set HOXAY_EXPECT_RESTART"
+fi
 
 if [[ $failures -eq 0 ]]; then
   note "testIsolatedInstall: all checks passed"

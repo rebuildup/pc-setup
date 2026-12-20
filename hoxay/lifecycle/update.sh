@@ -79,7 +79,10 @@ if [[ "$apply" == "1" ]]; then
   activate_hoxay_release "$pending_name" "$release_dir" "$pending_flavor" "$pending_commit"
 
   if [[ "$was_running" == "1" ]]; then
-    "$HERE/../runtime/launch.sh" \
+    # HOXAY_EXPECT_RESTART tells launch.sh to verify a new process actually
+    # started: `open` can activate a stale instance that survived quit,
+    # leaving the user silently on the old version (rebuildup/pc-setup#570).
+    HOXAY_EXPECT_RESTART=1 "$HERE/../runtime/launch.sh" \
       || log "WARN: relaunch failed; start hoxay manually"
   fi
   rollback_hint="$HERE/rollback.sh"
