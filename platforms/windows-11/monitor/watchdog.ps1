@@ -30,6 +30,14 @@ param(
 $ErrorActionPreference = 'Continue'
 Set-StrictMode -Version 2.0
 
+# Windows PowerShell 5.1 launched from a PowerShell 7 session inherits pwsh's
+# PSModulePath, hiding Import-PowerShellDataFile. Kept inline because this
+# script is deployed standalone into %ProgramData%\pc-setup\watchdog.
+if ($PSVersionTable.PSVersion.Major -lt 7) {
+    $machineModulePath = [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')
+    if ($machineModulePath) { $env:PSModulePath = $machineModulePath }
+}
+
 # Windows PowerShell 5.1 does not populate $PSScriptRoot while the param block
 # is evaluated (rebuildup/pc-setup#293); resolve script-relative defaults here.
 if (-not $ConfigPath) {
@@ -1239,7 +1247,7 @@ function Resolve-HerdrExe {
     # `mise which herdr`, then the installs tree; PATH/shim is the last resort.
     $mise = Get-Command mise -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($mise) {
-        $resolved = & mise.Source which herdr 2>$null
+        $resolved = & $mise.Source which herdr 2>$null
         if ($LASTEXITCODE -eq 0 -and $resolved -and (Test-Path -LiteralPath $resolved) -and ($resolved -notmatch '\\mise\\shims\\')) {
             return [string]$resolved
         }

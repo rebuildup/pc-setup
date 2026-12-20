@@ -23,6 +23,7 @@ function Write-WarnLocal { param([string]$Message) Write-Warning $Message; $scri
 
 . (Join-Path $PSScriptRoot 'desktop\appDetection.ps1')
 . (Join-Path $PSScriptRoot 'desktop\visualStudio.ps1')
+. (Join-Path $PSScriptRoot 'keyboard\scancodeMap.ps1')
 
 function Test-CommandPresent {
     param([string]$Name)
@@ -580,8 +581,35 @@ Test-InstalledDisplayName -Pattern $script:CubaseDisplayNamePattern -Label 'Cuba
 
 if ($script:InstalledDisplayNames | Where-Object { $_ -match 'Steinberg Download Assistant' }) { Write-Ok 'Steinberg Download Assistant installed' } else { Write-WarnLocal 'Steinberg Download Assistant not found; verify manually if Cubase is managed another way' }
 
-Write-WarnLocal 'ChgKey is portable/legacy and must be verified manually together with its active scan-code mapping.'
-Write-WarnLocal 'kanata package presence does not prove the intended config/service/autostart state; verify those separately.'
+$scancodeSpecPath = Join-Path $PSScriptRoot 'keyboard\onishiMap.psd1'
+try {
+    $scancodeSpec = Import-ScancodeMapSpec -Path $scancodeSpecPath
+    $expectedScancodeBytes = ConvertTo-ScancodeMapBytes -Mappings $scancodeSpec.Mappings
+    $actualScancodeBytes = Get-InstalledScancodeMapBytes
+    if (Compare-ScancodeMapBytes -Actual $actualScancodeBytes -Expected $expectedScancodeBytes) {
+        Write-Ok "Keyboard Scancode Map matches $($scancodeSpec.Name) ($($scancodeSpec.Mappings.Count) mappings)"
+    }
+    elseif ($null -eq $actualScancodeBytes) {
+        Write-WarnLocal 'Keyboard Scancode Map is not set; run platforms/windows-11/keyboard/applyScancodeMap.ps1 -Apply (elevated) and restart Windows.'
+    }
+    else {
+        Write-WarnLocal "Keyboard Scancode Map differs from $($scancodeSpec.Name); inspect with platforms/windows-11/keyboard/applyScancodeMap.ps1"
+    }
+}
+catch {
+    Write-WarnLocal "Keyboard Scancode Map check failed: $($_.Exception.Message)"
+}
+$kanataBaseDir = Join-Path $env:LOCALAPPDATA 'pc-setup\kanata'
+$kanataConfigPath = Join-Path $kanataBaseDir 'kanata-jis.kbd'
+$kanataRefPath = Join-Path $kanataBaseDir 'SOURCE_REF'
+$kanataTask = Get-ScheduledTask -TaskName 'PcSetupKanata' -ErrorAction SilentlyContinue
+if ((Test-Path -LiteralPath $kanataConfigPath) -and (Test-Path -LiteralPath $kanataRefPath) -and $kanataTask) {
+    $kanataRef = (Get-Content -LiteralPath $kanataRefPath -Raw).Trim()
+    Write-Ok "Kanata configured (task PcSetupKanata, ref $kanataRef)"
+}
+else {
+    Write-WarnLocal 'Kanata config or PcSetupKanata task missing; run platforms/windows-11/keyboard/installKanata.ps1'
+}
 
 gh auth status *> $null
 if ($LASTEXITCODE -eq 0) {

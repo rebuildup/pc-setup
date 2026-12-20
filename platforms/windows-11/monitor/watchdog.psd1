@@ -1,4 +1,4 @@
-@{
+﻿@{
     # Unattended runtime recovery contract for network / Tailscale / SSH / herdr
     # (ADR-0036). Secret-free desired state: thresholds, stages and limits only.
     # Per-device overrides belong in a machine-local copy passed via
@@ -131,13 +131,11 @@
         MaxActionsPerDay = 6
     }
 
-    # User-level herdr SSH listener (win-sshd): the endpoint herdr saved
-    # machines and remote attach actually use. It must own the tailnet IP's
-    # listener port; tailscale serve squatting on the same port is a hard
-    # conflict the watchdog reports but never auto-remediates (serve config
-    # is an operator decision, rebuildup/pc-setup#514).
+    # Legacy user-level Session-1 herdr SSH listener (:22222) is retired in
+    # favor of Session-0 sshd service (:22, pc-setup#520 / #527) so incoming
+    # SSH/Herdr sessions never allocate Session-1 desktop consoles.
     SshListener = @{
-        Enabled = $true
+        Enabled = $false
         Port = 22222
         TaskName = 'HerdrSshListener'
         ExpectedOwner = 'sshd.exe'

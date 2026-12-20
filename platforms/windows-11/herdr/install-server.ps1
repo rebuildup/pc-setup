@@ -1,4 +1,4 @@
-# Install, refresh, or remove the per-user Scheduled Task that keeps the herdr
+﻿# Install, refresh, or remove the per-user Scheduled Task that keeps the herdr
 # server alive as a detached daemon (Issue #513).
 #
 #   install-server.ps1                       install or refresh
@@ -56,8 +56,21 @@ if ($null -ne $existing -and -not (Test-ManagedTask $existing)) {
     Write-Host "adopting unmanaged scheduled task $taskName (payload replaced; .herdr\runtime files kept for rollback)"
 }
 
-$action = New-ScheduledTaskAction -Execute 'powershell.exe' `
-    -Argument ('-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $ensureScript + '"')
+$psArgs = '-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $ensureScript + '"'
+$silentBinDir = Join-Path $env:LOCALAPPDATA 'pc-setup\bin'
+$silentExe = Join-Path $silentBinDir 'SilentExec.exe'
+$silentSrc = Join-Path (Split-Path -Parent $scriptDir) 'monitor\SilentExec.cs'
+$csc = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+if (-not (Test-Path -LiteralPath $silentExe) -and (Test-Path -LiteralPath $silentSrc) -and (Test-Path -LiteralPath $csc)) {
+    New-Item -ItemType Directory -Force -Path $silentBinDir | Out-Null
+    & $csc /nologo /target:winexe ("/out:" + $silentExe) $silentSrc | Out-Null
+}
+if (Test-Path -LiteralPath $silentExe) {
+    $action = New-ScheduledTaskAction -Execute $silentExe -Argument ('powershell.exe ' + $psArgs)
+}
+else {
+    $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $psArgs
+}
 
 $logonTrigger = New-ScheduledTaskTrigger -AtLogOn -User $userId
 $repeatTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) `

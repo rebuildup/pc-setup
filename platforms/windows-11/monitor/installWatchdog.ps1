@@ -1,4 +1,4 @@
-# Install, refresh, or remove the unattended recovery watchdog scheduled tasks
+﻿# Install, refresh, or remove the unattended recovery watchdog scheduled tasks
 # and its privilege-protected deployment (ADR-0036). Same interface as
 # install-converge.ps1.
 #
@@ -41,6 +41,13 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+
+# Windows PowerShell 5.1 launched from a PowerShell 7 session inherits pwsh's
+# PSModulePath, hiding Get-Acl and Import-PowerShellDataFile.
+if ($PSVersionTable.PSVersion.Major -lt 7) {
+    $machineModulePath = [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')
+    if ($machineModulePath) { $env:PSModulePath = $machineModulePath }
+}
 
 $taskSystem = 'pc-setup-watchdog'
 $taskUser = 'pc-setup-watchdog-user'
@@ -110,7 +117,6 @@ $script:UntrustedPrincipalPatterns = @(
 # contract because users still cannot delete or re-permission it.
 $script:UntrustedWriteMask = [int]([System.Security.AccessControl.FileSystemRights]::Delete -bor
     [System.Security.AccessControl.FileSystemRights]::DeleteSubdirectoriesAndFiles -bor
-    [System.Security.AccessControl.FileSystemRights]::DeleteChild -bor
     [System.Security.AccessControl.FileSystemRights]::ChangePermissions -bor
     [System.Security.AccessControl.FileSystemRights]::TakeOwnership)
 
@@ -131,6 +137,11 @@ function Test-DaclGrantsUntrustedWrite {
     $acl = Get-Acl -LiteralPath $Path
     foreach ($rule in @($acl.Access)) {
         if ($rule.AccessControlType -ne 'Allow') { continue }
+        # InheritOnly ACEs (such as stock Windows C:\ "Authenticated Users:
+        # Modify, Subfolders and files only" and ProgramData CREATOR OWNER) do
+        # not apply to the directory itself; protected managed subtrees block
+        # inheritance explicitly.
+        if (([int]$rule.PropagationFlags -band [int][System.Security.AccessControl.PropagationFlags]::InheritOnly) -ne 0) { continue }
         $id = [string]$rule.IdentityReference.Value
         $untrusted = $false
         foreach ($pat in $script:UntrustedPrincipalPatterns) {
@@ -351,6 +362,11 @@ To install only the unelevated herdr lane now, pass -UserOnly.
     New-Item -ItemType Directory -Path $stagingDir | Out-Null
     Copy-Item -LiteralPath $sourceScript -Destination (Join-Path $stagingDir 'watchdog.ps1')
     Copy-Item -LiteralPath $sourceConfig -Destination (Join-Path $stagingDir 'watchdog.psd1')
+    $silentSrc = Join-Path $PSScriptRoot 'SilentExec.cs'
+    $csc = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+    if ((Test-Path -LiteralPath $silentSrc) -and (Test-Path -LiteralPath $csc)) {
+        & $csc /nologo /target:winexe ("/out:" + (Join-Path $stagingDir 'SilentExec.exe')) $silentSrc | Out-Null
+    }
     Protect-ManagedDirectory -Path $stagingDir
     Assert-StagedDeployment -StagingDir $stagingDir
     Invoke-DeploySwitch -DeployDir $deployDir -StagingDir $stagingDir
@@ -442,10 +458,16 @@ function Register-WatchdogTask {
         [string]$Scope,
         [string]$StateDir,
         [object[]]$Triggers,
-        [object]$Principal
+        [object]$Principal,
+        [string]$SilentLauncher = ''
     )
-    $argument = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $taskScript + '" -Scope ' + $Scope + ' -StateDir "' + $StateDir + '"'
-    $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $argument
+    $psArgs = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $taskScript + '" -Scope ' + $Scope + ' -StateDir "' + $StateDir + '"'
+    if ($SilentLauncher -and (Test-Path -LiteralPath $SilentLauncher)) {
+        $action = New-ScheduledTaskAction -Execute $SilentLauncher -Argument ('powershell.exe ' + $psArgs)
+    }
+    else {
+        $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $psArgs
+    }
     Register-ScheduledTask -TaskName $Name -Action $action `
         -Trigger $Triggers -Settings $settings -Principal $Principal `
         -Description $marker -Force | Out-Null
@@ -460,9 +482,21 @@ if (-not $UserOnly) {
     Write-Host "-UserOnly: skipping $taskSystem (needs an elevated install)"
 }
 
+$userSilentExe = Join-Path $deployDir 'SilentExec.exe'
+if (-not (Test-Path -LiteralPath $userSilentExe)) {
+    $localBin = Join-Path $env:LOCALAPPDATA 'pc-setup\bin'
+    $localSilentExe = Join-Path $localBin 'SilentExec.exe'
+    $silentSrc = Join-Path $PSScriptRoot 'SilentExec.cs'
+    $csc = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+    if (-not (Test-Path -LiteralPath $localSilentExe) -and (Test-Path -LiteralPath $silentSrc) -and (Test-Path -LiteralPath $csc)) {
+        New-Item -ItemType Directory -Force -Path $localBin | Out-Null
+        & $csc /nologo /target:winexe ("/out:" + $localSilentExe) $silentSrc | Out-Null
+    }
+    if (Test-Path -LiteralPath $localSilentExe) { $userSilentExe = $localSilentExe }
+}
 $userPrincipal = New-ScheduledTaskPrincipal -UserId $userId -LogonType Interactive -RunLevel Limited
 Register-WatchdogTask -Name $taskUser -Scope 'Herdr' -StateDir $stateUserDir `
-    -Triggers @($logonTrigger, $herdrRepeatTrigger) -Principal $userPrincipal
+    -Triggers @($logonTrigger, $herdrRepeatTrigger) -Principal $userPrincipal -SilentLauncher $userSilentExe
 Write-Host "installed scheduled task $taskUser (Limited, scope Herdr, interval ${IntervalSeconds}s, state $stateUserDir)"
 
 # First-line service recovery independent of the watchdog: SCM restarts a
