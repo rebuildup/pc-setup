@@ -37,6 +37,54 @@ LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchS
 log() { printf '[hoxay] %s\n' "$*"; }
 die() { log "ERROR: $*" >&2; exit 1; }
 
+# --- Toolchain self-resolution (rebuildup/pc-setup#565) -----------------
+#
+# Lifecycle scripts also run from non-interactive contexts — the CPUI
+# app's in-app "Prepare update" button, launchd, ssh — whose PATH
+# carries none of the user's shell setup: no `mise` binary and no
+# `~/.local/share/mise/shims`, so `bun`/`cargo`/`zig` inside a fresh
+# release checkout cannot resolve. The checkout's own mise.toml is
+# additionally *untrusted* on first sight, which makes `mise install`
+# and `mise env` refuse it outright.
+#
+# `mise_bin` locates the binary without a login shell;
+# `hoxay_mise_toolchain` trusts the checkout and exports its tool
+# environment (`mise env`) into the calling shell. Machines without
+# mise keep the inherited PATH and the previous behavior.
+
+# Print the mise binary path; fails when mise is not installed.
+mise_bin() {
+  if command -v mise >/dev/null 2>&1; then
+    command -v mise
+    return 0
+  fi
+  local candidate
+  for candidate in \
+    "$HOME/.local/bin/mise" \
+    "/opt/homebrew/bin/mise" \
+    "/usr/local/bin/mise"; do
+    if [[ -x "$candidate" ]]; then
+      printf '%s' "$candidate"
+      return 0
+    fi
+  done
+  return 1
+}
+
+# Trust $1's mise config and export the tool environment `mise env`
+# resolves for it (tool bin dirs on PATH, CARGO_HOME/RUSTUP_* etc.).
+# $2 may carry an already-resolved mise path; empty re-resolves.
+# No-op when mise is absent. Callers run this inside the build
+# subshell after `cd`-ing into the checkout.
+hoxay_mise_toolchain() { # $1 = checkout dir, $2 = mise binary (optional)
+  local dir="$1" mise="${2:-}"
+  if [[ -z "$mise" ]]; then
+    mise="$(mise_bin)" || return 0
+  fi
+  "$mise" trust "$dir" >/dev/null 2>&1 || true
+  eval "$("$mise" env -s bash 2>/dev/null)" || true
+}
+
 # Directory holding this component (hoxay/), for runtime helpers invoked
 # from shared functions below.
 HOXAY_COMPONENT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

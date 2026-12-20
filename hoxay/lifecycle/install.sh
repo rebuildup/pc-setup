@@ -63,7 +63,10 @@ ensure_never_index "$STATE_DIR"
 # back to $STATE_DIR/flavor so update.sh keeps the same backend.
 flavor_fallback="electron"
 [[ -f "$CURRENT_FILE" ]] || flavor_fallback="native"
-flavor="${HOXAY_FLAVOR:-$(cat "$STATE_DIR/flavor" 2>/dev/null)}"
+flavor="${HOXAY_FLAVOR:-}"
+if [[ -z "$flavor" && -f "$STATE_DIR/flavor" ]]; then
+  flavor="$(cat "$STATE_DIR/flavor")"
+fi
 flavor="${flavor:-$flavor_fallback}"
 stage_only=0
 allow_restart=0
@@ -152,10 +155,16 @@ if [[ -e "$mise_user_config" ]]; then
   fi
 fi
 MISE_IGNORED_CONFIG_PATHS_VALUE="$(IFS=:; echo "${MISE_IGNORED_PATHS[*]}")${MISE_IGNORED_CONFIG_PATHS:+:$MISE_IGNORED_CONFIG_PATHS}"
-MISE_ISOLATED_ENV=(
-  "MISE_GLOBAL_CONFIG_FILE=$MISE_EMPTY_GLOBAL"
-  "MISE_IGNORED_CONFIG_PATHS=$MISE_IGNORED_CONFIG_PATHS_VALUE"
-)
+
+# Non-interactive callers (the CPUI app's in-app "Prepare update"
+# button, launchd, ssh) carry a bare PATH: no `mise` on PATH and no
+# shims, so the checkout's bun/cargo/zig cannot resolve — and its
+# mise.toml is untrusted on first sight (rebuildup/pc-setup#565).
+# Resolve mise once here; each build subshell exports the checkout's
+# tool environment via `mise env` (under the same config isolation
+# `mise install` uses) before invoking mise by absolute path. Empty
+# when mise is absent — the build then behaves exactly as before.
+MISE_BIN="$(mise_bin 2>/dev/null || true)"
 
 if [[ "$flavor" == "native" || "$flavor" == "cpui" ]]; then
   # Native shells: scripts/build/native.ts builds herdr-ui (GPUI) or
@@ -166,14 +175,24 @@ if [[ "$flavor" == "native" || "$flavor" == "cpui" ]]; then
   # the repo mise.toml pins (hoxay #734).
   pack_args=()
   [[ "$flavor" == "cpui" ]] && pack_args=(-- --ui cpui)
+  # shellcheck disable=SC2030,SC2031 # the mise isolation exports are
+  # deliberately scoped to this build subshell.
   (cd "$target" \
-    && env "${MISE_ISOLATED_ENV[@]}" mise install --locked >/dev/null \
+    && export MISE_GLOBAL_CONFIG_FILE="$MISE_EMPTY_GLOBAL" \
+       MISE_IGNORED_CONFIG_PATHS="$MISE_IGNORED_CONFIG_PATHS_VALUE" \
+    && hoxay_mise_toolchain "$target" "$MISE_BIN" \
+    && "${MISE_BIN:-mise}" install --locked >/dev/null \
     && bun install --frozen-lockfile \
     && bun run native:pack ${pack_args[@]+"${pack_args[@]}"}) \
     || die "$flavor build failed for $name; installed app left untouched"
 else
+  # shellcheck disable=SC2030,SC2031 # the mise isolation exports are
+  # deliberately scoped to this build subshell.
   (cd "$target" \
-    && env "${MISE_ISOLATED_ENV[@]}" mise install --locked >/dev/null \
+    && export MISE_GLOBAL_CONFIG_FILE="$MISE_EMPTY_GLOBAL" \
+       MISE_IGNORED_CONFIG_PATHS="$MISE_IGNORED_CONFIG_PATHS_VALUE" \
+    && hoxay_mise_toolchain "$target" "$MISE_BIN" \
+    && "${MISE_BIN:-mise}" install --locked >/dev/null \
     && bun install --frozen-lockfile \
     && CSC_IDENTITY_AUTO_DISCOVERY=false bun run desktop:pack) \
     || die "build failed for $name; installed app left untouched"

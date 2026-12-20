@@ -479,9 +479,37 @@ printf 'Running the guard-adopt converge contract tests...\n'
 bash scripts/testGuardAdopt.sh
 if command -v pwsh >/dev/null 2>&1; then
   pwsh -NoProfile -File platforms/windows-11/tests/testGuardAdopt.ps1
+  pwsh -NoProfile -NonInteractive -File platforms/windows-11/tests/testHoxayLifecycle.ps1
 else
   printf 'pwsh not found; windows converge contract test skipped locally\n'
 fi
+
+printf 'Running the hoxay plugin-set converge contract tests...\n'
+# The pinned hoxay-plugins set converges as its own step on both converge
+# implementations, independent of the hoxay GUI lifecycle
+# (rebuildup/pc-setup#511). POSIX runs pluginSet.sh --all across the local
+# herdr and every enabled SSH machine; Windows runs the local-only
+# pluginSet.ps1. Unreachable or prerequisite-missing machines record
+# pending (retried next tick), real failures record error — never silent
+# skips. Classification keys on pluginSet.sh's exit code (0 ok, 4
+# warnings-only, anything else error), never on output strings.
+grep -Fq 'converge_hoxay_plugins' scripts/converge.sh
+grep -Fq 'hoxay/runtime/pluginSet.sh' scripts/converge.sh
+grep -Fq 'script" --all' scripts/converge.sh
+grep -Fq 'record hoxay-plugin-set ok' scripts/converge.sh
+grep -Fq 'record hoxay-plugin-set pending' scripts/converge.sh
+grep -Fq 'record hoxay-plugin-set error' scripts/converge.sh
+grep -Fq 'record hoxay-plugin-set skipped' scripts/converge.sh
+if grep -Fq "grep -q 'ERROR'" scripts/converge.sh; then
+  printf 'converge.sh must classify hoxay-plugin-set by exit code, not the ERROR string\n' >&2
+  exit 1
+fi
+grep -Fq 'plugin_warned' hoxay/runtime/pluginSet.sh
+grep -Fq 'exit 4' hoxay/runtime/pluginSet.sh
+grep -Fq 'Invoke-HoxayPluginSet' platforms/windows-11/converge.ps1
+grep -Fq "Add-Step 'hoxay-plugin-set'" platforms/windows-11/converge.ps1
+grep -Fq 'pluginSet.ps1' platforms/windows-11/converge.ps1
+bash hoxay/testPluginSetConverge.sh
 
 printf 'Checking the unattended Infisical machine identity contract...\n'
 # devices sync must be able to run without an interactive user session: both
@@ -558,6 +586,36 @@ grep -Fq 'CUAVISOR_ACTION_TARGET' platforms/macos/README.md
 grep -Fq 'fixture-config' platforms/macos/cuavisor-qualify.sh
 grep -Fq 'set_value' platforms/macos/cuavisor-qualify.sh
 python3 -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' platforms/macos/cuavisor.py
+
+printf 'Checking macOS hoxay install flavor resolution...\n'
+python3 - <<'PYTEST'
+import os
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
+
+with TemporaryDirectory() as tmp:
+    state = Path(tmp) / "state"
+    apps = Path(tmp) / "apps"
+    env = {key: value for key, value in os.environ.items() if key != "HOXAY_FLAVOR"}
+    env.update(HOXAY_STATE_DIR=str(state), HOXAY_APPS_DIR=str(apps))
+    # A nonempty invalid ref stops at validation, before a checkout or build.
+    def check(args, expected, **overrides):
+        result = subprocess.run(
+            ["bash", "hoxay/lifecycle/install.sh", *args, "invalid-ref"],
+            env={**env, **overrides}, capture_output=True, text=True, timeout=10,
+        )
+        assert result.returncode == 1 and expected in result.stderr, result
+        assert not (state / "current").exists() and not any(apps.iterdir())
+
+    invalid_ref = "ref must be a v* tag or a full 40-char SHA"
+    check(["--flavor", "cpui"], invalid_ref)
+    check([], invalid_ref)
+    (state / "flavor").write_text("invalid-saved-flavor\n")
+    check([], "unknown flavor: invalid-saved-flavor")
+    check(["--flavor", "cpui"], invalid_ref)
+    check([], invalid_ref, HOXAY_FLAVOR="cpui")
+PYTEST
 
 printf 'Checking the hoxay launch-candidate sweep contract...\n'
 # The hourly converge sweep re-asserts the #479 single-candidate contract
@@ -787,10 +845,16 @@ grep -Fq 'bootstrap.sh | bash && source ~/.bashrc' platforms/ubuntu-wsl/README.m
 printf 'Checking the Windows dotfiles sync rules...\n'
 if command -v pwsh >/dev/null 2>&1; then
   # scripts/checkout/syncDotfiles.ps1 is the Windows counterpart of
-  # scripts/checkout/syncDotfiles.sh. A machine-global dotfiles checkout that was left
-  # on a release branch has to be moved onto main before it is fast-forwarded,
-  # and a dirty or non-git path has to be refused (rebuildup/pc-setup#283).
+  # scripts/checkout/syncDotfiles.sh. A linked git worktree, a dirty or
+  # non-git path, and a checkout on an unexpected ref are all refused; a
+  # checkout on the contract ref fast-forwards (rebuildup/pc-setup#537).
   pwsh -NoProfile -NonInteractive -File scripts/checkout/testSyncDotfiles.ps1
 fi
+
+printf 'Running the dotfiles sync contract tests...\n'
+# The POSIX counterpart gets the same behavioural coverage, including the
+# shared checkout update lock that serializes merge --ff-only against
+# dotfiles' snippet-sync manifest transactions (rebuildup/pc-setup#545).
+bash scripts/checkout/testSyncDotfiles.sh
 
 printf 'All repository checks passed.\n'

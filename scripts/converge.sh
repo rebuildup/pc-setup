@@ -20,6 +20,9 @@ script_dir="$(dirname -- "$script_path")"
 deploy_dir="${PC_SETUP_DEPLOY_DIR:-$HOME/.local/share/pc-setup/deploy}"
 deploy_repo_url="${PC_SETUP_REPO_URL:-https://github.com/rebuildup/pc-setup.git}"
 dotfiles_dir="${DOTFILES_DIR:-$HOME/.dotfiles}"
+# Contract ref the deployment checkout must already be on; syncDotfiles.sh
+# refuses any other ref instead of switching branches (rebuildup/pc-setup#537).
+dotfiles_ref="${DOTFILES_REF:-main}"
 state_dir="${PC_SETUP_STATE_DIR:-$HOME/.local/state/pc-setup}"
 converge_dir="$state_dir/converge"
 lock_dir="$state_dir/converge.lock"
@@ -293,7 +296,8 @@ sync_dotfiles() {
   fi
 
   local rc=0
-  if DOTFILES_DIR="$dotfiles_dir" "$deploy_dir/scripts/checkout/syncDotfiles.sh" >>"$log_file" 2>&1; then
+  if DOTFILES_DIR="$dotfiles_dir" DOTFILES_REF="$dotfiles_ref" \
+     "$deploy_dir/scripts/checkout/syncDotfiles.sh" >>"$log_file" 2>&1; then
     record dotfiles-sync ok "synced $dotfiles_dir"
   else
     rc=$?
@@ -461,6 +465,50 @@ hoxay_launch_sweep() {
     10) record hoxay-ls-sweep skipped "$out" ;;
     *) record hoxay-ls-sweep error "sweep exited $rc; see $log_file" ;;
   esac
+}
+
+# hoxay-plugin-set: converge the pinned hoxay-plugins contract on this host
+# and every enabled SSH machine in the local herdr registry
+# (rebuildup/pc-setup#511). This is the periodic owner of plugin
+# convergence: install.sh/update.sh still call pluginSet.sh --all
+# best-effort, but a machine that never updates the hoxay GUI still
+# converges on the regular tick. pluginSet.sh --all applies the pins;
+# machines that are unreachable or miss prerequisites come back as
+# warnings only, which pluginSet.sh reports as exit 4 — that maps to
+# pending so the next run retries them, never a silent skip. Every other
+# non-zero exit is a real failure and records error. Classification keys
+# on the exit code only; output strings are never parsed.
+converge_hoxay_plugins() {
+  if [[ "$deploy_ok" != 1 ]]; then
+    record hoxay-plugin-set skipped "deploy checkout not converged in this run"
+    return 0
+  fi
+  local script="$deploy_dir/hoxay/runtime/pluginSet.sh"
+  if [[ ! -f "$script" ]]; then
+    record hoxay-plugin-set skipped "pluginSet.sh not in deploy checkout"
+    return 0
+  fi
+
+  # pluginSet.sh needs herdr and bun on PATH; the converge PATH has no
+  # mise shims (LaunchAgent / systemd service environments), so resolve
+  # through the managed shim dir like the other Bun-dependent steps.
+  local path="$HOME/.local/share/mise/shims:$PATH"
+  if ! PATH="$path" command -v herdr >/dev/null 2>&1 \
+    || ! PATH="$path" command -v bun >/dev/null 2>&1; then
+    record hoxay-plugin-set skipped "herdr or bun not on PATH; no managed herdr plugins on this host"
+    return 0
+  fi
+
+  local out rc=0
+  out="$(PATH="$path" bash "$script" --all </dev/null 2>&1)" || rc=$?
+  printf '%s\n' "$out" >>"$log_file"
+  if [[ "$rc" -eq 0 ]]; then
+    record hoxay-plugin-set ok "plugin set converged on local herdr and enabled machines"
+  elif [[ "$rc" -eq 4 ]]; then
+    record hoxay-plugin-set pending "some herdr machines unreachable or missing prerequisites; the next converge run retries them; see $log_file"
+  else
+    record hoxay-plugin-set error "plugin converge exited $rc; see $log_file"
+  fi
 }
 
 is_wsl() {
@@ -643,6 +691,7 @@ main() {
   adopt_guard
   sync_devices
   hoxay_launch_sweep
+  converge_hoxay_plugins
   run_verify
   install_ci_hygiene
   install_runner_services
