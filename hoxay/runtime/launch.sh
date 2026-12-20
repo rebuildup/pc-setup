@@ -41,5 +41,18 @@ fi
 [[ -n "$app" ]] || die "installed app missing for $name; run install.sh"
 [[ -x "$(app_executable_path "$app")" ]] || die "app executable missing: $app"
 
-open "$app"
+# `open` launches through LaunchServices, which does not inherit this
+# shell's environment. Isolation overrides (HOXAY_STATE_DIR /
+# HOXAY_APPS_DIR and the herdr session/config the install was activated
+# under) must reach the new process explicitly, or a relaunch after
+# `update.sh --apply` escapes the isolated install onto the default
+# state dir and the user's herdr session (rebuildup/pc-setup#568).
+open_env=()
+for var in HOXAY_STATE_DIR HOXAY_APPS_DIR HERDR_T3_CONFIG_DIR HERDR_SOCKET; do
+  if [[ -n "${!var:-}" ]]; then
+    open_env+=(--env "$var=${!var}")
+  fi
+done
+
+open "${open_env[@]+"${open_env[@]}"}" "$app"
 log "launched $name ($app)"

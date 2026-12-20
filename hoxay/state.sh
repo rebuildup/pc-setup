@@ -114,6 +114,20 @@ apps_dir() {
   fi
 }
 
+# Isolated managed install: an explicit state/apps-dir override means this
+# install is not the user's canonical managed app — verification fixtures
+# and agent-driven tests point the lifecycle at scratch dirs. Lifecycle
+# runs must then leave global state alone: no Launch Services reconcile
+# across every managed bundle record (it would unregister the user's real
+# app), no plugin-fleet converge (plugin state is shared per herdr
+# installation and `--all` also reaches remote machines), no bundle-id
+# quit (a same-id user app would match), and relaunch must carry the
+# isolation env or the new process escapes onto the default state dir and
+# the user's herdr session (rebuildup/hoxay#1617, rebuildup/pc-setup#568).
+isolated_install() {
+  [[ -n "${HOXAY_STATE_DIR:-}" || -n "${HOXAY_APPS_DIR:-}" || -n "${HERDR_T3_APPS_DIR:-}" ]]
+}
+
 # One-time rename of the managed state dir. The release clones and the
 # current/previous pointers move with it, so rolling back to a pre-rename
 # release still works without a rebuild.
@@ -403,17 +417,25 @@ register_active_app() { # $1 = active .app path
     fi
   done
 
-  while IFS=$'\t' read -r rec _; do
-    [[ -n "$rec" ]] || continue
-    same_app_path "$rec" "$1" && continue
-    if [[ -x "$LSREGISTER" ]]; then
-      "$LSREGISTER" -u "$rec" >/dev/null 2>&1 || true
-    fi
-    log "unregistered non-canonical launch candidate: $rec"
-  done < <(lsregister_managed_apps)
+  # The Launch Services reconcile below is global: it scans every record
+  # carrying a managed bundle id and unregisters all but the staged app.
+  # On an isolated install that would strip the user's canonical app (and
+  # every other managed record) out of Launch Services, so the reconcile
+  # — including the `-f` re-register — only runs for the canonical
+  # install. `open <path>` does not need the registration.
+  if ! isolated_install; then
+    while IFS=$'\t' read -r rec _; do
+      [[ -n "$rec" ]] || continue
+      same_app_path "$rec" "$1" && continue
+      if [[ -x "$LSREGISTER" ]]; then
+        "$LSREGISTER" -u "$rec" >/dev/null 2>&1 || true
+      fi
+      log "unregistered non-canonical launch candidate: $rec"
+    done < <(lsregister_managed_apps)
 
-  if [[ -x "$LSREGISTER" ]]; then
-    "$LSREGISTER" -f "$1" >/dev/null 2>&1 || true
+    if [[ -x "$LSREGISTER" ]]; then
+      "$LSREGISTER" -f "$1" >/dev/null 2>&1 || true
+    fi
   fi
 }
 
@@ -429,7 +451,20 @@ quit_running_app() { # $1 = .app path
     return 0
   fi
   log "quitting running $(basename "$1") before replacing it"
-  osascript -e "tell application id \"$BUNDLE_ID\" to quit" >/dev/null 2>&1 || true
+  # Graceful quit goes through Launch Services by bundle id — but only
+  # for the canonical install. An isolated app shares its managed bundle
+  # id with the user's real app, so a bundle-id tell could quit the wrong
+  # process; the path-scoped pkill below is the isolated mechanism.
+  # Non-isolated runs target the app's own bundle id (the hardcoded
+  # electron id never matched a cpui install, leaving every cpui update
+  # to the SIGTERM fallback).
+  if ! isolated_install; then
+    local bid
+    bid="$(bundle_id_of "$1")"
+    if [[ -n "$bid" ]]; then
+      osascript -e "tell application id \"$bid\" to quit" >/dev/null 2>&1 || true
+    fi
+  fi
   local _
   for _ in $(seq 1 25); do
     if ! pgrep -f "$exe_path" >/dev/null 2>&1; then
@@ -554,9 +589,14 @@ activate_hoxay_release() { # $1 = release name, $2 = release checkout, $3 = flav
   # is per herdr installation, so this covers all sessions on each
   # target. Converge is best-effort: a plugin or remote failure must not
   # roll back a successful app install — rerun runtime/pluginSet.sh
-  # --all (or --check) to inspect.
+  # --all (or --check) to inspect. An isolated install skips the converge
+  # entirely: plugin state is shared with the user's herdr installation
+  # and `--all` would reach every registered remote machine — neither is
+  # the fixture's to mutate (rebuildup/pc-setup#568).
   plugin_set="$HOXAY_COMPONENT_DIR/runtime/pluginSet.sh"
-  if [[ -x "$plugin_set" ]]; then
+  if isolated_install; then
+    log "isolated install: skipping plugin converge"
+  elif [[ -x "$plugin_set" ]]; then
     "$plugin_set" --all \
       || log "WARN: plugin converge incomplete — run hoxay/runtime/pluginSet.sh --all"
   else
