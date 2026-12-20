@@ -57,9 +57,12 @@ done
 # update.sh --apply sets HOXAY_EXPECT_RESTART after quitting the previous
 # instance. `open` on a still-running old process activates it instead of
 # starting the staged bundle — silently leaving the user on the old version
-# (observed during rebuildup/hoxay#1617 E2E). Verify a new pid appears; the
-# pid-set difference cannot tell a stale instance apart from a fresh one by
-# path alone, so this only warns and never kills.
+# (observed during rebuildup/hoxay#1617 E2E). Under EXPECT_RESTART a missing
+# new pid is a hard failure, not a warning: the caller must not report the
+# update as applied. A stale managed process that survived quit is
+# SIGTERMed (it is the same managed exe path we were asked to replace) and
+# `open` retried once; PIDs outside the managed exe path are never touched
+# (rebuildup/pc-setup#570 audit).
 verify_restart="${HOXAY_EXPECT_RESTART:-}"
 exe_path=""
 pre_pids=""
@@ -71,20 +74,69 @@ fi
 open "${open_env[@]+"${open_env[@]}"}" "$app"
 
 if [[ "$verify_restart" == "1" && -n "$exe_path" ]]; then
-  new_pid=""
-  for _ in $(seq 1 40); do
+  find_new_pid() { # $1 = space-separated pre-existing pids
+    local pid
     for pid in $(pgrep -f "$exe_path" || true); do
-      case " $pre_pids " in
+      case " $1 " in
         *" $pid "*) ;;
-        *) new_pid="$pid"; break 2 ;;
+        *) printf '%s' "$pid"; return 0 ;;
       esac
     done
+    return 1
+  }
+  new_pid=""
+  for _ in $(seq 1 40); do
+    if new_pid="$(find_new_pid "$pre_pids")"; then
+      break
+    fi
     sleep 0.25
   done
+  if [[ -z "$new_pid" ]]; then
+    # Stale-instance recovery: every pid still on the managed exe path is
+    # the old instance `update.sh --apply` already consented to replace.
+    # Terminate only those, then retry `open` once.
+    stale=""
+    for pid in $(pgrep -f "$exe_path" || true); do
+      case " $pre_pids " in
+        *" $pid "*) stale="$stale $pid" ;;
+      esac
+    done
+    if [[ -n "$stale" ]]; then
+      log "WARN: stale $name process(es)${stale} survived quit; terminating before retry"
+      # shellcheck disable=SC2086 # pid list is intentionally word-split
+      kill $stale 2>/dev/null || true
+      stale_dead=1
+      for _ in $(seq 1 20); do
+        alive=0
+        # shellcheck disable=SC2086
+        for pid in $stale; do
+          kill -0 "$pid" 2>/dev/null && alive=1
+        done
+        if [[ "$alive" == "0" ]]; then
+          stale_dead=1
+          break
+        fi
+        stale_dead=0
+        sleep 0.25
+      done
+      # Only retry when every stale pid is confirmed gone — otherwise the
+      # survivor would be misreported as the new instance.
+      if [[ "$stale_dead" == "1" ]]; then
+        open "${open_env[@]+"${open_env[@]}"}" "$app"
+        pre_pids=""
+        for _ in $(seq 1 40); do
+          if new_pid="$(find_new_pid "$pre_pids")"; then
+            break
+          fi
+          sleep 0.25
+        done
+      fi
+    fi
+  fi
   if [[ -n "$new_pid" ]]; then
     log "launched $name ($app) pid $new_pid"
   else
-    log "WARN: no new $name process appeared after open; a previous instance may still be running — the staged version may not have started"
+    die "relaunch verification failed: no new $name process appeared after open; the staged version did not start — roll back with: $HERE/../lifecycle/rollback.sh --allow-restart"
   fi
 else
   log "launched $name ($app)"
