@@ -511,6 +511,12 @@ grep -Fq "Add-Step 'hoxay-plugin-set'" platforms/windows-11/converge.ps1
 grep -Fq 'pluginSet.ps1' platforms/windows-11/converge.ps1
 bash hoxay/testPluginSetConverge.sh
 
+printf 'Checking the isolated managed-install contract...\n'
+# Isolated installs (explicit HOXAY_STATE_DIR/HOXAY_APPS_DIR overrides) must
+# not mutate global Launch Services records, the shared plugin fleet, or
+# relaunch outside the isolation env (rebuildup/pc-setup#568).
+bash hoxay/testIsolatedInstall.sh
+
 printf 'Checking the unattended Infisical machine identity contract...\n'
 # devices sync must be able to run without an interactive user session: both
 # converge implementations load an optional machine-local env file that may

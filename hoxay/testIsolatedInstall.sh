@@ -1,0 +1,169 @@
+#!/usr/bin/env bash
+# Contract test for isolated managed installs (rebuildup/pc-setup#568,
+# rebuildup/hoxay#1617): an explicit HOXAY_STATE_DIR / HOXAY_APPS_DIR
+# override marks the install as isolated, and the lifecycle must then
+# leave global state alone — no Launch Services reconcile across every
+# managed bundle record — while relaunch still carries the isolation env
+# through `open`.
+set -euo pipefail
+
+repo_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
+tmp="$(mktemp -d "${TMPDIR:-/tmp}/hoxay-isolated-test.XXXXXX")"
+trap 'rm -rf "$tmp"' EXIT
+
+failures=0
+note() { printf '%s\n' "$*"; }
+bad() { printf 'FAIL  %s\n' "$*"; failures=$((failures + 1)); }
+good() { printf 'ok    %s\n' "$*"; }
+
+# --- isolated_install predicate --------------------------------------------
+
+cat >"$tmp/predicate.sh" <<'EOF'
+# shellcheck source=/dev/null
+. "$REPO_ROOT/hoxay/state.sh"
+isolated_install
+EOF
+predicate() { # runs isolated_install in a clean env
+  env -i HOME="$HOME" PATH="$PATH" REPO_ROOT="$repo_root" "$@" bash "$tmp/predicate.sh"
+}
+
+expect_isolated() { # $1 = want-isolated (yes/no), rest = env assignments
+  local want="$1"; shift
+  local rc=0
+  predicate "$@" || rc=$?
+  # isolated_install returns 0 when isolated, 1 when not.
+  if [[ "$want" == yes && $rc -eq 0 ]] || [[ "$want" == no && $rc -ne 0 ]]; then
+    good "isolated_install [$*]"
+  else
+    bad "isolated_install [$*] rc=$rc want=$want"
+  fi
+}
+
+expect_isolated no
+expect_isolated yes HOXAY_STATE_DIR="$tmp/state-a"
+expect_isolated yes HOXAY_APPS_DIR="$tmp/apps-a"
+expect_isolated yes HERDR_T3_APPS_DIR="$tmp/apps-b"
+expect_isolated no HOXAY_FLAVOR=cpui
+expect_isolated no HERDR_T3_STATE_DIR="$tmp/legacy-state"
+
+# --- register_active_app Launch Services gating -----------------------------
+
+# A minimal .app bundle: Info.plist with the managed cpui bundle id and an
+# executable declaration, plus the executable file itself.
+make_app() { # $1 = destination .app path, $2 = bundle id
+  mkdir -p "$1/Contents/MacOS"
+  printf '#!/bin/sh\nexit 0\n' >"$1/Contents/MacOS/hoxay"
+  chmod +x "$1/Contents/MacOS/hoxay"
+  cat >"$1/Contents/Info.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>$2</string>
+<key>CFBundleExecutable</key><string>hoxay</string>
+</dict></plist>
+EOF
+}
+
+ls_calls="$tmp/lsregister.calls"
+LSREGISTER_STUB="$tmp/lsregister"
+cat >"$LSREGISTER_STUB" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >>"$ls_calls"
+exit 0
+EOF
+chmod +x "$LSREGISTER_STUB"
+
+# register_active_app against fixture dirs whose overrides make the
+# install isolated; lsregister_managed_apps reports one foreign managed
+# record — exactly what the global reconcile would unregister on a
+# canonical run. The stub records every lsregister invocation.
+state_dir="$tmp/reg-state" apps_dir="$tmp/reg-apps"
+mkdir -p "$state_dir" "$apps_dir"
+make_app "$apps_dir/hoxay.app" "com.github.rebuildup.herdr-t3.cpui"
+: >"$ls_calls"
+cat >"$tmp/register-child.sh" <<'EOF'
+# shellcheck source=/dev/null
+. "$REPO_ROOT/hoxay/state.sh"
+lsregister_managed_apps() { printf "%s\t%s\n" "/foreign/hoxay.app" "com.github.rebuildup.herdr-t3.cpui"; }
+register_active_app "$HOXAY_APPS_DIR/hoxay.app"
+EOF
+env HOXAY_STATE_DIR="$state_dir" HOXAY_APPS_DIR="$apps_dir" \
+  LSREGISTER="$LSREGISTER_STUB" REPO_ROOT="$repo_root" bash "$tmp/register-child.sh"
+if [[ ! -s "$ls_calls" ]]; then
+  good "isolated register_active_app issues no lsregister calls"
+else
+  bad "isolated register_active_app called lsregister: $(cat "$ls_calls")"
+fi
+
+# The gate is `isolated_install`; prove the same predicate is false with
+# no overrides so the canonical path still reaches the reconcile.
+if env -i HOME="$HOME" PATH="$PATH" REPO_ROOT="$repo_root" bash "$tmp/predicate.sh"; then
+  bad "isolated_install true without overrides"
+else
+  good "isolated_install false without overrides"
+fi
+
+# --- launch.sh carries isolation env through `open` --------------------------
+
+stub_bin="$tmp/bin"
+mkdir -p "$stub_bin"
+cat >"$stub_bin/open" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >>"$tmp/open.calls"
+exit 0
+EOF
+chmod +x "$stub_bin/open"
+
+# PlistBuddy is a fixed macOS path; non-macOS CI injects this stand-in via
+# PLISTBUDDY. It answers `-c "Print <key>" <plist>` for the flat plist
+# make_app writes.
+cat >"$tmp/plistbuddy" <<'EOF'
+#!/usr/bin/env bash
+key="" plist=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -c) shift; key="${1#Print }" ;;
+    *) plist="$1" ;;
+  esac
+  shift
+done
+sed -n "s:.*<key>$key</key><string>\([^<]*\)</string>.*:\1:p" "$plist" | head -1
+EOF
+chmod +x "$tmp/plistbuddy"
+
+launch_state="$tmp/launch-state"
+launch_apps="$tmp/launch-apps"
+mkdir -p "$launch_state" "$launch_apps"
+printf 'rel-1\n' >"$launch_state/current"
+printf '%s\n' "$launch_apps/hoxay.app" >"$launch_state/current_app"
+printf 'cpui\n' >"$launch_state/flavor"
+make_app "$launch_apps/hoxay.app" "com.github.rebuildup.herdr-t3.cpui"
+: >"$tmp/open.calls"
+
+PATH="$stub_bin:$PATH" \
+  PLISTBUDDY="$tmp/plistbuddy" \
+  HOXAY_STATE_DIR="$launch_state" HOXAY_APPS_DIR="$launch_apps" \
+  HERDR_T3_CONFIG_DIR="$tmp/hoxay-config" \
+  HERDR_SOCKET="$tmp/herdr.sock" \
+  bash "$repo_root/hoxay/runtime/launch.sh" >/dev/null
+
+open_call="$(cat "$tmp/open.calls")"
+for want in \
+  "--env HOXAY_STATE_DIR=$launch_state" \
+  "--env HOXAY_APPS_DIR=$launch_apps" \
+  "--env HERDR_T3_CONFIG_DIR=$tmp/hoxay-config" \
+  "--env HERDR_SOCKET=$tmp/herdr.sock" \
+  "$launch_apps/hoxay.app"; do
+  if [[ "$open_call" == *"$want"* ]]; then
+    good "launch.sh open args contain: $want"
+  else
+    bad "launch.sh open args missing: $want (got: $open_call)"
+  fi
+done
+
+if [[ $failures -eq 0 ]]; then
+  note "testIsolatedInstall: all checks passed"
+else
+  note "testIsolatedInstall: $failures check(s) failed"
+  exit 1
+fi
