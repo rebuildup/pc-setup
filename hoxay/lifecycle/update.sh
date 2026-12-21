@@ -86,13 +86,31 @@ if [[ "$apply" == "1" ]]; then
     } > "$apply_result"
   }
 
+  # Capture the pre-apply pid set on the managed exe path so the
+  # post-relaunch check can prove a NEW process appeared — not merely
+  # that some process reports the expected commit
+  # (rebuildup/pc-setup#570 re-audit).
+  pre_apply_exe="" pre_apply_pids=""
+  if [[ "$was_running" == "1" ]]; then
+    pre_apply_app="$(head -n1 "$APP_FILE" 2>/dev/null || true)"
+    if [[ -n "$pre_apply_app" && -d "$pre_apply_app" ]]; then
+      pre_apply_exe="$(app_executable_path "$pre_apply_app")"
+      [[ -n "$pre_apply_exe" ]] \
+        && pre_apply_pids="$(managed_exe_pids "$pre_apply_exe")"
+    fi
+  fi
+
   # --apply is the explicit consent to quit and replace the running app.
   # activate_hoxay_release fails closed before replacing anything when a
   # managed process cannot be confirmed stopped (rebuildup/pc-setup#570).
   # The subshell keeps its `die` from bypassing the failure marker below;
-  # all state changes it makes are file side effects and survive.
+  # all state changes it makes are file side effects and survive. Note
+  # the subshell also disables `set -e` inside activate, so every
+  # critical write there carries an explicit `|| die`
+  # (rebuildup/pc-setup#570 re-audit).
   if ! ( activate_hoxay_release "$pending_name" "$release_dir" "$pending_flavor" "$pending_commit" ); then
-    write_apply_result failed "activate failed before relaunch"
+    write_apply_result failed "activate failed before relaunch" \
+      || log "WARN: could not write apply-result marker"
     die "apply failed; the previous install was left untouched — see log above"
   fi
 
@@ -103,24 +121,48 @@ if [[ "$apply" == "1" ]]; then
     # running. Apply is only a success when that verification passes —
     # a warning is not a successful update (rebuildup/pc-setup#570 audit).
     if ! HOXAY_EXPECT_RESTART=1 "$HERE/../runtime/launch.sh"; then
-      write_apply_result failed "relaunch verification failed; staged version did not start"
+      write_apply_result failed "relaunch verification failed; staged version did not start" \
+        || log "WARN: could not write apply-result marker"
       die "apply failed: the new version is installed but did not start — roll back with: $HERE/rollback.sh --allow-restart"
+    fi
+    # PID correlation: a pid on the managed exe path that was not running
+    # before the apply must exist — the old instance's pid alone cannot
+    # satisfy this (rebuildup/pc-setup#570 re-audit).
+    if [[ -n "$pre_apply_exe" ]]; then
+      post_apply_pids="$(managed_exe_pids "$pre_apply_exe")"
+      new_pid_seen=0 post_pid=""
+      for post_pid in $post_apply_pids; do
+        case " $pre_apply_pids " in
+          *" $post_pid "*) ;;
+          *) new_pid_seen=1; break ;;
+        esac
+      done
+      if [[ "$new_pid_seen" != "1" ]]; then
+        write_apply_result failed "no new managed pid after relaunch" \
+          || log "WARN: could not write apply-result marker"
+        die "apply failed: relaunch produced no new process on the managed exe path — roll back with: $HERE/rollback.sh --allow-restart"
+      fi
     fi
     # Running-identity check: the new process must be the expected
     # commit, not merely any new pid on the managed exe path. The Rust
     # backends (native/cpui) report their commit via `<exe> --version`;
     # the electron bundle has no such probe, so the check applies only
-    # where an identity can actually be verified.
+    # where an identity can actually be verified. This probes the
+    # on-disk binary — a launch-adapter substitute for the running
+    # process's own build identity — and only counts while a verified
+    # pid is live on that exe (rebuildup/pc-setup#570 re-audit).
     expected_commit="$pending_commit"
     if [[ "$expected_commit" != "unknown" && "$pending_flavor" != "electron" ]]; then
       running_commit="$(managed_running_commit "$STATE_DIR" || true)"
       if [[ "$running_commit" != "$expected_commit" ]]; then
-        write_apply_result failed "running identity '${running_commit:-unreported}' != expected $expected_commit"
+        write_apply_result failed "running identity '${running_commit:-unreported}' != expected $expected_commit" \
+          || log "WARN: could not write apply-result marker"
         die "apply failed: running app reports commit '${running_commit:-unreported}', expected $expected_commit — roll back with: $HERE/rollback.sh --allow-restart"
       fi
     fi
   fi
-  write_apply_result ok "applied and verified"
+  write_apply_result ok "applied and verified" \
+    || die "apply completed but the result marker could not be written: $apply_result"
   rollback_hint="$HERE/rollback.sh"
   [[ "$was_running" == "1" ]] && rollback_hint="$rollback_hint --allow-restart"
   log "applied $pending_name; roll back with: $rollback_hint"

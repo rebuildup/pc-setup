@@ -448,20 +448,23 @@ register_active_app() { # $1 = active .app path
 # Quit a running app before its bundle is replaced. The app owns no herdr
 # session, pane or agent: those keep running inside herdr.
 quit_running_app() { # $1 = .app path
-  local exe_path anc_pid
+  local exe_path
   exe_path="$(app_executable_path "$1")"
   if [[ -z "$exe_path" ]]; then
     return 0
   fi
-  anc_pid="$(ancestor_pid_of_exe "$exe_path" || true)"
-  if ! pgrep -f "$exe_path" >/dev/null 2>&1 && [[ -z "$anc_pid" ]]; then
+  # managed_exe_pids is the only pid set allowed here: it verifies exact
+  # argv[0] identity before a pid can ever be signalled, and it includes
+  # the ancestor instance pgrep cannot see
+  # (rebuildup/pc-setup#570 audit).
+  if [[ -z "$(managed_exe_pids "$exe_path")" ]]; then
     return 0
   fi
   log "quitting running $(basename "$1") before replacing it"
   # Graceful quit goes through Launch Services by bundle id — but only
   # for the canonical install. An isolated app shares its managed bundle
   # id with the user's real app, so a bundle-id tell could quit the wrong
-  # process; the path-scoped pkill below is the isolated mechanism.
+  # process; the path-scoped signal below is the isolated mechanism.
   # Non-isolated runs target the app's own bundle id (the hardcoded
   # electron id never matched a cpui install, leaving every cpui update
   # to the SIGTERM fallback).
@@ -472,28 +475,23 @@ quit_running_app() { # $1 = .app path
       osascript -e "tell application id \"$bid\" to quit" >/dev/null 2>&1 || true
     fi
   fi
-  # pgrep cannot see the ancestor instance `update.sh --apply` descends
-  # from, so liveness is tracked through the pid walk as well.
-  app_exe_still_running() { # $1 = exe path, $2 = ancestor pid (may be empty)
-    pgrep -f "$1" >/dev/null 2>&1 && return 0
-    [[ -n "$2" ]] && kill -0 "$2" 2>/dev/null && return 0
-    return 1
-  }
   local _
   for _ in $(seq 1 25); do
-    if ! app_exe_still_running "$exe_path" "$anc_pid"; then
+    if [[ -z "$(managed_exe_pids "$exe_path")" ]]; then
       return 0
     fi
     sleep 0.2
   done
-  # Graceful quit failed; SIGTERM is safe for the same reason. The
-  # ancestor pid is signalled directly because pkill -f cannot reach it.
-  pkill -f "$exe_path" || true
-  if [[ -n "$anc_pid" ]]; then
-    kill "$anc_pid" 2>/dev/null || true
-  fi
+  # Graceful quit failed; SIGTERM is safe for the same reason. Each pid
+  # is re-verified against the exact executable identity immediately
+  # before the signal — pgrep/pkill pattern matches alone are not proof
+  # of ownership.
+  local pid
+  for pid in $(managed_exe_pids "$exe_path"); do
+    pid_runs_exe "$pid" "$exe_path" && kill "$pid" 2>/dev/null || true
+  done
   for _ in $(seq 1 25); do
-    if ! app_exe_still_running "$exe_path" "$anc_pid"; then
+    if [[ -z "$(managed_exe_pids "$exe_path")" ]]; then
       return 0
     fi
     sleep 0.2
@@ -530,6 +528,37 @@ restart_consent_granted() { # $1 = script-local allow_restart flag ("1"/"")
   [[ "$1" == "1" || "${HOXAY_ALLOW_RESTART:-}" == "1" ]]
 }
 
+# True when pid $1's argv[0] is exactly the executable path $2 (or that
+# path plus arguments). `pgrep -f`/`pkill -f` treat the pattern as a
+# regex over the whole argument list, so a process that merely mentions
+# the exe path (an editor, a log tail, a shell quoting it) would match
+# and could be signalled — ownership must be confirmed on the executable
+# identity immediately before any signal is sent
+# (rebuildup/pc-setup#570 audit).
+pid_runs_exe() { # $1 = pid, $2 = executable path
+  local cmdline
+  [[ "$1" =~ ^[0-9]+$ ]] || return 1
+  cmdline="$(ps -o command= -p "$1" 2>/dev/null | head -n1)"
+  [[ -n "$cmdline" ]] || return 1
+  [[ "$cmdline" == "$2" || "$cmdline" == "$2 "* ]]
+}
+
+# Print every pid actually executing the managed exe path $1 — pgrep
+# candidates verified by exact argv[0] identity, plus the ancestor walk
+# (pgrep cannot see ancestors). This is the only pid set lifecycle code
+# may signal or count as "the app is running".
+managed_exe_pids() { # $1 = executable path
+  local pid anc
+  for pid in $(pgrep -f "$1" 2>/dev/null || true); do
+    pid_runs_exe "$pid" "$1" && printf '%s\n' "$pid"
+  done
+  anc="$(ancestor_pid_of_exe "$1" || true)"
+  [[ -n "$anc" ]] && printf '%s\n' "$anc"
+  # Always succeed: callers capture this in $( ) under `set -e`, where a
+  # nonzero status would abort the whole lifecycle script.
+  return 0
+}
+
 # Print the pid of the nearest ancestor process whose command path
 # equals $1, or nothing. `update.sh --apply` always runs as a descendant
 # of the app it is asked to replace, and macOS pgrep/pkill cannot see
@@ -564,8 +593,7 @@ running_managed_apps() {
     [[ -n "$app" ]] || continue
     exe="$(app_executable_path "$app")"
     [[ -n "$exe" ]] || continue
-    if pgrep -f "$exe" >/dev/null 2>&1 \
-      || [[ -n "$(ancestor_pid_of_exe "$exe" || true)" ]]; then
+    if [[ -n "$(managed_exe_pids "$exe")" ]]; then
       printf '%s\n' "$app"
     fi
   done <<EOF
@@ -579,12 +607,21 @@ EOF
 # the exe path of the installed app ties the identity to the managed
 # install, not to whatever binary happens to be on PATH
 # (rebuildup/pc-setup#570 audit). $1 = state dir.
+#
+# Honest limit: `--version` is executed on the on-disk binary, so it is
+# a launch-adapter substitute for the running process's own identity —
+# it proves the installed artifact reports the expected commit while a
+# verified-live pid exists on that exe path, not that a specific pid's
+# in-memory build matches (rebuildup/pc-setup#570 re-audit). Prints
+# nothing when no process is actually running the exe, so a dead
+# relaunch cannot pass vacuously.
 managed_running_commit() {
   local app exe out
   app="$(head -n1 "$1/current_app" 2>/dev/null || true)"
   [[ -n "$app" && -d "$app" ]] || return 0
   exe="$(app_executable_path "$app")"
   [[ -n "$exe" && -x "$exe" ]] || return 0
+  [[ -n "$(managed_exe_pids "$exe")" ]] || return 0
   out="$("$exe" --version 2>/dev/null | head -c 4096 || true)"
   printf '%s' "$out" | sed -n 's/.*"commit"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n1
 }
@@ -636,20 +673,30 @@ activate_hoxay_release() { # $1 = release name, $2 = release checkout, $3 = flav
 
   prev_current=""
   [[ -f "$CURRENT_FILE" ]] && prev_current="$(cat "$CURRENT_FILE")"
-  printf '%s\n' "$name" > "$CURRENT_FILE"
+  # These writes run inside update.sh's failure-marker subshell where
+  # `set -e` is suspended — every one is explicitly fail-closed so a
+  # partial pointer write can never be reported as a successful apply
+  # (rebuildup/pc-setup#570 re-audit).
+  printf '%s\n' "$name" > "$CURRENT_FILE" \
+    || die "failed to write $CURRENT_FILE"
   # shellcheck disable=SC2153 # APP_FILE/CURRENT_FILE/INSTALLED_FILE are caller-set globals
-  printf '%s\n' "$dst" > "$APP_FILE"
-  printf '%s\n%s\n' "$name" "$commit" > "$INSTALLED_FILE"
-  printf '%s\n' "$flavor" > "$STATE_DIR/flavor"
+  printf '%s\n' "$dst" > "$APP_FILE" \
+    || die "failed to write $APP_FILE"
+  printf '%s\n%s\n' "$name" "$commit" > "$INSTALLED_FILE" \
+    || die "failed to write $INSTALLED_FILE"
+  printf '%s\n' "$flavor" > "$STATE_DIR/flavor" \
+    || die "failed to write $STATE_DIR/flavor"
   # A direct install supersedes any staged update.
-  rm -f "$STATE_DIR/pending"
+  rm -f "$STATE_DIR/pending" \
+    || die "failed to clear $STATE_DIR/pending"
   log "installed $name ($commit, $flavor) -> $dst"
 
   # Record the superseded release for rollback and prune stale generations.
   # `previous` is written before pruning so the superseded release is never
   # deleted first (rebuildup/pc-setup#477).
   if [[ -n "$prev_current" && "$prev_current" != "$name" ]]; then
-    printf '%s\n' "$prev_current" > "$STATE_DIR/previous"
+    printf '%s\n' "$prev_current" > "$STATE_DIR/previous" \
+      || die "failed to write $STATE_DIR/previous"
   fi
   prune_hoxay_releases "$STATE_DIR"
 
@@ -710,20 +757,40 @@ stage_app() { # $1 = source .app, $2 = destination .app
     die "ditto failed staging $src"
   fi
   if [[ "$(bundle_id_of "$staging")" == "$CPUI_BUNDLE_ID" ]]; then
-    mv "$staging/Contents/MacOS/hoxay-cpui" "$staging/Contents/MacOS/hoxay"
+    mv "$staging/Contents/MacOS/hoxay-cpui" "$staging/Contents/MacOS/hoxay" \
+      || { rm -rf "$staging"; die "failed to normalize cpui executable in $staging"; }
     /usr/libexec/PlistBuddy \
       -c "Set CFBundleExecutable hoxay" \
       -c "Set CFBundleName hoxay" \
       -c "Set CFBundleDisplayName hoxay" \
-      "$staging/Contents/Info.plist"
+      "$staging/Contents/Info.plist" \
+      || { rm -rf "$staging"; die "failed to update Info.plist in $staging"; }
     codesign --force --deep --sign - "$staging" >/dev/null 2>&1 || true
   fi
   if [[ ! -x "$(app_executable_path "$staging")" ]]; then
     rm -rf "$staging"
     die "staged app has no executable: $staging"
   fi
-  rm -rf "$dst"
-  mv "$staging" "$dst"
+  # Swap via rename, never rm-then-move: the previous bundle is parked
+  # beside the destination first and restored if the staged rename
+  # fails, so a failed swap cannot leave the apps dir empty
+  # (rebuildup/pc-setup#570 re-audit — these run with `set -e` suspended
+  # inside update.sh's marker subshell, so every step is explicit).
+  local backup=""
+  if [[ -e "$dst" ]]; then
+    backup="$dst.replaced-$$"
+    rm -rf "$backup"
+    mv "$dst" "$backup" \
+      || { rm -rf "$staging"; die "cannot preserve existing app at $dst"; }
+  fi
+  if ! mv "$staging" "$dst"; then
+    if [[ -n "$backup" && -d "$backup" ]]; then
+      mv "$backup" "$dst" || true
+    fi
+    rm -rf "$staging" "$backup"
+    die "failed to swap staged app into $dst; previous install restored or preserved"
+  fi
+  [[ -z "$backup" ]] || rm -rf "$backup"
 }
 
 # Releases accumulate one directory per update (~1.5 GiB each) and rollback

@@ -193,8 +193,29 @@ done
 # a successful update (rebuildup/pc-setup#570 audit).
 #
 # pgrep call order: 1 pre-scan, then up to 40 find_new_pid polls, 1 stale
-# scan, then up to 40 retry polls. `kill`/`kill -0` are real, so the fake
-# pids are always confirmed dead and the retry always runs.
+# scan, then up to 40 retry polls. `kill`/`kill -0`/`ps` are real, so
+# every pid a scenario names must be a fixture process this test spawned
+# and owns — never a fixed foreign pid that a real signal could hit
+# (rebuildup/pc-setup#570 re-audit). Fixtures are real sleepers whose
+# argv[0] is the managed exe path, so `pid_runs_exe` verifies them
+# exactly like a real app instance.
+
+launch_exe="$launch_apps/hoxay.app/Contents/MacOS/hoxay"
+fixture_pids=()
+spawned_pid=""
+spawn_exe_pid() { # $1 = exe path -> owned sleeper pid on that argv[0]
+  # Runs in the current shell (never via $()) so fixture_pids records it.
+  bash -c "exec -a '$1' /bin/sleep 300" &
+  spawned_pid=$!
+  fixture_pids+=("$spawned_pid")
+}
+cleanup_fixtures() {
+  local p
+  for p in ${fixture_pids[@]+"${fixture_pids[@]}"}; do
+    kill "$p" 2>/dev/null || true
+  done
+  fixture_pids=()
+}
 
 launch_env=(
   env "PATH=$stub_bin:$PATH"
@@ -204,34 +225,45 @@ launch_env=(
 )
 
 # Case 1: a new pid appears after open -> clean launch logged.
-printf '111\n111 222\n' >"$tmp/pgrep.scenario"
+spawn_exe_pid "$launch_exe"; pid_a=$spawned_pid
+spawn_exe_pid "$launch_exe"; pid_b=$spawned_pid
+printf '%s\n%s %s\n' "$pid_a" "$pid_a" "$pid_b" >"$tmp/pgrep.scenario"
 : >"$tmp/pgrep.n"
 "${launch_env[@]}" HOXAY_EXPECT_RESTART=1 \
   bash "$repo_root/hoxay/runtime/launch.sh" >"$tmp/launch-restart-ok.log" 2>&1
-if grep -q 'pid 222' "$tmp/launch-restart-ok.log"; then
+if grep -q "pid $pid_b" "$tmp/launch-restart-ok.log"; then
   good "HOXAY_EXPECT_RESTART logs the new pid"
 else
   bad "HOXAY_EXPECT_RESTART did not log new pid (got: $(cat "$tmp/launch-restart-ok.log"))"
 fi
+cleanup_fixtures
 
 # Case 2: stale pid survives, retry finds a new pid -> success after retry.
-# pgrep answers: pre=111, polls=111 (x40), stale-scan=111, retry polls=222.
-{ for _ in $(seq 1 42); do printf '111\n'; done; printf '222\n'; } \
+# pgrep answers: pre=A, polls=A (x40), stale-scan=A, retry polls=B. The
+# stale fixture must actually be dead afterwards and the new one alive.
+spawn_exe_pid "$launch_exe"; pid_a=$spawned_pid
+spawn_exe_pid "$launch_exe"; pid_b=$spawned_pid
+{ for _ in $(seq 1 42); do printf '%s\n' "$pid_a"; done; printf '%s\n' "$pid_b"; } \
   >"$tmp/pgrep.scenario"
 : >"$tmp/pgrep.n"
 : >"$tmp/open.calls"
 "${launch_env[@]}" HOXAY_EXPECT_RESTART=1 \
   bash "$repo_root/hoxay/runtime/launch.sh" >"$tmp/launch-restart-retry.log" 2>&1
-if grep -q 'pid 222' "$tmp/launch-restart-retry.log" \
+stale_dead=1; kill -0 "$pid_a" 2>/dev/null && stale_dead=0
+new_alive=0; kill -0 "$pid_b" 2>/dev/null && new_alive=1
+if grep -q "pid $pid_b" "$tmp/launch-restart-retry.log" \
   && grep -q 'WARN: stale' "$tmp/launch-restart-retry.log" \
-  && [[ "$(wc -l <"$tmp/open.calls" | tr -d ' ')" -ge 2 ]]; then
-  good "HOXAY_EXPECT_RESTART kills stale pid and retries open"
+  && [[ "$(wc -l <"$tmp/open.calls" | tr -d ' ')" -ge 2 ]] \
+  && [[ "$stale_dead" == "1" && "$new_alive" == "1" ]]; then
+  good "HOXAY_EXPECT_RESTART kills owned stale pid and retries open"
 else
-  bad "HOXAY_EXPECT_RESTART retry path failed (got: $(cat "$tmp/launch-restart-retry.log"))"
+  bad "HOXAY_EXPECT_RESTART retry path failed (got: $(cat "$tmp/launch-restart-retry.log"), stale_dead=$stale_dead new_alive=$new_alive)"
 fi
+cleanup_fixtures
 
 # Case 3: stale pid survives and no new pid ever appears -> hard failure.
-{ for _ in $(seq 1 42); do printf '111\n'; done; printf '\n'; } \
+spawn_exe_pid "$launch_exe"; pid_a=$spawned_pid
+{ for _ in $(seq 1 42); do printf '%s\n' "$pid_a"; done; for _ in $(seq 1 40); do printf '\n'; done; } \
   >"$tmp/pgrep.scenario"
 : >"$tmp/pgrep.n"
 set +e
@@ -239,10 +271,57 @@ set +e
   bash "$repo_root/hoxay/runtime/launch.sh" >"$tmp/launch-restart-fail.log" 2>&1
 rc=$?
 set -e
-if [[ $rc -ne 0 ]] && grep -q 'relaunch verification failed' "$tmp/launch-restart-fail.log"; then
+stale_dead=1; kill -0 "$pid_a" 2>/dev/null && stale_dead=0
+if [[ $rc -ne 0 ]] && grep -q 'relaunch verification failed' "$tmp/launch-restart-fail.log" \
+  && [[ "$stale_dead" == "1" ]]; then
   good "HOXAY_EXPECT_RESTART exits non-zero when relaunch cannot be verified"
 else
-  bad "HOXAY_EXPECT_RESTART did not fail closed (rc=$rc, got: $(cat "$tmp/launch-restart-fail.log"))"
+  bad "HOXAY_EXPECT_RESTART did not fail closed (rc=$rc, got: $(cat "$tmp/launch-restart-fail.log"), stale_dead=$stale_dead)"
+fi
+cleanup_fixtures
+
+# --- stage_app swap failure: previous bundle must be preserved -------------
+# activate_hoxay_release runs inside update.sh's marker subshell where
+# `set -e` is suspended, so the swap must fail closed explicitly: a
+# failed staged rename restores the parked previous bundle and dies
+# non-zero instead of leaving the apps dir empty or advancing pointers
+# (rebuildup/pc-setup#570 re-audit).
+
+mvbin="$tmp/mvbin"
+mkdir -p "$mvbin"
+cat >"$mvbin/mv" <<EOF
+#!/usr/bin/env bash
+# Fail only the staging->dst rename; every other mv runs for real.
+if [[ "\$1" =~ \.staging-[0-9]+$ ]]; then
+  exit 1
+fi
+exec /bin/mv "\$@"
+EOF
+chmod +x "$mvbin/mv"
+
+stage_apps="$tmp/stage-apps" stage_src_app="$tmp/stage-src.app" stage_dst_app="$tmp/stage-dst.app"
+mkdir -p "$stage_apps"
+make_app "$stage_src_app" "com.github.rebuildup.herdr-t3"
+make_app "$stage_dst_app" "com.github.rebuildup.herdr-t3"
+printf 'previous-bundle\n' >"$stage_dst_app/Contents/MacOS/ORIGINAL"
+cat >"$tmp/stage-child.sh" <<EOF
+#!/usr/bin/env bash
+. "$repo_root/hoxay/state.sh"
+APPS_DIR="$stage_apps"
+stage_app "$stage_src_app" "$stage_dst_app"
+EOF
+set +e
+PATH="$mvbin:$PATH" PLISTBUDDY="$tmp/plistbuddy" \
+  bash "$tmp/stage-child.sh" >"$tmp/stage-swap.log" 2>&1
+stage_rc=$?
+set -e
+if [[ $stage_rc -ne 0 ]] \
+  && [[ -f "$stage_dst_app/Contents/MacOS/ORIGINAL" ]] \
+  && [[ -z "$(compgen -G "$stage_dst_app.staging-*")" ]] \
+  && [[ -z "$(compgen -G "$stage_dst_app.replaced-*")" ]]; then
+  good "stage_app swap failure preserves previous bundle and dies"
+else
+  bad "stage_app swap failure mishandled (rc=$stage_rc, dst ORIGINAL=$([[ -f $stage_dst_app/Contents/MacOS/ORIGINAL ]] && echo yes || echo no))"
 fi
 
 # --- ancestor-instance detection ---------------------------------------------

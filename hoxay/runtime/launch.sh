@@ -68,7 +68,7 @@ exe_path=""
 pre_pids=""
 if [[ "$verify_restart" == "1" ]]; then
   exe_path="$(app_executable_path "$app")"
-  pre_pids="$(pgrep -f "$exe_path" | tr '\n' ' ' || true)"
+  pre_pids="$(managed_exe_pids "$exe_path" | tr '\n' ' ' || true)"
 fi
 
 open "${open_env[@]+"${open_env[@]}"}" "$app"
@@ -76,7 +76,7 @@ open "${open_env[@]+"${open_env[@]}"}" "$app"
 if [[ "$verify_restart" == "1" && -n "$exe_path" ]]; then
   find_new_pid() { # $1 = space-separated pre-existing pids
     local pid
-    for pid in $(pgrep -f "$exe_path" || true); do
+    for pid in $(managed_exe_pids "$exe_path"); do
       case " $1 " in
         *" $pid "*) ;;
         *) printf '%s' "$pid"; return 0 ;;
@@ -96,15 +96,20 @@ if [[ "$verify_restart" == "1" && -n "$exe_path" ]]; then
     # the old instance `update.sh --apply` already consented to replace.
     # Terminate only those, then retry `open` once.
     stale=""
-    for pid in $(pgrep -f "$exe_path" || true); do
+    for pid in $(managed_exe_pids "$exe_path"); do
       case " $pre_pids " in
         *" $pid "*) stale="$stale $pid" ;;
       esac
     done
     if [[ -n "$stale" ]]; then
       log "WARN: stale $name process(es)${stale} survived quit; terminating before retry"
+      # Each pid is re-verified against the exact executable identity
+      # immediately before the signal — a pgrep pattern match alone is
+      # not proof of ownership (rebuildup/pc-setup#570 re-audit).
       # shellcheck disable=SC2086 # pid list is intentionally word-split
-      kill $stale 2>/dev/null || true
+      for pid in $stale; do
+        pid_runs_exe "$pid" "$exe_path" && kill "$pid" 2>/dev/null || true
+      done
       stale_dead=1
       for _ in $(seq 1 20); do
         alive=0
