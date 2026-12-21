@@ -984,33 +984,33 @@ backend = "npm:knip"
 specifiers = ["latest"]
 
 [[tools.oh-my-pi]]
-version = "19.8.4"
+version = "19.8.6"
 backend = "github:can1357/oh-my-pi"
 specifiers = ["latest"]
 
 [tools.oh-my-pi."platforms.linux-x64"]
-checksum = "sha256:b98d5e0703efd79d47f9fd6ee1249177a2461470297d1c7826a8dbbc0e24161a"
+checksum = "sha256:db61442cb892ff15771242432255121a56adc16f8204dbe0f4fd8dc042e36d14"
 checksum_source = "mise-versions"
-url = "https://github.com/can1357/oh-my-pi/releases/download/v19.8.4/omp-linux-x64"
-url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/904883416"
+url = "https://github.com/can1357/oh-my-pi/releases/download/v19.8.6/omp-linux-x64"
+url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/908913960"
 
 [tools.oh-my-pi."platforms.macos-arm64"]
-checksum = "sha256:cf46730001de879bbceafdfbd7f1d915bf09ba3be5df55bb8c8eee8b42687bc8"
+checksum = "sha256:de4fa2003e334dcf82eaef09349a62117fb0d822e4d280b785dfa7560f52e26f"
 checksum_source = "mise-versions"
-url = "https://github.com/can1357/oh-my-pi/releases/download/v19.8.4/omp-darwin-arm64"
-url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/904883417"
+url = "https://github.com/can1357/oh-my-pi/releases/download/v19.8.6/omp-darwin-arm64"
+url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/908913970"
 
 [tools.oh-my-pi."platforms.macos-x64"]
-checksum = "sha256:021753ec6ba30583866f1c2026594f0779ca9ddc99cf3a88a705e545fd299014"
+checksum = "sha256:cd9315fb929cfd2028ce9e1538c92184465e6e3fe5ab3b2b8e8ea944f9bc658e"
 checksum_source = "mise-versions"
-url = "https://github.com/can1357/oh-my-pi/releases/download/v19.8.4/omp-darwin-x64"
-url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/904883415"
+url = "https://github.com/can1357/oh-my-pi/releases/download/v19.8.6/omp-darwin-x64"
+url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/908913976"
 
 [tools.oh-my-pi."platforms.windows-x64"]
-checksum = "sha256:67fc76133142962e018352d8f3f0f2453aec74975e9846564944210fb1d95dcf"
+checksum = "sha256:df3327b436108b90d11378649e090e998211ba2cedc081797779fefa92060d97"
 checksum_source = "mise-versions"
-url = "https://github.com/can1357/oh-my-pi/releases/download/v19.8.4/omp-windows-x64.exe"
-url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/904883414"
+url = "https://github.com/can1357/oh-my-pi/releases/download/v19.8.6/omp-windows-x64.exe"
+url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/908913957"
 
 [[tools.oxlint]]
 version = "1.98.0"
