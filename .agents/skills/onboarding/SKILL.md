@@ -215,7 +215,7 @@ docsもquality gateの対象にする。
 
 ## 11. Temporary artifact contract
 
-一時的な開発・検証・調査artifactとagent worktreeはproject rootの `.tmp/` 以下に限定する。[temporary artifacts](references/temporary-artifacts.md) を正本とし、初期化・再導入で実設定と `.tmp/` ignoreをmaterializeする。書込境界を強制できない経路は起動しない。正式artifactだけcanonical locationへ昇格する。
+一時的な開発・検証・調査artifactとagent worktreeはproject rootの `.tmp/` 以下に限定する。[temporary artifacts](references/temporary-artifacts.md) を正本とし、初期化・再導入で実設定と `.tmp/` ignoreをmaterializeする。書込境界を強制できない経路は起動しない。正式artifactだけcanonical locationへ昇格する。既存の専用tool/CLI/taskで完結する単発作業では使い捨てscriptを作成しない。hostが配備する共通pre-tool guardを利用し、project側で複製・迂回しない。
 
 ## 12. External reference repository contract
 
