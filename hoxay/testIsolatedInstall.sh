@@ -298,6 +298,13 @@ fi
 exec /bin/mv "\$@"
 EOF
 chmod +x "$mvbin/mv"
+# ditto is macOS-only; non-macOS CI provides this stand-in that performs
+# the same recursive bundle copy so stage_app's swap logic is exercised.
+cat >"$mvbin/ditto" <<'EOF'
+#!/usr/bin/env bash
+exec /bin/cp -R "$1" "$2"
+EOF
+chmod +x "$mvbin/ditto"
 
 stage_apps="$tmp/stage-apps" stage_src_app="$tmp/stage-src.app" stage_dst_app="$tmp/stage-dst.app"
 mkdir -p "$stage_apps"
@@ -340,6 +347,11 @@ fi
 exec /bin/mv "\$@"
 EOF
 chmod +x "$mvbin2/mv"
+cat >"$mvbin2/ditto" <<'EOF'
+#!/usr/bin/env bash
+exec /bin/cp -R "$1" "$2"
+EOF
+chmod +x "$mvbin2/ditto"
 
 stage_apps2="$tmp/stage-apps2" stage_src_app2="$tmp/stage-src2.app" stage_dst_app2="$tmp/stage-dst2.app"
 mkdir -p "$stage_apps2"
