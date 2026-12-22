@@ -1,4 +1,4 @@
-# Update the stable hoxay install (Windows 11) — staged, then user-applied
+﻿# Update the stable hoxay install (Windows 11) — staged, then user-applied
 # (rebuildup/hoxay#1606).
 #
 # The user's everyday app must stay independent of development and
@@ -63,16 +63,59 @@ if ($Ref) {
 }
 if (-not (Test-Path $PendingFile)) { Die "no staged update; run update.ps1 first" }
 
-$pendingName = ""; $pendingFlavor = ""
+$pendingName = ""; $pendingFlavor = ""; $pendingCommit = ""
 foreach ($line in (Get-Content $PendingFile)) {
     if ($line -like "name=*") { $pendingName = $line.Substring(5) }
     elseif ($line -like "flavor=*") { $pendingFlavor = $line.Substring(7) }
+    elseif ($line -like "commit=*") { $pendingCommit = $line.Substring(7) }
 }
-if (-not $pendingName -or -not $pendingFlavor) { Die "pending marker is malformed: $PendingFile" }
+if (-not $pendingName -or -not $pendingFlavor -or -not $pendingCommit) { Die "pending marker is malformed: $PendingFile" }
 
-# Remember whether the user had the app open: -Apply restarts it only in
-# that case ("update & restart", never a surprise launch).
-$wasRunning = @(Get-HoxayManagedProcesses).Count -gt 0
+# The staged release must still be at the commit the stage recorded — a
+# moved tag or a manual checkout invalidates the pending update
+# (rebuildup/pc-setup#584).
+$releaseDir = Join-Path (Join-Path $StateDir "releases") $pendingName
+if (-not (Test-Path (Join-Path $releaseDir ".git"))) { Die "staged release missing: $releaseDir" }
+$head = ""
+$prevEAP = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
+try { $head = "$((git -C $releaseDir rev-parse HEAD 2>&1) | Select-Object -First 1)".Trim() } finally { $ErrorActionPreference = $prevEAP }
+if ($LASTEXITCODE -ne 0 -or -not $head -or $head -notmatch '^[0-9a-f]{40}$') { Die "cannot resolve HEAD of staged release $releaseDir" }
+if ($head -ne $pendingCommit) { Die "pending commit mismatch: stage recorded $pendingCommit but $releaseDir is at $head" }
+
+# Checkout HEAD alone does not prove the built artifact: the staged
+# executable itself must report the commit the stage recorded
+# (rebuildup/pc-setup#584 audit — "実 EXE SHA" verification). Electron
+# bundles expose no --version commit; they are verified by exe-path
+# identity only, matching the POSIX lifecycle.
+$stagedExe = Get-BuiltExecutable -ReleaseDir $releaseDir -Flavor $pendingFlavor
+if (-not $stagedExe) { Die "no built $pendingFlavor executable under $releaseDir" }
+if ($pendingFlavor -ne "electron") {
+    $stagedCommit = Get-HoxayExeCommit -ExePath $stagedExe
+    if (-not $stagedCommit) { Die "cannot read commit identity from staged exe $stagedExe" }
+    if ($stagedCommit -ne $pendingCommit) {
+        Die "staged exe reports commit $stagedCommit, expected $pendingCommit ($stagedExe)"
+    }
+}
+
+# Remember whether the user had THIS managed install's app open: -Apply
+# restarts it only in that case ("update & restart", never a surprise
+# launch). The approved set is correlated to the CURRENT selected
+# release — the app actually being replaced — never every process under
+# the state dir: staged or superseded release processes are not consent
+# targets and are never counted or signalled
+# (rebuildup/pc-setup#584 audit).
+$currentFile = Join-Path $StateDir "current"
+$currentName = if (Test-Path $currentFile) { (Get-Content $currentFile -Raw).Trim() } else { "" }
+$approved = @()
+if ($currentName) {
+    $currentRoot = (Join-Path (Join-Path $StateDir "releases") $currentName).TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
+    $approved = @(Get-HoxayProcessesInStateDir -StateDir $StateDir | Where-Object {
+        $exe = Get-HoxayProcessPath $_
+        $exe -and $exe.StartsWith($currentRoot, [System.StringComparison]::OrdinalIgnoreCase)
+    })
+}
+$wasRunning = $approved.Count -gt 0
 
 # -Apply is the explicit consent to stop and replace the running app.
 # -NoBuild reuses the checkout -StageOnly already built; -AllowRestart is
@@ -83,14 +126,37 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 if ($wasRunning) {
     # The pre-update process is still running from its old release dir;
-    # stop it, then relaunch the newly selected build.
-    Stop-HoxayProcesses -Processes @(Get-HoxayManagedProcesses)
+    # stop only the approved set captured above — processes correlated
+    # to the release being replaced — then relaunch the newly selected
+    # build. Stop or relaunch failure is an explicit non-success — never
+    # reported as applied (rebuildup/pc-setup#584).
+    $left = @(Stop-HoxayProcesses -Processes $approved)
+    if ($left.Count -gt 0) {
+        Die "apply incomplete: managed hoxay processes still running (pids: $($left.Id -join ', ')); pointers were switched — stop them and relaunch manually"
+    }
     $launch = Join-Path (Split-Path $Here -Parent) "runtime/launch.ps1"
-    if (Test-Path $launch) {
-        & $launch
-        if ($LASTEXITCODE -ne 0) { Write-Warning "relaunch failed; start hoxay manually" }
-    } else {
-        Write-Warning "runtime/launch.ps1 missing; start hoxay manually"
+    if (-not (Test-Path $launch)) { Die "apply incomplete: runtime/launch.ps1 missing; start hoxay manually" }
+    & $launch
+    if ($LASTEXITCODE -ne 0) { Die "apply incomplete: relaunch failed (exit $LASTEXITCODE); start hoxay manually" }
+    # The relaunched process must be the newly selected executable —
+    # an unrelated same-named process does not count as a successful
+    # restart.
+    $appFile = Join-Path $StateDir "current_app"
+    $expectedExe = if (Test-Path $appFile) { (Get-Content $appFile -Raw).Trim() } else { "" }
+    $relaunched = $false
+    for ($i = 0; $i -lt 20; $i++) {
+        if ($expectedExe -and (Get-HoxayProcess $expectedExe)) { $relaunched = $true; break }
+        Start-Sleep -Milliseconds 500
+    }
+    if (-not $relaunched) { Die "apply incomplete: no managed hoxay process is running the selected executable $expectedExe" }
+    # Restart identity: a live pid on the selected exe is necessary but
+    # not sufficient — the exe itself must still report the pending
+    # commit (rebuildup/pc-setup#584 audit — "新規 restart identity").
+    if ($pendingFlavor -ne "electron") {
+        $runCommit = Get-HoxayExeCommit -ExePath $expectedExe
+        if ($runCommit -ne $pendingCommit) {
+            Die "apply incomplete: running exe reports commit '$runCommit', expected $pendingCommit"
+        }
     }
 }
 Log "applied $pendingName; roll back with: rollback.ps1"

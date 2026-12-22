@@ -1,4 +1,4 @@
-# Converge the machine-global dotfiles checkout onto the target ref.
+﻿# Converge the machine-global dotfiles checkout onto the target ref.
 #
 # Windows counterpart of scripts/checkout/syncDotfiles.sh. The two have to behave the
 # same way, because the same checkout is the machine-global dotfiles state on

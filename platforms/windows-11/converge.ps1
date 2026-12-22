@@ -1,4 +1,4 @@
-# Converge this Windows machine to the adopted state committed on origin/main (ADR-0016).
+﻿# Converge this Windows machine to the adopted state committed on origin/main (ADR-0016).
 #
 # Thin PowerShell counterpart of scripts/converge.sh. It is not the bash script
 # run through Git Bash on purpose: on Windows the machine-global mise config is a
@@ -256,7 +256,7 @@ function Test-DshDeclaration {
     if ($null -eq $installs) { return }
     $dshInstalled = @($installs | Where-Object { $_.tool -eq 'npm:@deepseek-ai/dsh' }).Count -gt 0
     if (-not $dshInstalled) { return }
-    $declared = Join-Path $DeployDir 'mise.global.toml'
+    $declared = Join-Path $DeployDir '.mise.global.toml'
     $declaredText = if (Test-Path -LiteralPath $declared) { Get-Content -LiteralPath $declared -Raw } else { '' }
     if ($declaredText -notmatch 'deepseek-ai/dsh') {
         Add-Step 'dsh-declaration' 'pending' 'npm:@deepseek-ai/dsh is installed but not declared by the deployed mise.global.toml (declared only in unmerged PR #154); dsh is no longer managed by main'

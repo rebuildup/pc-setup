@@ -1,4 +1,4 @@
-# Install the pinned rebuildup/hoxay-plugins set used by hoxay
+﻿# Install the pinned rebuildup/hoxay-plugins set used by hoxay
 # (pc-setup#239, rebuildup/hoxay#358, pc-setup#511).
 #
 # The fifteen plugins and their full commit SHAs mirror the contract pins in

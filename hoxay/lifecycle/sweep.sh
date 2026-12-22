@@ -40,7 +40,7 @@ if [[ -z "$app" ]]; then
   name="$(cat "$CURRENT_FILE")"
   release="$STATE_DIR/releases/$name"
   flavor="$(current_flavor "$STATE_DIR")"
-  built="$(built_app_of "$release" "$flavor" 2>/dev/null || true)"
+  built="$(built_app_of "$release" "$flavor" 2>/dev/null)" || built=""
   if [[ -n "$built" ]]; then
     candidate="$APPS_DIR/$(staged_app_name "$built")"
     if [[ -d "$candidate" ]]; then

@@ -17,7 +17,7 @@ repo_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd -P)"
 install_script="$repo_root/platforms/ubuntu-wsl/rex/install.sh"
 
 root="$(mktemp -d)"
-trap 'rm -rf "$root"' EXIT
+trap 'rm -rf "$root" || printf "warn: could not remove fixture dir %s\n" "$root" >&2' EXIT
 
 fake_bin="$root/bin"
 fake_home="$root/home"
@@ -127,7 +127,8 @@ sock.listen(1)
 time.sleep(600)
 PY
 bus_pid=$!
-disown "$bus_pid" 2>/dev/null || true
+disown "$bus_pid" 2>/dev/null \
+  || printf 'note: bus pid %s is not a shell job; already detached\n' "$bus_pid" >&2
 # The bind is asynchronous; wait for the socket file before any scenario runs.
 for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30; do
   [[ -S "$xdg_dir/bus" ]] && break
@@ -137,7 +138,7 @@ if [[ ! -S "$xdg_dir/bus" ]]; then
   printf 'the bus socket fixture was not created\n' >&2
   exit 1
 fi
-trap 'kill "$bus_pid" 2>/dev/null || true; rm -rf "$root"' EXIT
+trap 'kill "$bus_pid" 2>/dev/null || printf "warn: could not kill bus pid %s\n" "$bus_pid" >&2; rm -rf "$root" || printf "warn: could not remove fixture dir %s\n" "$root" >&2' EXIT
 
 rex_log="$root/rex.log"
 

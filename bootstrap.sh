@@ -43,7 +43,8 @@ install_git_if_needed() {
       ;;
     Darwin)
       log "Git requires Apple Command Line Tools"
-      xcode-select --install >/dev/null 2>&1 || true
+      xcode-select --install >/dev/null 2>&1 \
+        || printf 'note: xcode-select --install returned nonzero (already installed or pending approval?)\n' >&2
       printf 'finish the Command Line Tools installation, then rerun this command\n' >&2
       exit 1
       ;;
@@ -108,7 +109,7 @@ prepare_host_package_manager() {
 install_git_if_needed
 install_mise_if_needed
 
-mise_bin="$(command -v mise 2>/dev/null || true)"
+mise_bin="$(command -v mise 2>/dev/null)" || mise_bin=""
 if [[ -z "$mise_bin" && -x "$HOME/.local/bin/mise" ]]; then
   mise_bin="$HOME/.local/bin/mise"
 fi
@@ -166,7 +167,7 @@ elif [[ ! -d "$target_dir/.git" ]]; then
   printf 'refusing to overwrite non-git path: %s\n' "$target_dir" >&2
   exit 1
 else
-  current_origin="$(git -C "$target_dir" remote get-url origin 2>/dev/null || true)"
+  current_origin="$(git -C "$target_dir" remote get-url origin 2>/dev/null)" || current_origin=""
   if [[ "$current_origin" != "$repo_url" ]]; then
     printf 'existing checkout has unexpected origin: %s\n' "$current_origin" >&2
     exit 1

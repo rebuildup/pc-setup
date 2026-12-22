@@ -4,7 +4,7 @@ $ErrorActionPreference = 'Stop'
 . $PSScriptRoot/windowsMiseConfig.ps1
 
 $repo = Resolve-Path (Join-Path $PSScriptRoot '..\..')
-$source = Join-Path $repo 'mise.global.toml'
+$source = Join-Path $repo '.mise.global.toml'
 $renderedPath = Join-Path ([System.IO.Path]::GetTempPath()) 'rendered-win-mise.toml'
 
 $sourceText = [System.IO.File]::ReadAllText($source)
@@ -14,7 +14,7 @@ $out = ConvertTo-WindowsMiseConfig -Text $sourceText
 Write-Host '--- rendered credential_command ---'
 ($out -split "`n") | Where-Object { $_ -match '^credential_command' }
 
-# Rust is mise-managed on Windows too (see platforms/windows-11/README.md); the
+# Rust is mise-managed on Windows too (see platforms/windows-11/guide.md); the
 # renderer must never re-inject the old guard that hid `cargo` from PATH.
 if ($out -match '(?m)^\s*disable_tools\s*=') { throw 'rendered Windows config must not disable tools' }
 Write-Host 'ok      no disable_tools guard rendered'

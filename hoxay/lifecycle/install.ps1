@@ -1,4 +1,4 @@
-# hoxay stable install — desktop app (Windows 11).
+﻿# hoxay stable install — desktop app (Windows 11).
 #
 # Installs a verified release of rebuildup/hoxay into the managed state dir
 # as an independent per-ref checkout, builds the app once (electron-builder
@@ -73,6 +73,44 @@ if ($Ref -match '^v[0-9]') {
 $name = $Ref -replace '[/\\:]', '_'
 $target = Join-Path $ReleasesDir $name
 
+# The app runs from the release directory, so a running instance FROM THIS
+# release locks the executable the build replaces and electron-builder
+# fails (observed on a real Windows host: `update.ps1` over a running
+# install). Processes running from OTHER release dirs are never touched —
+# the staged-update contract (rebuildup/hoxay#1606) keeps the user's
+# running app alive; switching the selected release while one is running
+# needs explicit consent checked before the pointer flip below. The app
+# owns no herdr session — panes, agents and workspaces live in herdr.
+#
+# This check MUST run before clone/checkout: `git checkout` rewrites the
+# files the running executable maps, so refusing or stopping only after
+# the checkout would already have mutated the live install
+# (rebuildup/pc-setup#584 audit — StageOnly refusal left post-checkout
+# state).
+$managedRunning = @(Get-HoxayProcessesInStateDir -StateDir $StateDir)
+$targetSep = [IO.Path]::DirectorySeparatorChar
+$targetRoot = $target.TrimEnd('\', '/') + $targetSep
+$runningHere = @($managedRunning | Where-Object {
+    $exePath = Get-HoxayProcessPath $_
+    $exePath -and $exePath.StartsWith($targetRoot, [System.StringComparison]::OrdinalIgnoreCase)
+})
+if ($runningHere.Count -gt 0) {
+    # Staging never modifies the running app or the selected release —
+    # not even with consent or HOXAY_ALLOW_RESTART (rebuildup/pc-setup#584).
+    # A stage over the release the app is running from cannot replace
+    # its files, so it fails instead of stopping the app.
+    if ($StageOnly) {
+        Die "hoxay is running from $target; staging would replace its files. Stop the app first, or apply with update.ps1 -Apply."
+    }
+    if (-not $AllowRestart -and $env:HOXAY_ALLOW_RESTART -ne "1") {
+        Die "hoxay is running from $target; refusing to stop it. Pass -AllowRestart to consent, or stage with update.ps1 and apply with update.ps1 -Apply."
+    }
+    $stoppedLeft = @(Stop-HoxayProcesses -Processes $runningHere)
+    if ($stoppedLeft.Count -gt 0) {
+        Die "failed to stop hoxay processes running from $target (pids: $($stoppedLeft.Id -join ', '))"
+    }
+}
+
 if (-not (Test-Path (Join-Path $target ".git"))) {
   Log "cloning $Ref into $target"
   git clone --quiet $RepoUrl $target
@@ -85,26 +123,6 @@ if (-not (Test-Path (Join-Path $target ".git"))) {
 git -C $target checkout --quiet $Ref
 if ($LASTEXITCODE -ne 0) { Die "git checkout $Ref failed in $target" }
 $commit = (git -C $target rev-parse HEAD).Trim()
-
-# The app runs from the release directory, so a running instance FROM THIS
-# release locks the executable the build replaces and electron-builder
-# fails (observed on a real Windows host: `update.ps1` over a running
-# install). Processes running from OTHER release dirs are never touched —
-# the staged-update contract (rebuildup/hoxay#1606) keeps the user's
-# running app alive; switching the selected release while one is running
-# needs explicit consent checked before the pointer flip below. The app
-# owns no herdr session — panes, agents and workspaces live in herdr.
-$managedRunning = @(Get-HoxayManagedProcesses)
-$runningHere = @($managedRunning | Where-Object {
-    $exePath = Get-HoxayProcessPath $_
-    $exePath -and $exePath.StartsWith($target, [System.StringComparison]::OrdinalIgnoreCase)
-})
-if ($runningHere.Count -gt 0) {
-    if (-not $AllowRestart -and $env:HOXAY_ALLOW_RESTART -ne "1") {
-        Die "hoxay is running from $target; refusing to stop it. Pass -AllowRestart to consent, or stage with update.ps1 and apply with update.ps1 -Apply."
-    }
-    Stop-HoxayProcesses -Processes $runningHere
-}
 
 if (-not $NoBuild) {
 Log "building $name ($commit)"
@@ -176,8 +194,22 @@ if ($env:LOCALAPPDATA) {
         $env:PATH = "$miseShims;$env:PATH"
     }
 }
-if ($miseOnPath) { mise trust $target 2>&1 | Out-Null }
-elseif ($miseExe) { & $miseExe trust $target 2>&1 | Out-Null }
+# Trust runs while $ErrorActionPreference is still Stop: Windows
+# PowerShell 5.1 turns native stderr into a terminating error, and mise
+# writes progress to stderr — relax the preference for the call and
+# judge it by exit code. A Function:\mise test double does not set
+# $LASTEXITCODE, so the status check applies to native invocations only
+# (rebuildup/pc-setup#584 audit).
+$miseIsFunction = $null -ne (Get-Item Function:\mise -ErrorAction SilentlyContinue)
+$trustEap = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
+$trustFailed = $false
+try {
+    if ($miseOnPath) { mise trust $target 2>&1 | Out-Null }
+    elseif ($miseExe) { & $miseExe trust $target 2>&1 | Out-Null }
+    if (-not $miseIsFunction -and $LASTEXITCODE -ne 0) { $trustFailed = $true }
+} finally { $ErrorActionPreference = $trustEap }
+if ($trustFailed) { Die "mise trust failed for $target" }
 
 Push-Location $target
 try {
@@ -270,8 +302,11 @@ if ($StageOnly) {
 # user's explicit choice only (rebuildup/hoxay#1606). The staged update
 # flow reaches this point through `update.ps1 -Apply`, which passes
 # -AllowRestart as that consent; a direct install.ps1 run needs the flag
-# (or HOXAY_ALLOW_RESTART=1) itself.
-if ($managedRunning.Count -gt 0 -and -not $AllowRestart -and $env:HOXAY_ALLOW_RESTART -ne "1") {
+# (or HOXAY_ALLOW_RESTART=1) itself. Re-scan here: the pre-build snapshot
+# is stale after a long build, and a process started meanwhile still
+# counts (rebuildup/pc-setup#584 audit).
+$managedRunningNow = @(Get-HoxayProcessesInStateDir -StateDir $StateDir)
+if ($managedRunningNow.Count -gt 0 -and -not $AllowRestart -and $env:HOXAY_ALLOW_RESTART -ne "1") {
     Die "hoxay is running; refusing to switch the installed release without consent. Stage with update.ps1 and apply with update.ps1 -Apply, or pass -AllowRestart."
 }
 

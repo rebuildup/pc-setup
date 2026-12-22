@@ -149,7 +149,7 @@ MISE_EMPTY_GLOBAL="$STATE_DIR/mise-empty-global.toml"
 MISE_IGNORED_PATHS=("$HOME/.config/mise" "$HOME/.tool-versions")
 mise_user_config="$HOME/.config/mise/config.toml"
 if [[ -e "$mise_user_config" ]]; then
-  mise_user_config_real="$(python3 -c 'import os,sys;print(os.path.realpath(sys.argv[1]))' "$mise_user_config" 2>/dev/null || true)"
+  mise_user_config_real="$(python3 -c 'import os,sys;print(os.path.realpath(sys.argv[1]))' "$mise_user_config" 2>/dev/null)" || mise_user_config_real=""
   if [[ -n "$mise_user_config_real" && "$mise_user_config_real" != "$mise_user_config" ]]; then
     MISE_IGNORED_PATHS+=("$mise_user_config_real")
   fi
@@ -164,7 +164,7 @@ MISE_IGNORED_CONFIG_PATHS_VALUE="$(IFS=:; echo "${MISE_IGNORED_PATHS[*]}")${MISE
 # tool environment via `mise env` (under the same config isolation
 # `mise install` uses) before invoking mise by absolute path. Empty
 # when mise is absent — the build then behaves exactly as before.
-MISE_BIN="$(mise_bin 2>/dev/null || true)"
+MISE_BIN="$(mise_bin 2>/dev/null)" || MISE_BIN=""
 
 if [[ "$flavor" == "native" || "$flavor" == "cpui" ]]; then
   # Native shells: scripts/build/native.ts builds herdr-ui (GPUI) or

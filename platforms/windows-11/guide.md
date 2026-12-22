@@ -84,7 +84,7 @@ NotionはWinGetのNSIS installerをmandatory mise phaseでは使用しない。v
 
 ### Portable tools via mise
 
-OSごとにWinGet packageを重複宣言せず、`mise.global.toml [tools]` を共有する。管理対象・版・OS 条件の正本は [`mise.global.toml`](../../mise.global.toml) であり、管理範囲と配布方針は [ADR-0031](../../docs/adr/ADR-0031.md)、所有境界は [ADR-0029](../../docs/adr/ADR-0029.md) が定める。Rust は project-scoped (後述)。
+OSごとにWinGet packageを重複宣言せず、`mise.global.toml [tools]` を共有する。管理対象・版・OS 条件の正本は [`mise.global.toml`](../../.mise.global.toml) であり、管理範囲と配布方針は [ADR-0031](../../docs/adr/ADR-0031.md)、所有境界は [ADR-0029](../../docs/adr/ADR-0029.md) が定める。Rust は project-scoped (後述)。
 
 ### Rust on Windows
 
@@ -234,7 +234,7 @@ Secret注入は `script/with-secrets.ps1`（`infisical.exe` をWindows nativeで
 
 ### agent 実行経路の process mitigation
 
-coding agent (devin CLI 等) の実行経路では `ENFORCE_REDIRECTION_TRUST` process mitigation が有効で、agent 配下プロセスは boot 以降に作成された reparse point (symlink / junction) を native API で traverse できない。dotfiles の配備・検証は Scheduled Task 等の agent tree 外経路で行い、agent がネイティブに読む設定 (git config 等) は symlink ではなく実 file 経路 (`GIT_CONFIG_GLOBAL`) で提供する。観測 matrix・probe・互換契約は [`agent-compat/README.md`](agent-compat/README.md) と ADR-0037 を参照。
+coding agent (devin CLI 等) の実行経路では `ENFORCE_REDIRECTION_TRUST` process mitigation が有効で、agent 配下プロセスは boot 以降に作成された reparse point (symlink / junction) を native API で traverse できない。dotfiles の配備・検証は Scheduled Task 等の agent tree 外経路で行い、agent がネイティブに読む設定 (git config 等) は symlink ではなく実 file 経路 (`GIT_CONFIG_GLOBAL`) で提供する。観測 matrix・probe・互換契約は [`agent-compat/guide.md`](agent-compat/guide.md) と ADR-0037 を参照。
 
 ## Manual/vendor boundaries
 

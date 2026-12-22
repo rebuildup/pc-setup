@@ -44,7 +44,7 @@ fi
 # change while the event loop is processing real key events.
 deadline=$((SECONDS + 20))
 while (( SECONDS < deadline )); do
-  recent_log="$(sudo tail -n 300 "$kanata_log" 2>/dev/null || true)"
+  recent_log="$(sudo tail -n 300 "$kanata_log" 2>/dev/null)" || recent_log=""
 
   if grep -Eq 'keyboard grabbed, entering event processing loop|Entered layer' <<<"$recent_log"; then
     printf 'macOS Kanata verification passed.\n'
@@ -54,7 +54,8 @@ while (( SECONDS < deadline )); do
   if grep -Eq 'Accessibility permission not yet granted|failed to open keyboard device|output backend unavailable' <<<"$recent_log"; then
     printf 'Kanata LaunchDaemon reported an input or permission failure.\n' >&2
     printf 'Re-add the exact installed Kanata binary to Accessibility and Input Monitoring, then kickstart the daemon.\n' >&2
-    sudo tail -n 80 "$kanata_log" >&2 || true
+    sudo tail -n 80 "$kanata_log" >&2 \
+      || printf 'warn: could not read %s\n' "$kanata_log" >&2
     exit 1
   fi
 
@@ -71,7 +72,7 @@ kanata_pid="$(sudo /bin/launchctl print "system/$kanata_label" 2>/dev/null |
 socket_count=0
 if [[ -n "$kanata_pid" ]]; then
   socket_count="$(sudo /usr/sbin/lsof -p "$kanata_pid" 2>/dev/null |
-    /usr/bin/grep -c 'vhidd_client' || true)"
+    /usr/bin/grep -c 'vhidd_client' || printf '')"
 fi
 
 if [[ "$vhid_device" -gt 0 && "$socket_count" -gt 0 ]]; then
@@ -82,5 +83,6 @@ fi
 
 printf 'Kanata LaunchDaemon is running, but neither grab evidence nor a live VirtualHID connection was found.\n' >&2
 printf 'Inspect the recent service log below.\n' >&2
-sudo tail -n 120 "$kanata_log" >&2 || true
+sudo tail -n 120 "$kanata_log" >&2 \
+  || printf 'warn: could not read %s\n' "$kanata_log" >&2
 exit 1

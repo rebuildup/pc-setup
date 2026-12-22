@@ -48,7 +48,7 @@ find_kanata() {
   return 1
 }
 
-kanata_bin="$(find_kanata || true)"
+kanata_bin="$(find_kanata)" || kanata_bin=""
 if [[ -z "$kanata_bin" ]]; then
   printf 'Kanata is not installed. Expected brew:kanata from mise bootstrap packages.\n' >&2
   exit 1
@@ -85,7 +85,7 @@ if [[ ! -x "$driver_manager" || ! -x "$driver_daemon" ]]; then
   exit 1
 fi
 
-installed_driver_version="$(defaults read "/Applications/.Karabiner-VirtualHIDDevice-Manager.app/Contents/Info.plist" CFBundleVersion 2>/dev/null || true)"
+installed_driver_version="$(defaults read "/Applications/.Karabiner-VirtualHIDDevice-Manager.app/Contents/Info.plist" CFBundleVersion 2>/dev/null)" || installed_driver_version=""
 if [[ -n "$installed_driver_version" && "$installed_driver_version" != "$driver_version" ]]; then
   printf 'Expected DriverKit %s, found %s. Refusing an unverified Kanata/driver pair.\n' "$driver_version" "$installed_driver_version" >&2
   exit 1
@@ -93,7 +93,7 @@ fi
 
 # Activation can require a one-time approval under
 # System Settings > General > Login Items & Extensions > Driver Extensions.
-sudo "$driver_manager" forceActivate || true
+sudo "$driver_manager" forceActivate || printf 'note: driver activation returned nonzero; approve the extension in System Settings if prompted\n' >&2
 
 tmp_config="$(mktemp -t pc-setup-kanata-config)"
 tmp_plist="$(mktemp -t pc-setup-kanata-plist)"
@@ -121,10 +121,16 @@ sudo install -o root -g wheel -m 0644   "$source_dir/karabinerVirtualHidDeviceDa
 sudo install -o root -g wheel -m 0644 "$tmp_plist" "$kanata_plist"
 sudo install -o root -g wheel -m 0644 "$source_dir/dev.rebuildup.pc-setup.newsyslog.conf" "/etc/newsyslog.d/dev.rebuildup.pc-setup.kanata.conf"
 
-sudo /bin/launchctl bootout "system/$driver_label" >/dev/null 2>&1 || true
+if sudo /bin/launchctl print "system/$driver_label" >/dev/null 2>&1; then
+  sudo /bin/launchctl bootout "system/$driver_label" >/dev/null 2>&1 \
+    || printf 'warn: could not bootout %s\n' "$driver_label" >&2
+fi
 sudo /bin/launchctl bootstrap system "$driver_plist"
 
-sudo /bin/launchctl bootout "system/$kanata_label" >/dev/null 2>&1 || true
+if sudo /bin/launchctl print "system/$kanata_label" >/dev/null 2>&1; then
+  sudo /bin/launchctl bootout "system/$kanata_label" >/dev/null 2>&1 \
+    || printf 'warn: could not bootout %s\n' "$kanata_label" >&2
+fi
 sudo /bin/launchctl bootstrap system "$kanata_plist"
 
 printf 'Installed persistent macOS keyboard services.\n'

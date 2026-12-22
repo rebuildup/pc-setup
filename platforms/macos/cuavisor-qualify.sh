@@ -31,7 +31,7 @@ need swiftc
 [[ -x "$cuavisor" ]] || { printf 'missing prerequisite: %s (run install-cuavisor.sh)\n' "$cuavisor" >&2; exit 2; }
 
 frontmost() {
-  osascript -e 'tell application "System Events" to get name of first process whose frontmost is true' 2>/dev/null || true
+  osascript -e 'tell application "System Events" to get name of first process whose frontmost is true' 2>/dev/null || printf ''
 }
 
 mkdir -p "$build_dir"
@@ -93,15 +93,19 @@ before="$(frontmost)"
 "$fixture_bin" >"$fixture_log" 2>&1 &
 fixture_pid=$!
 cleanup() {
-  kill "$fixture_pid" 2>/dev/null || true
-  wait "$fixture_pid" 2>/dev/null || true
+  if kill -0 "$fixture_pid" 2>/dev/null; then
+    kill "$fixture_pid" 2>/dev/null \
+      || printf 'warn: could not kill fixture pid %s\n' "$fixture_pid" >&2
+    wait "$fixture_pid" 2>/dev/null \
+      || printf 'warn: fixture pid %s wait returned nonzero\n' "$fixture_pid" >&2
+  fi
 }
 trap cleanup EXIT
 
 window_id=""
 for _ in $(seq 1 40); do
-  listing="$("$cuavisor" --timeout 20 owned list_windows 2>/dev/null || true)"
-  window_id="$(printf '%s\n' "$listing" | grep 'cuavisor-fixture' | grep -o 'window_id: [0-9]*' | grep -o '[0-9]*' | head -1 || true)"
+  listing="$("$cuavisor" --timeout 20 owned list_windows 2>/dev/null)" || listing=""
+  window_id="$(printf '%s\n' "$listing" | grep 'cuavisor-fixture' | grep -o 'window_id: [0-9]*' | grep -o '[0-9]*' | head -1)" || window_id=""
   [[ -n "$window_id" ]] && break
   sleep 0.5
 done
@@ -210,12 +214,16 @@ after="$(frontmost)"
 [[ "$before" == "$after" ]] \
   || printf 'note  frontmost app changed during check: %s -> %s\n' "$before" "$after" >&2
 
-kill "$fixture_pid" 2>/dev/null || true
-wait "$fixture_pid" 2>/dev/null || true
+if kill -0 "$fixture_pid" 2>/dev/null; then
+  kill "$fixture_pid" 2>/dev/null \
+    || printf 'warn: could not kill fixture pid %s\n' "$fixture_pid" >&2
+  wait "$fixture_pid" 2>/dev/null \
+    || printf 'warn: fixture pid %s wait returned nonzero\n' "$fixture_pid" >&2
+fi
 trap - EXIT
 sleep 1
 pgrep -f "$fixture_bin" >/dev/null 2>&1 && fail "fixture process still running after kill"
-listing="$("$cuavisor" --timeout 20 owned list_windows 2>/dev/null || true)"
+listing="$("$cuavisor" --timeout 20 owned list_windows 2>/dev/null)" || listing=""
 grep -q 'cuavisor-fixture' <<<"$listing" && fail "fixture window still listed after kill"
 printf 'ok    zero residual: fixture process and window are gone\n'
 printf 'PASS  cuavisor observe route verified against a task-owned fixture window\n'

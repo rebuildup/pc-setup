@@ -14,7 +14,7 @@ if [[ "$(uname -s)" != "Darwin" ]]; then
 fi
 
 repo_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd -P)"
-global_config="$repo_root/mise.global.toml"
+global_config="$repo_root/.mise.global.toml"
 profile="${PC_SETUP_COLIMA_PROFILE:-default}"
 smoke=0
 

@@ -62,7 +62,8 @@ if [[ "$uninstall" == 1 ]]; then
     printf 'refusing to remove unmanaged LaunchAgent: %s\n' "$target" >&2
     exit 1
   fi
-  launchctl bootout "$domain/$label" >/dev/null 2>&1 || true
+  launchctl bootout "$domain/$label" >/dev/null 2>&1 \
+    || printf 'note: bootout of %s/%s returned nonzero (already unloaded?)\n' "$domain" "$label" >&2
   if [[ -e "$target" ]]; then
     rm -f "$target"
     printf 'removed %s\n' "$target"
@@ -164,7 +165,8 @@ mv -f "$tmp_target" "$target"
 # it is the desired state, and the job is not loaded. A failed bootstrap therefore
 # exits non-zero with the exact command to run, and re-running this installer
 # performs the same bootstrap. Nothing is left silently stopped.
-launchctl bootout "$domain/$label" >/dev/null 2>&1 || true
+launchctl bootout "$domain/$label" >/dev/null 2>&1 \
+  || printf 'note: bootout of %s/%s returned nonzero (already unloaded?)\n' "$domain" "$label" >&2
 if ! launchctl bootstrap "$domain" "$target"; then
   printf 'launchctl bootstrap failed: %s is updated but the job is NOT loaded.\n' "$target" >&2
   printf 'recover with: launchctl bootstrap %s %s\n' "$domain" "$target" >&2
