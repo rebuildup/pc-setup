@@ -55,7 +55,7 @@ python3 - <<'PY'
 import tomllib
 from pathlib import Path
 
-for path in (Path("mise.toml"), Path(".config/mise.global.toml")):
+for path in (Path("mise.toml"), Path(".mise.global.toml")):
     with path.open("rb") as fh:
         tomllib.load(fh)
 PY
@@ -65,9 +65,9 @@ python3 - <<'PY'
 import tomllib
 from pathlib import Path
 
-with Path(".config/mise.global.toml").open("rb") as fh:
+with Path(".mise.global.toml").open("rb") as fh:
     global_config = tomllib.load(fh)
-with Path(".config/mise.global.lock").open("rb") as fh:
+with Path("mise.global.lock").open("rb") as fh:
     global_lock = tomllib.load(fh)
 with Path("mise.toml").open("rb") as fh:
     bootstrap = tomllib.load(fh)
@@ -95,7 +95,7 @@ python3 - <<'PY'
 import tomllib
 from pathlib import Path
 
-with Path(".config/mise.global.toml").open("rb") as fh:
+with Path(".mise.global.toml").open("rb") as fh:
     global_config = tomllib.load(fh)
 
 packages = global_config.get("bootstrap", {}).get("packages", {})
@@ -242,7 +242,7 @@ if command -v mise >/dev/null 2>&1; then
   mise_scope_dir="$(mktemp -d)"
   trap 'rm -rf "$mise_scope_dir" || printf "warn: could not remove mise scope dir %s\n" "$mise_scope_dir" >&2' EXIT
   mkdir -p "$mise_scope_dir/config" "$mise_scope_dir/work"
-  cp .config/mise.global.toml "$mise_scope_dir/config/config.toml"
+  cp .mise.global.toml "$mise_scope_dir/config/config.toml"
   MISE_CONFIG_DIR="$mise_scope_dir/config" \
     mise -C "$mise_scope_dir/work" bootstrap status --json >"$mise_scope_dir/status.json"
 
@@ -254,7 +254,7 @@ from pathlib import Path
 
 host = {"darwin": "macos", "linux": "linux", "win32": "windows"}[sys.platform]
 
-with Path(".config/mise.global.toml").open("rb") as fh:
+with Path(".mise.global.toml").open("rb") as fh:
     packages = tomllib.load(fh).get("bootstrap", {}).get("packages", {})
 
 expected = set()
@@ -640,7 +640,7 @@ fi
 printf 'Checking continuous update train invariants...\n'
 grep -Fq 'lock --global --bump' .github/workflows/update-train.yml
 grep -Fq 'mise.global.lock' .github/workflows/update-train.yml
-grep -Fq 'git diff --quiet -- .config/mise.global.toml' .github/workflows/update-train.yml
+grep -Fq 'git diff --quiet -- .mise.global.toml' .github/workflows/update-train.yml
 grep -Fq 'headRefOid,baseRefOid' .github/workflows/update-train.yml
 
 # `mise lock` writes native dependency sidecars under .mise/locks/, and mise
@@ -655,8 +655,8 @@ fi
 
 # The train therefore accepts and publishes both pieces of generated state, and
 # nothing else.
-grep -Fq '.config/mise.global.lock | .mise | .mise/ | .mise/*' .github/workflows/update-train.yml
-grep -Fq 'git add -- .config/mise.global.lock .mise' .github/workflows/update-train.yml
+grep -Fq 'mise.global.lock | .mise | .mise/ | .mise/*' .github/workflows/update-train.yml
+grep -Fq 'git add -- mise.global.lock .mise' .github/workflows/update-train.yml
 
 grep -Fq 'workflow_dispatch:' .github/workflows/ci.yml
 grep -Fq 'PC_SETUP_MISE_SOURCE_LOCK_FILE' scripts/toolchain/applyGlobalMise.sh
@@ -687,7 +687,7 @@ from pathlib import Path
 # Windows only, so the shared machine-wide file carries the Unix form and
 # scripts/toolchain/windowsMiseConfig.ps1 rewrites it for the rendered Windows copy.
 # Baking either spelling into the shared file breaks the other platform.
-with Path(".config/mise.global.toml").open("rb") as fh:
+with Path(".mise.global.toml").open("rb") as fh:
     config = tomllib.load(fh)
 
 command = config.get("settings", {}).get("github", {}).get("credential_command")

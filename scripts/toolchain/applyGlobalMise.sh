@@ -2,8 +2,8 @@
 set -euo pipefail
 
 repo_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)"
-source_config="$repo_root/.config/mise.global.toml"
-source_lock="${PC_SETUP_MISE_SOURCE_LOCK_FILE:-$repo_root/.config/mise.global.lock}"
+source_config="$repo_root/.mise.global.toml"
+source_lock="${PC_SETUP_MISE_SOURCE_LOCK_FILE:-$repo_root/mise.global.lock}"
 target_config="${MISE_GLOBAL_CONFIG_FILE:-$HOME/.config/mise/config.toml}"
 
 # mise names a lockfile after the config file it belongs to: `mise.<env>.toml`

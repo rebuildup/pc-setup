@@ -90,8 +90,8 @@ def locked_policy(lock: dict) -> dict[str, dict[str, object]]:
 
 def main() -> int:
     root = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(".")
-    config_path = root / ".config/mise.global.toml"
-    lock_path = root / ".config/mise.global.lock"
+    config_path = root / ".mise.global.toml"
+    lock_path = root / "mise.global.lock"
 
     if not lock_path.exists():
         print(f"ok      {lock_path.name} absent; no locked policy to reconcile")

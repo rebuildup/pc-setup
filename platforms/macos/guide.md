@@ -2,7 +2,7 @@
 
 実機Macで観測・採用したmacOS desired state。
 
-共通CLI/runtimeはroot `mise.toml` / `.config/mise.global.toml` が所有し、このdirectoryはmacOS固有の設定、manual boundary、verificationを所有する。
+共通CLI/runtimeはroot `mise.toml` / `.mise.global.toml` が所有し、このdirectoryはmacOS固有の設定、manual boundary、verificationを所有する。
 
 ## Keyboard baseline
 

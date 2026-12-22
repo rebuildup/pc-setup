@@ -4,7 +4,7 @@ $ErrorActionPreference = 'Stop'
 . $PSScriptRoot/windowsMiseConfig.ps1
 
 $repo = Resolve-Path (Join-Path $PSScriptRoot '..\..')
-$source = Join-Path $repo '.config/mise.global.toml'
+$source = Join-Path $repo '.mise.global.toml'
 $renderedPath = Join-Path ([System.IO.Path]::GetTempPath()) 'rendered-win-mise.toml'
 
 $sourceText = [System.IO.File]::ReadAllText($source)
