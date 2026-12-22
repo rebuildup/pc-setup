@@ -132,6 +132,7 @@ run_converge() {
     bash "$repo_root/scripts/converge.sh" >/dev/null 2>&1 || converge_rc=$?
     # converge exits nonzero when a step records an error; scenarios below
     # intentionally produce error steps — steps.tsv is the assertion surface.
+    printf 'converge.sh exit=%s\n' "${converge_rc:-0}" >&2
     return 0
 }
 

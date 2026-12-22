@@ -124,7 +124,7 @@ if [ -x "$wsl_exe" ]; then
           docker volume prune -f
         fi
         sudo -n fstrim -av >/dev/null 2>&1 \
-          || printf 'warn: fstrim failed\n' >&2
+          || printf "warn: fstrim failed\n" >&2
       ' >/dev/null 2>&1 </dev/null; then
       log "sibling distro $dname pruned"
     else
