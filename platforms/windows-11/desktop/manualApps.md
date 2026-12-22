@@ -72,4 +72,4 @@ Avoid accumulating multiple unrelated global JDK installations. Android Studio's
 
 Rex has no WinGet package. `platforms/windows-11/install-rex.ps1` installs the preview-channel binary under `%LOCALAPPDATA%\Programs\Rex` without admin rights and registers `rex server install --user` (HKCU Run). During the beta the Windows server requires tester enrollment, so failures are warnings, not bootstrap blockers.
 
-Manual boundary: the persistent Windows Service (`rex server install`, elevated shell, account password) is not automated. See `platforms/windows-11/README.md` and `docs/adr/ADR-0026.md`.
+Manual boundary: the persistent Windows Service (`rex server install`, elevated shell, account password) is not automated. See `platforms/windows-11/guide.md` and `docs/adr/ADR-0026.md`.

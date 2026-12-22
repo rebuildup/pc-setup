@@ -57,6 +57,9 @@ try {
     & git -C $seed init --quiet --initial-branch=main
     & git -C $seed config user.email 'ci@example.invalid'
     & git -C $seed config user.name 'CI'
+    # Fixture commits are not project commits; keep an ambient global
+    # core.hooksPath (e.g. the installed guard hook) from auditing them.
+    & git -C $seed config core.hooksPath "$seed/.no-hooks"
     & git -C $seed add -A
     & git -C $seed commit --quiet -m 'seed'
     & git -C $seed clone --quiet --bare . $origin
@@ -68,6 +71,9 @@ try {
 
     & git clone --quiet --branch main --single-branch $originUrl $checkout
     if ($LASTEXITCODE -ne 0) { throw 'could not clone the origin repository' }
+    # Clones do not inherit the seed's repo-local config; isolate this
+    # fixture checkout from an ambient global core.hooksPath as well.
+    & git -C $checkout config core.hooksPath "$checkout/.no-hooks"
 
     # A checkout left on another branch is refused, not switched: converge
     # verifies the contract ref instead of moving the deployment checkout

@@ -30,7 +30,7 @@
 # never let mise touch the (assumed) standalone rustup installation. That machine
 # had no standalone rustup, so the guard only hid mise's own rustup + stable
 # toolchain and made `cargo` unreachable. Rust is mise-managed on Windows too as
-# of 2026-11-04; see platforms/windows-11/README.md. Since ADR-0031 rust left
+# of 2026-11-04; see platforms/windows-11/guide.md. Since ADR-0031 rust left
 # the machine-global set entirely and is project-scoped, but the homes below
 # still unify where project-level rust installs put their toolchains.
 #

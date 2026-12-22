@@ -55,6 +55,9 @@ cat >"$dotfiles_dir/script/placeholder.ts" <<'EOF'
 // fixture placeholder; no converge step reads it
 EOF
 git -C "$dotfiles_dir" init -q .
+# Fixture commits are not project commits; keep an ambient global
+# core.hooksPath (e.g. the installed guard hook) from auditing them.
+git -C "$dotfiles_dir" config core.hooksPath "$dotfiles_dir/.no-hooks"
 git -C "$dotfiles_dir" -c user.email=t@t -c user.name=t add -A
 git -C "$dotfiles_dir" -c user.email=t@t -c user.name=t commit -qm init
 
@@ -72,8 +75,14 @@ cat >"$stub_bin/herdr" <<'EOF'
 #!/usr/bin/env bash
 case " $* " in
   *" plugin install "*) exit "${HERDR_INSTALL_RC:-0}" ;;
-  *" plugin list "*)     echo '{"result":{"plugins":[]}}'; exit 0 ;;
-  *" machine list "*)    echo '{"result":{"machines":[]}}'; exit 0 ;;
+  *" plugin list "*)
+    echo '{"result":{"plugins":[]}}'
+    exit 0
+    ;;
+  *" machine list "*)
+    echo '{"result":{"machines":[]}}'
+    exit 0
+    ;;
 esac
 exit 0
 EOF
@@ -120,14 +129,17 @@ run_converge() {
     PC_SETUP_CONVERGE_REEXEC=1 \
     PC_SETUP_CONVERGE_DEPLOY_OK=1 \
     "$@" \
-    bash "$repo_root/scripts/converge.sh" >/dev/null 2>&1 || true
+    bash "$repo_root/scripts/converge.sh" >/dev/null 2>&1 || converge_rc=$?
+    # converge exits nonzero when a step records an error; scenarios below
+    # intentionally produce error steps — steps.tsv is the assertion surface.
+    return 0
 }
 
 step_status() {
-  awk -F'\t' -v s="$1" '$2 == s { st = $3 } END { print st }' "$steps_file" 2>/dev/null || true
+  awk -F'\t' -v s="$1" '$2 == s { st = $3 } END { print st }' "$steps_file" || printf ''
 }
 step_line() {
-  grep -n "$1" "$steps_file" 2>/dev/null | head -n 1 | cut -d: -f1 || true
+  grep -n "$1" "$steps_file" | head -n 1 | cut -d: -f1 || printf ''
 }
 
 full_path="$stub_bin:/usr/bin:/bin:/usr/sbin:/sbin"

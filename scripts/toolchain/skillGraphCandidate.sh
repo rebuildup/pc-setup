@@ -200,7 +200,7 @@ acquire_candidate_lock() {
   mkdir -p -- "$(dirname -- "$candidate_lock_dir")"
   local tries=0 pid
   while ! mkdir -- "$candidate_lock_dir" 2>/dev/null; do
-    pid="$(cat -- "$candidate_lock_dir/pid" 2>/dev/null || true)"
+    pid="$(cat -- "$candidate_lock_dir/pid" 2>/dev/null)" || pid=""
     if [[ "$pid" =~ ^[0-9]+$ ]] && ! kill -0 "$pid" 2>/dev/null; then
       rm -rf -- "$candidate_lock_dir"
       continue
@@ -369,7 +369,8 @@ cmd_remove() {
     rm -rf -- "${root:?}/$v"
     info "removed candidate $v"
   done
-  rmdir -- "$root" 2>/dev/null || true
+  [[ ! -d "$root" ]] || rmdir -- "$root" 2>/dev/null \
+    || printf 'warn: %s is not empty; left in place\n' "$root" >&2
 }
 
 # reconcile: keep the candidate honest against the managed install. The
@@ -388,7 +389,8 @@ cmd_reconcile() {
   if [ -n "$stable" ] && ! version_gt "$cand" "$stable"; then
     info "candidate $cand no longer exceeds managed install $stable; removing"
     rm -rf -- "${root:?}/$cand"
-    rmdir -- "$root" 2>/dev/null || true
+    [[ ! -d "$root" ]] || rmdir -- "$root" 2>/dev/null \
+      || printf 'warn: %s is not empty; left in place\n' "$root" >&2
     return 0
   fi
   info "candidate $cand active (managed install: ${stable:-none})"
@@ -411,11 +413,11 @@ cmd_status() {
   cand="$(newest_candidate)"
   printf 'managed install: %s\n' "${stable:-none}"
   printf 'candidate:       %s\n' "${cand:-none}"
-  printf 'active binary:   %s\n' "$(cmd_current || true)"
+  printf 'active binary:   %s\n' "$(cmd_current || printf '')"
 }
 
 cmd="${1:-}"
-[ $# -gt 0 ] && shift || true
+if [ $# -gt 0 ]; then shift; fi
 case "$cmd" in
   install)   cmd_install "$@" ;;
   remove)    cmd_remove "$@" ;;

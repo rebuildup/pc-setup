@@ -2,8 +2,8 @@
 set -euo pipefail
 
 repo_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)"
-source_config="$repo_root/mise.global.toml"
-source_lock="${PC_SETUP_MISE_SOURCE_LOCK_FILE:-$repo_root/mise.global.lock}"
+source_config="$repo_root/.config/mise.global.toml"
+source_lock="${PC_SETUP_MISE_SOURCE_LOCK_FILE:-$repo_root/.config/mise.global.lock}"
 target_config="${MISE_GLOBAL_CONFIG_FILE:-$HOME/.config/mise/config.toml}"
 
 # mise names a lockfile after the config file it belongs to: `mise.<env>.toml`
@@ -56,7 +56,7 @@ config_state() {
     printf 'empty'
     return 0
   fi
-  first_line="$(head -n 1 "$path" 2>/dev/null || true)"
+  first_line="$(head -n 1 "$path" 2>/dev/null)" || first_line=""
   if [[ "$first_line" == "$managed_marker" ]]; then
     printf 'managed'
     return 0
@@ -119,9 +119,9 @@ mise_config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/mise"
 miserc_target="$mise_config_dir/miserc.toml"
 miserc_ignore_path=""
 if [[ -n "${WSL_DISTRO_NAME:-}" ]] && command -v wslpath >/dev/null 2>&1 && command -v cmd.exe >/dev/null 2>&1; then
-  windows_profile="$(cmd.exe /c 'echo %USERPROFILE%' 2>/dev/null | tr -d '\r' | head -n 1 || true)"
+  windows_profile="$(cmd.exe /c 'echo %USERPROFILE%' 2>/dev/null | tr -d '\r' | head -n 1)" || windows_profile=""
   if [[ -n "$windows_profile" ]]; then
-    miserc_ignore_path="$(wslpath -u "$windows_profile" 2>/dev/null | sed 's|/$||; s|$|/.config/mise|' || true)"
+    miserc_ignore_path="$(wslpath -u "$windows_profile" 2>/dev/null | sed 's|/$||; s|$|/.config/mise|')" || miserc_ignore_path=""
   fi
 fi
 

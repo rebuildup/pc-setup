@@ -58,7 +58,7 @@ if [[ ! -x "$cli" ]]; then
   exit 1
 fi
 
-installed_version="$("$cli" --version 2>/dev/null | head -n 1 || true)"
+installed_version="$("$cli" --version 2>/dev/null | head -n 1)" || installed_version=""
 printf 'cua-driver: %s\n' "${installed_version:-unknown}"
 
 # The official skill pack is part of the managed baseline so agents can reach

@@ -25,6 +25,7 @@ env:
 jobs:
   reconcile:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout main
         uses: actions/checkout@v5
@@ -42,13 +43,13 @@ jobs:
           set -euo pipefail
 
           mise="$HOME/.local/bin/mise"
-          export MISE_GLOBAL_CONFIG_FILE="$GITHUB_WORKSPACE/mise.global.toml"
+          export MISE_GLOBAL_CONFIG_FILE="$GITHUB_WORKSPACE/.config/mise.global.toml"
 
           "$mise" lock --global --bump --platform "$LOCK_PLATFORMS" --json > "$RUNNER_TEMP/mise-update.json"
 
-          if ! git diff --quiet -- mise.global.toml; then
+          if ! git diff --quiet -- .config/mise.global.toml; then
             echo "update train modified desired policy; refusing generated-state adoption" >&2
-            git diff -- mise.global.toml >&2
+            git diff -- .config/mise.global.toml >&2
             exit 1
           fi
 
@@ -59,7 +60,7 @@ jobs:
           mapfile -t changed_paths < <(git status --porcelain=v1 | sed -E 's/^.. //')
           for path in "${changed_paths[@]}"; do
             case "$path" in
-              mise.global.lock | .mise | .mise/ | .mise/*) ;;
+              .config/mise.global.lock | .mise | .mise/ | .mise/*) ;;
               *)
                 echo "update train changed non-generated path: $path" >&2
                 exit 1
@@ -87,7 +88,7 @@ jobs:
 
           base_sha="$(git rev-parse HEAD)"
           git switch -C "$TRAIN_BRANCH"
-          git add -- mise.global.lock .mise
+          git add -- .config/mise.global.lock .mise
           git commit -m "chore: reconcile machine-global tool versions"
           head_sha="$(git rev-parse HEAD)"
           git push --force origin "HEAD:$TRAIN_BRANCH"
@@ -219,7 +220,7 @@ jobs:
           fi
           for path in "${pr_paths[@]}"; do
             case "$path" in
-              mise.global.lock | .mise/*) ;;
+              .config/mise.global.lock | .mise/*) ;;
               *)
                 echo "maintenance PR contains paths other than generated lock state: $path" >&2
                 printf '%s\n' "${pr_paths[@]}" >&2

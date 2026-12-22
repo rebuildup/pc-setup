@@ -44,12 +44,18 @@ printf '# fixture\n' >"$seed/script/README.md"
 git -C "$seed" init -q -b main
 git -C "$seed" config user.email 'ci@example.invalid'
 git -C "$seed" config user.name 'CI'
+# Fixture commits are not project commits; keep an ambient global
+# core.hooksPath (e.g. the installed guard hook) from auditing them.
+git -C "$seed" config core.hooksPath "$seed/.no-hooks"
 git -C "$seed" add -A
 git -C "$seed" commit -qm 'seed'
 git clone -q --bare "$seed_path" "$origin_path"
 git -C "$seed" remote add origin "$origin_url"
 
 git clone -q --branch main --single-branch "$origin_url" "$checkout_path"
+# Clones do not inherit the seed's repo-local config; isolate this
+# fixture checkout from an ambient global core.hooksPath as well.
+git -C "$checkout_path" config core.hooksPath "$checkout_path/.no-hooks"
 
 # A release branch the origin moves main past, so the ff-only has work.
 git -C "$seed" checkout -qb 'release/res-integration'
@@ -103,8 +109,11 @@ sleep 3
 kill -0 "$sync_pid" 2>/dev/null || fail 'the sync finished without waiting for the live lock owner'
 # Releasing the holder (kill is enough — the kernel drops the flock)
 # lets the waiting sync converge.
-kill "$holder" 2>/dev/null || true
-wait "$holder" 2>/dev/null || true
+kill "$holder" 2>/dev/null \
+  || printf 'warn: could not kill lock holder %s\n' "$holder" >&2
+# The holder was killed on purpose; wait must report SIGTERM (143) or a
+# clean exit, and anything else is a real anomaly worth failing on.
+wait "$holder" 2>/dev/null || [[ $? -eq 143 ]]
 if ! wait "$sync_pid"; then
   fail 'the sync did not converge after the lock was released'
 fi
@@ -118,8 +127,11 @@ perl -MFcntl=:flock -e 'my ($f,$s)=@ARGV; open my $h,">>",$f or die; flock($h,LO
   "$lock_file" 30 &
 holder=$!
 sleep 1
-kill "$holder" 2>/dev/null || true
-wait "$holder" 2>/dev/null || true
+kill "$holder" 2>/dev/null \
+  || printf 'warn: could not kill lock holder %s\n' "$holder" >&2
+# The holder was killed on purpose; wait must report SIGTERM (143) or a
+# clean exit, and anything else is a real anomaly worth failing on.
+wait "$holder" 2>/dev/null || [[ $? -eq 143 ]]
 start=$SECONDS
 DOTFILES_DIR="$checkout" DOTFILES_REPO_URL="$origin_url" DOTFILES_REF=main bash "$sync_script" >/dev/null 2>&1 \
   || fail 'the sync failed after the lock holder was killed'
@@ -157,7 +169,7 @@ for _ in $(seq 1 100); do
   kill -0 "$sync_pid" 2>/dev/null || break
   sleep 0.1
 done
-[[ -f "$sentinel" ]] || { wait "$sync_pid" || true; fail 'the merge section never ran the post-merge hook'; }
+[[ -f "$sentinel" ]] || { wait "$sync_pid" 2>/dev/null || printf 'note: abandoned sync pid %s wait status %s\n' "$sync_pid" "$?" >&2; fail 'the merge section never ran the post-merge hook'; }
 if perl -MFcntl=:flock -e 'my ($f)=@ARGV; open my $h,">>",$f or die; exit(flock($h,LOCK_EX|LOCK_NB)?0:1)' \
   "$lock_file"; then
   fail 'a contender acquired the checkout lock while the merge section was still running'
@@ -184,8 +196,11 @@ DOTFILES_DIR="$checkout" DOTFILES_REPO_URL="$origin_url" DOTFILES_REF=main bash 
 sync_pid=$!
 sleep 2
 printf 'appeared during the wait\n' >"$checkout/late-change.txt"
-kill "$holder" 2>/dev/null || true
-wait "$holder" 2>/dev/null || true
+kill "$holder" 2>/dev/null \
+  || printf 'warn: could not kill lock holder %s\n' "$holder" >&2
+# The holder was killed on purpose; wait must report SIGTERM (143) or a
+# clean exit, and anything else is a real anomaly worth failing on.
+wait "$holder" 2>/dev/null || [[ $? -eq 143 ]]
 if wait "$sync_pid"; then
   fail 'a checkout dirtied during the lock wait must be refused'
 fi

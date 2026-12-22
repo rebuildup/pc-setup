@@ -61,7 +61,7 @@ record() {
 }
 
 lock_owner() {
-  cat "$lock_dir/pid" 2>/dev/null || true
+  cat "$lock_dir/pid" 2>/dev/null || printf ''
 }
 
 # mkdir is atomic on every platform we run on, and macOS has no flock(1).
@@ -89,7 +89,8 @@ acquire_lock() {
       printf 'another converge run holds the lock (pid %s)\n' "$owner" >&2
       return 75
     fi
-    mv "$lock_dir" "$lock_dir.stale.$$.$attempt" 2>/dev/null || true
+    mv "$lock_dir" "$lock_dir.stale.$$.$attempt" 2>/dev/null \
+      || printf 'warn: could not move stale converge lock aside\n' >&2
     rm -rf "$lock_dir.stale.$$.$attempt"
   done
   printf 'could not acquire converge lock: %s\n' "$lock_dir" >&2
@@ -106,7 +107,7 @@ release_lock() {
 # report is written; the log itself stays local, but it must not hold a token.
 redact_log() {
   [[ -f "$log_file" ]] || return 0
-  python3 -I - "$log_file" <<'PY' || true
+  python3 -I - "$log_file" <<'PY' || printf 'warn: converge log redaction failed\n' >&2
 import os
 import re
 import sys
@@ -132,7 +133,8 @@ finish_run() {
   trap - EXIT
   printf 'finished=%s\nexit=%s\n' "$(now_iso)" "$rc" >>"$run_file"
   redact_log
-  "$script_dir/converge-status.sh" --write >>"$log_file" 2>&1 || true
+  "$script_dir/converge-status.sh" --write >>"$log_file" 2>&1 \
+    || printf 'warn: converge status report write failed\n' >&2
   release_lock
   exit "$rc"
 }
@@ -155,13 +157,13 @@ sync_deploy() {
   fi
 
   local origin branch before after
-  origin="$(git -C "$deploy_dir" remote get-url origin 2>/dev/null || true)"
+  origin="$(git -C "$deploy_dir" remote get-url origin 2>/dev/null)" || origin=""
   if [[ "$origin" != "$deploy_repo_url" ]]; then
     record deploy-sync error "origin is '$origin', expected $deploy_repo_url"
     return 0
   fi
 
-  branch="$(git -C "$deploy_dir" symbolic-ref --quiet --short HEAD 2>/dev/null || true)"
+  branch="$(git -C "$deploy_dir" symbolic-ref --quiet --short HEAD 2>/dev/null)" || branch=""
   if [[ "$branch" != main ]]; then
     record deploy-sync error "deploy checkout is on '${branch:-detached HEAD}', expected main"
     return 0
@@ -223,9 +225,9 @@ apply_mise() {
   # previous content has to be read before the apply replaces it. It is what
   # the dsh-declaration check below compares against the deployed config.
   if [[ -f "$mise_config_path" ]]; then
-    previous_config="$(cat "$mise_config_path" 2>/dev/null || true)"
+    previous_config="$(cat "$mise_config_path" 2>/dev/null)" || previous_config=""
   fi
-  lock_before="$(git -C "$deploy_dir" hash-object mise.global.lock 2>/dev/null || true)"
+  lock_before="$(git -C "$deploy_dir" hash-object .config/mise.global.lock 2>/dev/null)" || lock_before=""
 
   # apply-global-mise.sh runs one unlocked `mise install gh` before its auth check.
   # Without MISE_LOCKED=1, mise writes lock-time provenance into the machine's
@@ -250,7 +252,7 @@ apply_mise() {
     record mise-apply error "apply-global-mise.sh exited $rc; see $log_file"
   fi
 
-  lock_after="$(git -C "$deploy_dir" hash-object mise.global.lock 2>/dev/null || true)"
+  lock_after="$(git -C "$deploy_dir" hash-object .config/mise.global.lock 2>/dev/null)" || lock_after=""
   if [[ "$lock_before" != "$lock_after" ]]; then
     record adopted-lock error "apply changed the adopted mise.global.lock in the deploy checkout; not restored automatically, review with git -C $deploy_dir diff"
   fi
@@ -258,7 +260,7 @@ apply_mise() {
   # Known caveat (ADR-0016): npm:@deepseek-ai/dsh exists only in unmerged PR #154.
   if [[ -n "$previous_config" ]] \
     && grep -Fq 'deepseek-ai/dsh' <<<"$previous_config" \
-    && ! grep -Fq 'deepseek-ai/dsh' "$deploy_dir/mise.global.toml"; then
+    && ! grep -Fq 'deepseek-ai/dsh' "$deploy_dir/.config/mise.global.toml"; then
     record dsh-declaration pending "npm:@deepseek-ai/dsh is declared only in unmerged PR #154; dsh is no longer managed by main"
   fi
 }
@@ -321,7 +323,7 @@ sync_dotfiles() {
       rc=$?
       cat "$link_out" >>"$log_file"
       local conflict=""
-      conflict="$(grep -m1 '^conflict ' "$link_out" 2>/dev/null | cut -c1-200 || true)"
+      conflict="$(grep -m1 '^conflict ' "$link_out" 2>/dev/null | cut -c1-200)" || conflict=""
       rm -f "$link_out"
       if [[ -n "$conflict" ]]; then
         record dotfiles-link error "script/link exited $rc; $conflict; see $log_file"
@@ -367,12 +369,12 @@ adopt_guard() {
     return 0
   fi
 
-  local out status reason result_line
-  out="$(cd "$dotfiles_dir" && PATH="$HOME/.local/share/mise/shims:$PATH" bun "$guard_sync" sync 2>&1)" || true
+  local out status reason result_line sync_rc=0
+  out="$(cd "$dotfiles_dir" && PATH="$HOME/.local/share/mise/shims:$PATH" bun "$guard_sync" sync 2>&1)" || sync_rc=$?
   printf '%s\n' "$out" >>"$log_file"
-  result_line="$(printf '%s\n' "$out" | grep '^GUARD_SYNC_RESULT ' | tail -n 1 || true)"
-  status="$(printf '%s\n' "$result_line" | grep -oE '"status":"[^"]+"' | head -n 1 | cut -d'"' -f4 || true)"
-  reason="$(printf '%s\n' "$result_line" | grep -oE '"reason":"[^"]*"' | head -n 1 | cut -d'"' -f4 || true)"
+  result_line="$(printf '%s\n' "$out" | grep '^GUARD_SYNC_RESULT ' | tail -n 1)" || result_line=""
+  status="$(printf '%s\n' "$result_line" | grep -oE '"status":"[^"]+"' | head -n 1 | cut -d'"' -f4)" || status=""
+  reason="$(printf '%s\n' "$result_line" | grep -oE '"reason":"[^"]*"' | head -n 1 | cut -d'"' -f4)" || reason=""
 
   case "$status" in
     ok)
@@ -382,7 +384,7 @@ adopt_guard() {
       record guard-adopt skipped "guard-sync ${status}${reason:+: $reason}"
       ;;
     *)
-      record guard-adopt error "guard-sync.ts sync failed or returned no result${reason:+: $reason}; see $log_file"
+      record guard-adopt error "guard-sync.ts sync failed or returned no result (exit ${sync_rc:-0})${reason:+: $reason}; see $log_file"
       ;;
   esac
 }
@@ -670,7 +672,7 @@ exit_code_from_steps() {
 
 main() {
   mkdir -p "$converge_dir" "$log_dir"
-  chmod 700 "$state_dir" 2>/dev/null || true
+  chmod 700 "$state_dir" 2>/dev/null || printf 'warn: could not restrict %s permissions\n' "$state_dir" >&2
 
   acquire_lock
   trap finish_run EXIT

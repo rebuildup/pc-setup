@@ -84,14 +84,17 @@ for work in "$HOME"/actions-runner-*/_work; do
     fi
   done
   # stale _temp files (>1 day) — runner cleans these per job anyway
-  find "$work/_temp" -xdev -type f -mtime +1 -delete 2>/dev/null || true
+  find "$work/_temp" -xdev -type f -mtime +1 -delete 2>/dev/null \
+    || printf 'warn: temp file cleanup under %s failed\n' "$work/_temp" >&2
 done
 rm -f "$fresh_file"
 
 # --- journald: keep runner/job logs bounded ---
 if command -v journalctl >/dev/null 2>&1; then
-  journalctl --user --vacuum-size=50M >/dev/null 2>&1 || true
-  journalctl --vacuum-size=200M >/dev/null 2>&1 || true
+  journalctl --user --vacuum-size=50M >/dev/null 2>&1 \
+    || printf 'warn: user journal vacuum failed\n' >&2
+  journalctl --vacuum-size=200M >/dev/null 2>&1 \
+    || printf 'warn: system journal vacuum failed\n' >&2
 fi
 
 # --- fstrim: return freed blocks to the sparse VHDX ---
@@ -120,7 +123,8 @@ if [ -x "$wsl_exe" ]; then
           docker system prune -af --filter "until=72h" &&
           docker volume prune -f
         fi
-        sudo -n fstrim -av >/dev/null 2>&1 || true
+        sudo -n fstrim -av >/dev/null 2>&1 \
+          || printf 'warn: fstrim failed\n' >&2
       ' >/dev/null 2>&1 </dev/null; then
       log "sibling distro $dname pruned"
     else

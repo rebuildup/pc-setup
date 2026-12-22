@@ -296,10 +296,7 @@ def owned_mcp_exec(tool, arguments, timeout):
         proc.stdin.flush()
 
     def read_response(rid):
-        while True:
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                return "timeout"
+        while (remaining := deadline - time.monotonic()) > 0:
             ready, _, _ = select.select([proc.stdout], [], [], remaining)
             if not ready:
                 return "timeout"
@@ -312,6 +309,7 @@ def owned_mcp_exec(tool, arguments, timeout):
                 continue
             if isinstance(msg, dict) and msg.get("id") == rid:
                 return msg
+        return "timeout"
 
     outcome = "error"
     result_text = None

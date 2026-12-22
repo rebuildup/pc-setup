@@ -88,14 +88,14 @@ fi
 
 cua_expected="$(sed -n 's/^cua_driver_version="\(.*\)"$/\1/p' \
   "$repo_root/platforms/macos/install-cuadriver.sh")"
-cua_actual="$("$cua_cli" --version 2>/dev/null | awk '{print $NF}' || true)"
+cua_actual="$("$cua_cli" --version 2>/dev/null | awk '{print $NF}')" || cua_actual=""
 if [[ -z "$cua_expected" || "$cua_actual" != "$cua_expected" ]]; then
   printf 'cua-driver version is %s, expected %s\n' \
     "${cua_actual:-unknown}" "${cua_expected:-unreadable}" >&2
   exit 1
 fi
 
-cua_permissions="$("$cua_cli" permissions status 2>&1 || true)"
+cua_permissions="$("$cua_cli" permissions status 2>&1)" || cua_permissions=""
 printf '%s\n' "$cua_permissions"
 if grep -q '❌' <<<"$cua_permissions"; then
   printf 'WARN  cua-driver macOS permissions are not granted; grants need explicit owner approval (run: %s permissions grant)\n' \

@@ -92,7 +92,7 @@ if [[ "$apply" == "1" ]]; then
   # (rebuildup/pc-setup#570 re-audit).
   pre_apply_exe="" pre_apply_pids=""
   if [[ "$was_running" == "1" ]]; then
-    pre_apply_app="$(head -n1 "$APP_FILE" 2>/dev/null || true)"
+    pre_apply_app="$(head -n1 "$APP_FILE" 2>/dev/null)" || pre_apply_app=""
     if [[ -n "$pre_apply_app" && -d "$pre_apply_app" ]]; then
       pre_apply_exe="$(app_executable_path "$pre_apply_app")"
       [[ -n "$pre_apply_exe" ]] \
@@ -153,7 +153,7 @@ if [[ "$apply" == "1" ]]; then
     # pid is live on that exe (rebuildup/pc-setup#570 re-audit).
     expected_commit="$pending_commit"
     if [[ "$expected_commit" != "unknown" && "$pending_flavor" != "electron" ]]; then
-      running_commit="$(managed_running_commit "$STATE_DIR" || true)"
+      running_commit="$(managed_running_commit "$STATE_DIR")" || running_commit=""
       if [[ "$running_commit" != "$expected_commit" ]]; then
         write_apply_result failed "running identity '${running_commit:-unreported}' != expected $expected_commit" \
           || log "WARN: could not write apply-result marker"

@@ -97,7 +97,8 @@ if [[ "$uninstall" == 1 ]]; then
     fi
   done
   # Best effort: the files are gone, and a broken manager is reported above.
-  systemctl --user daemon-reload >/dev/null 2>&1 || true
+  systemctl --user daemon-reload >/dev/null 2>&1 \
+    || printf 'warn: systemctl --user daemon-reload failed\n' >&2
   exit 0
 fi
 

@@ -50,11 +50,15 @@ git_init() {
   git -C "$repo" config user.email dev-hygiene-test@example.invalid
   git -C "$repo" config user.name "dev-hygiene test"
   git -C "$repo" remote add origin https://github.com/example/demo.git
+  # Fixture commits are not project commits; keep an ambient global
+  # core.hooksPath (e.g. the installed guard hook) from auditing them.
+  git -C "$repo" config core.hooksPath "$repo/.no-hooks"
 }
 
 # Make a directory look untouched for longer than the retirement window.
 age_dir() {
-  find "$1" -exec touch -t 202001010000 {} + 2>/dev/null || true
+  find "$1" -exec touch -t 202001010000 {} + 2>/dev/null \
+    || printf 'warn: could not backdate %s\n' "$1" >&2
 }
 
 # Create a repository with one linked worktree on branch "feature" whose commit

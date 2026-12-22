@@ -68,7 +68,7 @@ exe_path=""
 pre_pids=""
 if [[ "$verify_restart" == "1" ]]; then
   exe_path="$(app_executable_path "$app")"
-  pre_pids="$(managed_exe_pids "$exe_path" | tr '\n' ' ' || true)"
+  pre_pids="$(managed_exe_pids "$exe_path" | tr '\n' ' ')" || pre_pids=""
 fi
 
 open "${open_env[@]+"${open_env[@]}"}" "$app"
@@ -108,7 +108,9 @@ if [[ "$verify_restart" == "1" && -n "$exe_path" ]]; then
       # not proof of ownership (rebuildup/pc-setup#570 re-audit).
       # shellcheck disable=SC2086 # pid list is intentionally word-split
       for pid in $stale; do
-        pid_runs_exe "$pid" "$exe_path" && kill "$pid" 2>/dev/null || true
+        if pid_runs_exe "$pid" "$exe_path"; then
+          kill "$pid" 2>/dev/null || log "warn: failed to signal hoxay pid $pid"
+        fi
       done
       stale_dead=1
       for _ in $(seq 1 20); do

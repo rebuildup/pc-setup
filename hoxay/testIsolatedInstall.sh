@@ -56,7 +56,6 @@ make_app() { # $1 = destination .app path, $2 = bundle id
   chmod +x "$1/Contents/MacOS/hoxay"
   cat >"$1/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>CFBundleIdentifier</key><string>$2</string>
 <key>CFBundleExecutable</key><string>hoxay</string>
@@ -212,7 +211,8 @@ spawn_exe_pid() { # $1 = exe path -> owned sleeper pid on that argv[0]
 cleanup_fixtures() {
   local p
   for p in ${fixture_pids[@]+"${fixture_pids[@]}"}; do
-    kill "$p" 2>/dev/null || true
+    kill "$p" 2>/dev/null \
+      || printf 'warn: could not kill fixture pid %s\n' "$p" >&2
   done
   fixture_pids=()
 }
@@ -324,6 +324,52 @@ else
   bad "stage_app swap failure mishandled (rc=$stage_rc, dst ORIGINAL=$([[ -f $stage_dst_app/Contents/MacOS/ORIGINAL ]] && echo yes || echo no))"
 fi
 
+# Swap failure AND restore failure: the parked previous bundle is the
+# only copy left — it must survive cleanup, dst must stay absent, and
+# the error must name the recovery path (rebuildup/pc-setup#581).
+
+mvbin2="$tmp/mvbin2"
+mkdir -p "$mvbin2"
+cat >"$mvbin2/mv" <<EOF
+#!/usr/bin/env bash
+# Fail the staging->dst rename AND the backup->dst restore; the
+# dst->backup park and every other mv run for real.
+if [[ "\$1" =~ \.staging-[0-9]+$ || "\$1" =~ \.replaced-[0-9]+$ ]]; then
+  exit 1
+fi
+exec /bin/mv "\$@"
+EOF
+chmod +x "$mvbin2/mv"
+
+stage_apps2="$tmp/stage-apps2" stage_src_app2="$tmp/stage-src2.app" stage_dst_app2="$tmp/stage-dst2.app"
+mkdir -p "$stage_apps2"
+make_app "$stage_src_app2" "com.github.rebuildup.herdr-t3"
+make_app "$stage_dst_app2" "com.github.rebuildup.herdr-t3"
+printf 'previous-bundle\n' >"$stage_dst_app2/Contents/MacOS/ORIGINAL"
+cat >"$tmp/stage-child2.sh" <<EOF
+#!/usr/bin/env bash
+. "$repo_root/hoxay/state.sh"
+APPS_DIR="$stage_apps2"
+stage_app "$stage_src_app2" "$stage_dst_app2"
+EOF
+set +e
+PATH="$mvbin2:$PATH" PLISTBUDDY="$tmp/plistbuddy" \
+  bash "$tmp/stage-child2.sh" >"$tmp/stage-swap2.log" 2>&1
+stage_rc2=$?
+set -e
+backup_left="$(compgen -G "$stage_dst_app2.replaced-*" | head -1)"
+if [[ $stage_rc2 -ne 0 ]] \
+  && [[ ! -e "$stage_dst_app2" ]] \
+  && [[ -n "$backup_left" && -f "$backup_left/Contents/MacOS/ORIGINAL" ]] \
+  && [[ -z "$(compgen -G "$stage_dst_app2.staging-*")" ]] \
+  && grep -q 'preserved at' "$tmp/stage-swap2.log" \
+  && grep -q 'recover with: mv' "$tmp/stage-swap2.log"; then
+  good "stage_app double swap failure preserves previous bundle with recovery path"
+else
+  bad "stage_app double failure mishandled (rc=$stage_rc2, dst exists=$([[ -e $stage_dst_app2 ]] && echo yes || echo no), backup=$backup_left, log: $(cat "$tmp/stage-swap2.log"))"
+fi
+rm -rf "$stage_apps2" "$stage_src_app2" "$stage_dst_app2" "$stage_dst_app2".replaced-* "$stage_dst_app2".staging-*
+
 # --- ancestor-instance detection ---------------------------------------------
 # `update.sh --apply` is always a descendant of the app it replaces, and
 # macOS pgrep cannot see the caller's own ancestor chain — without the
@@ -349,12 +395,12 @@ chmod +x "$tmp/ancestor-child.sh"
 anc_out="$tmp/ancestor.out"
 # The fake app must be a real ancestor, not the script process itself:
 # argv[0] is set on an intermediate bash that spawns the child script
-# (`; exit 0` keeps bash from tail-exec collapsing the chain).
+# (`&& exit 0` keeps bash from tail-exec collapsing the chain).
 PLISTBUDDY="$tmp/plistbuddy" \
-  bash -c "exec -a '$anc_exe' bash -c 'bash \"$tmp/ancestor-child.sh\"; exit 0'" \
+  bash -c "exec -a '$anc_exe' bash -c 'bash \"$tmp/ancestor-child.sh\" && exit 0'" \
   >"$anc_out" 2>&1 &
 anc_pid=$!
-wait $anc_pid || true
+wait $anc_pid 2>/dev/null || printf 'note: ancestor fixture wait status %s\n' "$?" >&2
 anc_apps_out="$(sed -n 's/^APPS:\[\(.*\)\]$/\1/p' "$anc_out")"
 anc_pid_out="$(sed -n 's/^PID:\[\(.*\)\]$/\1/p' "$anc_out")"
 if [[ "$anc_apps_out" == "$anc_apps/hoxay.app" && "$anc_pid_out" == "$anc_pid" ]]; then
@@ -372,7 +418,7 @@ echo "APPS:[\$(running_managed_apps)]"
 echo "PID:[\$(ancestor_pid_of_exe "$anc_exe")]"
 EOF
 PLISTBUDDY="$tmp/plistbuddy" \
-  bash -c "exec -a /usr/bin/true bash -c 'bash \"$tmp/ancestor-child-neg.sh\"; exit 0'" \
+  bash -c "exec -a /usr/bin/true bash -c 'bash \"$tmp/ancestor-child-neg.sh\" && exit 0'" \
   >"$tmp/ancestor-neg.out" 2>&1
 if [[ "$(cat "$tmp/ancestor-neg.out")" == 'APPS:[]
 PID:[]' ]]; then

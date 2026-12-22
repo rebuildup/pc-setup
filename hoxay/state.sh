@@ -81,8 +81,8 @@ hoxay_mise_toolchain() { # $1 = checkout dir, $2 = mise binary (optional)
   if [[ -z "$mise" ]]; then
     mise="$(mise_bin)" || return 0
   fi
-  "$mise" trust "$dir" >/dev/null 2>&1 || true
-  eval "$("$mise" env -s bash 2>/dev/null)" || true
+  "$mise" trust "$dir" >/dev/null 2>&1 || log "warn: mise trust failed for $dir"
+  eval "$("$mise" env -s bash 2>/dev/null)" || log "warn: failed to apply mise env for $dir"
 }
 
 # Directory holding this component (hoxay/), for runtime helpers invoked
@@ -169,12 +169,18 @@ plistbuddy() {
 
 # Print the CFBundleIdentifier of an app bundle (empty when unreadable).
 bundle_id_of() { # $1 = .app path
-  plistbuddy -c "Print CFBundleIdentifier" "$1/Contents/Info.plist" 2>/dev/null || true
+  local out
+  if out="$(plistbuddy -c "Print CFBundleIdentifier" "$1/Contents/Info.plist" 2>/dev/null)"; then
+    printf '%s\n' "$out"
+  fi
 }
 
 # Print the CFBundleExecutable of an app bundle (empty when unreadable).
 bundle_executable_of() { # $1 = .app path
-  plistbuddy -c "Print CFBundleExecutable" "$1/Contents/Info.plist" 2>/dev/null || true
+  local out
+  if out="$(plistbuddy -c "Print CFBundleExecutable" "$1/Contents/Info.plist" 2>/dev/null)"; then
+    printf '%s\n' "$out"
+  fi
 }
 
 # Print the path of the app's executable inside the bundle (empty when the
@@ -356,7 +362,7 @@ spotlight_excluded() { # $1 = .app path
 # the one allowed launch candidate.
 ensure_never_index() { # $1 = directory
   [[ -d "$1" ]] || return 0
-  [[ -e "$1/.metadata_never_index" ]] || : > "$1/.metadata_never_index"
+  [[ -e "$1/.metadata_never_index" ]] || touch "$1/.metadata_never_index"
 }
 
 # Launch candidate contract (rebuildup/pc-setup#479): exactly one app
@@ -392,7 +398,8 @@ register_active_app() { # $1 = active .app path
         mv "$child" "$archive/" 2>/dev/null \
           || log "warn: could not merge legacy archive entry: $child"
       done
-      rmdir "$legacy_archive" 2>/dev/null || true
+      rmdir "$legacy_archive" 2>/dev/null \
+        || log "warn: could not remove legacy archive dir: $legacy_archive"
     fi
   fi
 
@@ -407,7 +414,8 @@ register_active_app() { # $1 = active .app path
       continue
     fi
     if [[ -x "$LSREGISTER" ]]; then
-      "$LSREGISTER" -u "$other" >/dev/null 2>&1 || true
+      "$LSREGISTER" -u "$other" >/dev/null 2>&1 \
+        || log "warn: lsregister unregister failed for $other"
     fi
     mkdir -p "$archive"
     dest="$archive/$(basename "$other")"
@@ -434,13 +442,15 @@ register_active_app() { # $1 = active .app path
       [[ -n "$rec" ]] || continue
       same_app_path "$rec" "$1" && continue
       if [[ -x "$LSREGISTER" ]]; then
-        "$LSREGISTER" -u "$rec" >/dev/null 2>&1 || true
+        "$LSREGISTER" -u "$rec" >/dev/null 2>&1 \
+          || log "warn: lsregister unregister failed for $rec"
       fi
       log "unregistered non-canonical launch candidate: $rec"
     done < <(lsregister_managed_apps)
 
     if [[ -x "$LSREGISTER" ]]; then
-      "$LSREGISTER" -f "$1" >/dev/null 2>&1 || true
+      "$LSREGISTER" -f "$1" >/dev/null 2>&1 \
+        || log "warn: lsregister register failed for $1"
     fi
   fi
 }
@@ -472,7 +482,9 @@ quit_running_app() { # $1 = .app path
     local bid
     bid="$(bundle_id_of "$1")"
     if [[ -n "$bid" ]]; then
-      osascript -e "tell application id \"$bid\" to quit" >/dev/null 2>&1 || true
+      if ! osascript -e "tell application id \"$bid\" to quit" >/dev/null 2>&1; then
+        log "debug: graceful quit request failed for $bid; SIGTERM fallback follows"
+      fi
     fi
   fi
   local _
@@ -488,7 +500,9 @@ quit_running_app() { # $1 = .app path
   # of ownership.
   local pid
   for pid in $(managed_exe_pids "$exe_path"); do
-    pid_runs_exe "$pid" "$exe_path" && kill "$pid" 2>/dev/null || true
+    if pid_runs_exe "$pid" "$exe_path"; then
+      kill "$pid" 2>/dev/null || log "warn: failed to signal hoxay pid $pid"
+    fi
   done
   for _ in $(seq 1 25); do
     if [[ -z "$(managed_exe_pids "$exe_path")" ]]; then
@@ -548,11 +562,15 @@ pid_runs_exe() { # $1 = pid, $2 = executable path
 # (pgrep cannot see ancestors). This is the only pid set lifecycle code
 # may signal or count as "the app is running".
 managed_exe_pids() { # $1 = executable path
-  local pid anc
-  for pid in $(pgrep -f "$1" 2>/dev/null || true); do
-    pid_runs_exe "$pid" "$1" && printf '%s\n' "$pid"
+  local pid anc pgrep_out
+  pgrep_out="$(pgrep -f "$1" 2>/dev/null)" || pgrep_out=""
+  # shellcheck disable=SC2086 # pid list is intentionally word-split
+  for pid in $pgrep_out; do
+    if pid_runs_exe "$pid" "$1"; then
+      printf '%s\n' "$pid"
+    fi
   done
-  anc="$(ancestor_pid_of_exe "$1" || true)"
+  anc="$(ancestor_pid_of_exe "$1")" || anc=""
   [[ -n "$anc" ]] && printf '%s\n' "$anc"
   # Always succeed: callers capture this in $( ) under `set -e`, where a
   # nonzero status would abort the whole lifecycle script.
@@ -617,12 +635,12 @@ EOF
 # relaunch cannot pass vacuously.
 managed_running_commit() {
   local app exe out
-  app="$(head -n1 "$1/current_app" 2>/dev/null || true)"
+  app="$(head -n1 "$1/current_app" 2>/dev/null)" || app=""
   [[ -n "$app" && -d "$app" ]] || return 0
   exe="$(app_executable_path "$app")"
   [[ -n "$exe" && -x "$exe" ]] || return 0
   [[ -n "$(managed_exe_pids "$exe")" ]] || return 0
-  out="$("$exe" --version 2>/dev/null | head -c 4096 || true)"
+  out="$("$exe" --version 2>/dev/null | head -c 4096)" || out=""
   printf '%s' "$out" | sed -n 's/.*"commit"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n1
 }
 
@@ -668,7 +686,8 @@ activate_hoxay_release() { # $1 = release name, $2 = release checkout, $3 = flav
   # The in-checkout build output is an artifact, never a launch candidate:
   # keep it unregistered even if a previous flow opened it directly.
   if [[ -x "$LSREGISTER" ]]; then
-    "$LSREGISTER" -u "$built" >/dev/null 2>&1 || true
+    "$LSREGISTER" -u "$built" >/dev/null 2>&1 \
+      || log "warn: lsregister unregister failed for $built"
   fi
 
   prev_current=""
@@ -765,7 +784,8 @@ stage_app() { # $1 = source .app, $2 = destination .app
       -c "Set CFBundleDisplayName hoxay" \
       "$staging/Contents/Info.plist" \
       || { rm -rf "$staging"; die "failed to update Info.plist in $staging"; }
-    codesign --force --deep --sign - "$staging" >/dev/null 2>&1 || true
+    codesign --force --deep --sign - "$staging" >/dev/null 2>&1 \
+      || log "warn: ad-hoc codesign failed for $staging"
   fi
   if [[ ! -x "$(app_executable_path "$staging")" ]]; then
     rm -rf "$staging"
@@ -784,11 +804,17 @@ stage_app() { # $1 = source .app, $2 = destination .app
       || { rm -rf "$staging"; die "cannot preserve existing app at $dst"; }
   fi
   if ! mv "$staging" "$dst"; then
+    rm -rf "$staging"
     if [[ -n "$backup" && -d "$backup" ]]; then
-      mv "$backup" "$dst" || true
+      if mv "$backup" "$dst"; then
+        die "failed to swap staged app into $dst; previous install restored"
+      fi
+      # Restore failed too: $backup is the only copy of the previous
+      # install — keep it and report the manual recovery path instead of
+      # claiming a restore that did not happen (rebuildup/pc-setup#581).
+      die "failed to swap staged app into $dst and restoring the previous install also failed; previous bundle preserved at $backup — recover with: mv \"$backup\" \"$dst\""
     fi
-    rm -rf "$staging" "$backup"
-    die "failed to swap staged app into $dst; previous install restored or preserved"
+    die "failed to swap staged app into $dst"
   fi
   [[ -z "$backup" ]] || rm -rf "$backup"
 }

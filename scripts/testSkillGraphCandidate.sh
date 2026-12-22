@@ -24,7 +24,7 @@ trap 'rm -rf "$tmp"' EXIT
 
 export XDG_STATE_HOME="$tmp/state"
 export XDG_DATA_HOME="$tmp/data"
-unset MISE_DATA_DIR 2>/dev/null || true
+unset MISE_DATA_DIR
 
 mise_root="$tmp/data/mise/installs/github-rebuildup-skill-graph"
 cand_root="$tmp/state/pc-setup/skill-graph-candidate"

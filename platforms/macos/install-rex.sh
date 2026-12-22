@@ -32,7 +32,7 @@ fi
 
 bundle_value() {
   # bundle_value <app path> <Info.plist key>; prints nothing when absent.
-  /usr/libexec/PlistBuddy -c "Print :$2" "$1/Contents/Info.plist" 2>/dev/null || true
+  /usr/libexec/PlistBuddy -c "Print :$2" "$1/Contents/Info.plist" 2>/dev/null || printf ''
 }
 
 installed_app=""
@@ -47,7 +47,8 @@ work_dir="$(mktemp -d)"
 mount_point="$work_dir/mnt"
 mkdir -p "$mount_point"
 cleanup() {
-  hdiutil detach "$mount_point" -quiet >/dev/null 2>&1 || true
+  hdiutil detach "$mount_point" -quiet >/dev/null 2>&1 \
+    || printf 'warn: could not detach %s\n' "$mount_point" >&2
   rm -rf "$work_dir"
 }
 trap cleanup EXIT

@@ -75,8 +75,8 @@ fi
 # ticket development and must never be synchronized as the deployment —
 # the same git-dir vs git-common-dir test the dotfiles deployment entries
 # use. Converge records the refusal and moves on; it never repairs it.
-git_dir="$(git -C "$target_dir" rev-parse --path-format=absolute --git-dir 2>/dev/null || true)"
-common_dir="$(git -C "$target_dir" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
+git_dir="$(git -C "$target_dir" rev-parse --path-format=absolute --git-dir 2>/dev/null)" || git_dir=""
+common_dir="$(git -C "$target_dir" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || common_dir=""
 if [[ -z "$git_dir" || -z "$common_dir" ]]; then
   printf 'cannot determine git dirs for dotfiles checkout: %s\n' "$target_dir" >&2
   exit 1
@@ -87,7 +87,7 @@ if [[ "$(normalize_dir "$git_dir")" != "$(normalize_dir "$common_dir")" ]]; then
   exit 1
 fi
 
-current_origin="$(git -C "$target_dir" remote get-url origin 2>/dev/null || true)"
+current_origin="$(git -C "$target_dir" remote get-url origin 2>/dev/null)" || current_origin=""
 if [[ "$current_origin" != "$repo_url" ]]; then
   printf 'existing dotfiles checkout has unexpected origin: %s\n' "$current_origin" >&2
   exit 1
@@ -104,7 +104,7 @@ fi
 # branch is what let an hourly converge pull a release-candidate deployment
 # back to main (rebuildup/dotfiles#375). A checkout on an unexpected ref is
 # recorded as an error and left for a human/agent decision.
-current_ref="$(git -C "$target_dir" symbolic-ref --quiet --short HEAD 2>/dev/null || true)"
+current_ref="$(git -C "$target_dir" symbolic-ref --quiet --short HEAD 2>/dev/null)" || current_ref=""
 if [[ "$current_ref" != "$repo_ref" ]]; then
   printf 'existing dotfiles checkout is on %s, expected %s; refusing to switch branches automatically\n' \
     "${current_ref:-detached HEAD}" "$repo_ref" >&2
