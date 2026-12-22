@@ -84,7 +84,7 @@ NotionはWinGetのNSIS installerをmandatory mise phaseでは使用しない。v
 
 ### Portable tools via mise
 
-OSごとにWinGet packageを重複宣言せず、`mise.global.toml [tools]` を共有する。管理対象・版・OS 条件の正本は [`mise.global.toml`](../../.config/mise.global.toml) であり、管理範囲と配布方針は [ADR-0031](../../docs/adr/ADR-0031.md)、所有境界は [ADR-0029](../../docs/adr/ADR-0029.md) が定める。Rust は project-scoped (後述)。
+OSごとにWinGet packageを重複宣言せず、`mise.global.toml [tools]` を共有する。管理対象・版・OS 条件の正本は [`mise.global.toml`](../../.mise.global.toml) であり、管理範囲と配布方針は [ADR-0031](../../docs/adr/ADR-0031.md)、所有境界は [ADR-0029](../../docs/adr/ADR-0029.md) が定める。Rust は project-scoped (後述)。
 
 ### Rust on Windows
 

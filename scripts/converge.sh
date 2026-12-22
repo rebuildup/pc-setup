@@ -227,7 +227,7 @@ apply_mise() {
   if [[ -f "$mise_config_path" ]]; then
     previous_config="$(cat "$mise_config_path" 2>/dev/null)" || previous_config=""
   fi
-  lock_before="$(git -C "$deploy_dir" hash-object .config/mise.global.lock 2>/dev/null)" || lock_before=""
+  lock_before="$(git -C "$deploy_dir" hash-object mise.global.lock 2>/dev/null)" || lock_before=""
 
   # apply-global-mise.sh runs one unlocked `mise install gh` before its auth check.
   # Without MISE_LOCKED=1, mise writes lock-time provenance into the machine's
@@ -252,7 +252,7 @@ apply_mise() {
     record mise-apply error "apply-global-mise.sh exited $rc; see $log_file"
   fi
 
-  lock_after="$(git -C "$deploy_dir" hash-object .config/mise.global.lock 2>/dev/null)" || lock_after=""
+  lock_after="$(git -C "$deploy_dir" hash-object mise.global.lock 2>/dev/null)" || lock_after=""
   if [[ "$lock_before" != "$lock_after" ]]; then
     record adopted-lock error "apply changed the adopted mise.global.lock in the deploy checkout; not restored automatically, review with git -C $deploy_dir diff"
   fi
@@ -260,7 +260,7 @@ apply_mise() {
   # Known caveat (ADR-0016): npm:@deepseek-ai/dsh exists only in unmerged PR #154.
   if [[ -n "$previous_config" ]] \
     && grep -Fq 'deepseek-ai/dsh' <<<"$previous_config" \
-    && ! grep -Fq 'deepseek-ai/dsh' "$deploy_dir/.config/mise.global.toml"; then
+    && ! grep -Fq 'deepseek-ai/dsh' "$deploy_dir/.mise.global.toml"; then
     record dsh-declaration pending "npm:@deepseek-ai/dsh is declared only in unmerged PR #154; dsh is no longer managed by main"
   fi
 }

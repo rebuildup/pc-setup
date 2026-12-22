@@ -168,7 +168,7 @@ function Get-GlobalMiseLockTarget {
 
 function Test-ManagedGlobalMiseConfig {
     $renderer = Join-Path (Join-Path (Join-Path $RepoRoot 'scripts') 'toolchain') 'windowsMiseConfig.ps1'
-    $source = Join-Path $RepoRoot '.config/mise.global.toml'
+    $source = Join-Path $RepoRoot '.mise.global.toml'
     if (-not (Test-Path -LiteralPath $source)) {
         Write-WarnLocal "no mise.global.toml in $RepoRoot; machine-global config drift not checked"
         return
@@ -186,7 +186,7 @@ function Test-ManagedGlobalMiseConfig {
     $isAdopted = $true
     if (Get-Command git -CommandType Application -ErrorAction SilentlyContinue) {
         $branch = (& git -C $RepoRoot symbolic-ref --quiet --short HEAD 2>$null)
-        $dirty = @(& git -C $RepoRoot status --porcelain -- .config/mise.global.toml .config/mise.global.lock 2>$null)
+        $dirty = @(& git -C $RepoRoot status --porcelain -- .mise.global.toml mise.global.lock 2>$null)
         if ($LASTEXITCODE -eq 0 -and $branch -and $branch.Trim() -ne 'main') {
             $isAdopted = $false
             $why = "checkout is on '$($branch.Trim())', not main"
@@ -263,7 +263,7 @@ function Test-ManagedGlobalMiseConfig {
 
     # The lock is what `mise install --locked` resolves from. A stale copy pins
     # versions the repository no longer declares.
-    $lockSource = Join-Path $RepoRoot '.config/mise.global.lock'
+    $lockSource = Join-Path $RepoRoot 'mise.global.lock'
     $lockTarget = Get-GlobalMiseLockTarget -ConfigTarget $target
     if (-not (Test-Path -LiteralPath $lockSource)) { return }
     if (-not (Test-Path -LiteralPath $lockTarget)) {

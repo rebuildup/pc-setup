@@ -55,8 +55,8 @@ export PC_SETUP_MISE_RETRY_DELAY_SECONDS=0
 config_target="$MISE_GLOBAL_CONFIG_FILE"
 lock_target="$(dirname "$config_target")/mise.lock"
 
-source_config="$repo_root/.config/mise.global.toml"
-source_lock="$repo_root/.config/mise.global.lock"
+source_config="$repo_root/.mise.global.toml"
+source_lock="$repo_root/mise.global.lock"
 
 config_hash_before="$(cksum < "$source_config")"
 lock_hash_before="$(cksum < "$source_lock")"
