@@ -13,7 +13,7 @@ set -euo pipefail
 
 repo_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/hoxay-plugin-set-test.XXXXXX")"
-trap 'rm -rf "$tmp"' EXIT
+trap 'rm -rf "$tmp" || printf "warn: could not remove fixture dir %s\n" "$tmp" >&2' EXIT
 
 failures=0
 note() { printf '%s\n' "$*"; }

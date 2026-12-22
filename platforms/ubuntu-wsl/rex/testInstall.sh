@@ -17,7 +17,7 @@ repo_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd -P)"
 install_script="$repo_root/platforms/ubuntu-wsl/rex/install.sh"
 
 root="$(mktemp -d)"
-trap 'rm -rf "$root"' EXIT
+trap 'rm -rf "$root" || printf "warn: could not remove fixture dir %s\n" "$root" >&2' EXIT
 
 fake_bin="$root/bin"
 fake_home="$root/home"
@@ -138,7 +138,7 @@ if [[ ! -S "$xdg_dir/bus" ]]; then
   printf 'the bus socket fixture was not created\n' >&2
   exit 1
 fi
-trap 'kill "$bus_pid" 2>/dev/null || printf "warn: could not kill bus pid %s\n" "$bus_pid" >&2; rm -rf "$root"' EXIT
+trap 'kill "$bus_pid" 2>/dev/null || printf "warn: could not kill bus pid %s\n" "$bus_pid" >&2; rm -rf "$root" || printf "warn: could not remove fixture dir %s\n" "$root" >&2' EXIT
 
 rex_log="$root/rex.log"
 
