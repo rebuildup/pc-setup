@@ -123,6 +123,7 @@ run_converge() {
     # converge exits nonzero when any step records an error, and the
     # scenarios below intentionally produce error steps — steps.tsv, not
     # the process exit code, is this test's assertion surface.
+    printf 'converge.sh exit=%s\n' "${converge_rc:-0}" >&2
     return 0
 }
 
