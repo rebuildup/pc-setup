@@ -24,11 +24,12 @@ $other = Join-Path (Join-Path $root "other") "hoxay.exe"
 $fixture = @{ Processes = @(); Launches = @(); Shortcut = ""; FailBuild = $false;
     GitHeadOverride = ""; UnstoppableIds = @(); SpawnOnLaunch = $false;
     CommitSha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-    ExeCommitOverride = $null; GitCalls = @() }
+    ExeCommitOverride = $null; GitCalls = @(); SpawnOnCheckout = "" }
 
-function New-FakeProcess($processId, $name, $path) {
+function New-FakeProcess($processId, $name, $path, $startTime) {
+    if (-not $startTime) { $startTime = [datetime]::new(2026, 1, 1).AddSeconds($processId) }
     $process = [pscustomobject]@{
-        Id = $processId; ProcessName = $name; Path = $path
+        Id = $processId; ProcessName = $name; Path = $path; StartTime = $startTime
         HasExited = $false; Closed = $false; Killed = $false
     }
     $process | Add-Member -MemberType ScriptMethod -Name CloseMainWindow -Value {
@@ -70,6 +71,14 @@ function Get-Command {
 function git {
     $global:LASTEXITCODE = 0
     $fixture.GitCalls = @($fixture.GitCalls) + @($args -join " ")
+    # Simulate a process appearing on the staged exe mid-apply: install's
+    # pre-build running check already passed, so this process survives
+    # into the relaunch window (rebuildup/pc-setup#584 re-audit).
+    if ($args -contains "checkout" -and $fixture.SpawnOnCheckout) {
+        $spawnPath = $fixture.SpawnOnCheckout
+        $fixture.SpawnOnCheckout = ""
+        $fixture.Processes += (New-FakeProcess 555 "hoxay" $spawnPath)
+    }
     if ($args -contains "rev-parse") {
         # Read through $fixture: callers' $Ref parameters shadow $ref
         # (PowerShell names are case-insensitive).
@@ -257,6 +266,28 @@ function Remove-LegacyHoxayShortcut($ExePath) { }
         throw "Apply reported success although a managed process could not be stopped."
     }
 
+    # A process already running the selected exe when the relaunch poll
+    # starts is NOT restart proof: launch.ps1 dedups on it, no new pid
+    # appears, and apply must fail explicitly rather than claim the
+    # restart happened (rebuildup/pc-setup#584 re-audit). The process is
+    # injected mid-apply via the git-checkout hook so it lands in the
+    # pre-launch pid snapshot.
+    Copy-Item (Join-Path (Join-Path $repo "hoxay") "runtime/launch.ps1") -Destination $launchPath -Force
+    $preExisting = New-FakeProcess 107 "hoxay" $stubbornPath
+    $fixture.Processes += $preExisting
+    $fixture.SpawnOnCheckout = $stubbornPath
+    $fixture.SpawnOnLaunch = $false
+    & $update -Apply
+    $fixture.SpawnOnLaunch = $true
+    $appeared = @($fixture.Processes | Where-Object { $_.Id -eq 555 })
+    $fixture.Processes = @($fixture.Processes | Where-Object { $_.Id -notin @(107, 555) })
+    if ($LASTEXITCODE -eq 0) {
+        throw "Apply reported a restart although only a pre-existing process ran the selected exe."
+    }
+    if ($appeared.Count -ne 1 -or $appeared[0].Killed -or $appeared[0].Closed) {
+        throw "The pre-existing selected-exe process was signalled or missing."
+    }
+
     # Stop-HoxayProcesses identity contract (rebuildup/pc-setup#584):
     # a recycled PID must never be signalled on stale identity, and a
     # live process whose identity cannot be confirmed must surface as a
@@ -266,18 +297,37 @@ function Remove-LegacyHoxayShortcut($ExePath) { }
     $recycleOld.HasExited = $true
     $recycleNew = New-FakeProcess 201 "hoxay" $other
     $ghost = New-FakeProcess 202 "hoxay" $null
-    $fixture.Processes += @($recycleOld, $recycleNew, $ghost)
+    # A recycled PID running the SAME executable is still a different
+    # generation: start time separates it from the stale identity and it
+    # must neither be signalled nor reported as a survivor — the original
+    # is gone (rebuildup/pc-setup#584 re-audit).
+    $samePathOld = New-FakeProcess 203 "hoxay" $managed ([datetime]::new(2026, 1, 1).AddHours(1))
+    $samePathOld.HasExited = $true
+    $samePathNew = New-FakeProcess 203 "hoxay" $managed ([datetime]::new(2026, 1, 1).AddHours(2))
+    # A live process whose start time cannot be read has an unverifiable
+    # identity: survivor, never a silent success.
+    $noStart = New-FakeProcess 204 "hoxay" $managed
+    $noStart.StartTime = $null
+    $fixture.Processes += @($recycleOld, $recycleNew, $ghost, $samePathOld, $samePathNew, $noStart)
     try {
         $left = @(Stop-HoxayProcesses -Processes @($recycleOld))
-        if ($left.Count -ne 1 -or $recycleNew.Killed -or $recycleNew.Closed) {
-            throw "A recycled PID was signalled or not reported as a survivor."
+        if ($left.Count -ne 0 -or $recycleNew.Killed -or $recycleNew.Closed) {
+            throw "A recycled PID was signalled or misreported."
         }
         $leftGhost = @(Stop-HoxayProcesses -Processes @($ghost))
         if ($leftGhost.Count -ne 1) {
             throw "An unidentifiable process was dropped instead of reported as a survivor."
         }
+        $leftSame = @(Stop-HoxayProcesses -Processes @($samePathOld))
+        if ($leftSame.Count -ne 0 -or $samePathNew.Killed -or $samePathNew.Closed) {
+            throw "A same-path PID recycle was signalled or misreported."
+        }
+        $leftNoStart = @(Stop-HoxayProcesses -Processes @($noStart))
+        if ($leftNoStart.Count -ne 1 -or $noStart.Killed -or $noStart.Closed) {
+            throw "An unreadable-start-time process was not reported as a survivor."
+        }
     } finally {
-        $fixture.Processes = @($fixture.Processes | Where-Object { $_.Id -notin @(201, 202) })
+        $fixture.Processes = @($fixture.Processes | Where-Object { $_.Id -notin @(201, 202, 203, 204) })
     }
 
     $global:LASTEXITCODE = 0
