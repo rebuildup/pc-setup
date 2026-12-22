@@ -114,7 +114,10 @@ echo "[hoxay] launch candidates: unique ($app)"
 if [[ "$APPS_DIR" != "$HOME/Applications" ]]; then
   echo "[hoxay] launch services: skipped (apps dir $APPS_DIR is not the standard location)"
 else
-  [[ -x "$LSREGISTER" ]] && "$LSREGISTER" -f "$app" >/dev/null 2>&1 || true
+  if [[ -x "$LSREGISTER" ]]; then
+    "$LSREGISTER" -f "$app" >/dev/null 2>&1 \
+      || log "warn: lsregister failed for $app"
+  fi
   # After an install the Launch Services database keeps resolving the shared
   # bundle id to the previously registered app for a while (both the pre- and
   # the post-rename build carry the same bundle id), so the lookup needs a
@@ -125,7 +128,7 @@ else
   for _ in $(seq 1 60); do
     resolved="$(osascript -l JavaScript -e \
       'ObjC.import("AppKit"); var u = $.NSWorkspace.sharedWorkspace.URLForApplicationWithBundleIdentifier("'"$expected_bid"'"); u ? ObjC.unwrap(u.path) : ""' \
-      2>/dev/null || true)"
+      2>/dev/null)" || resolved=""
     if [[ "$resolved" == "$app" ]]; then
       ls_ok=1
       break

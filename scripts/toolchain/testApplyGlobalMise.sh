@@ -15,7 +15,7 @@ root="$(mktemp -d)"
 trap 'rm -rf "$root"' EXIT
 
 fake_bin="$root/bin"
-mkdir -p "$fake_bin" "$root/home"
+mkdir -p "$fake_bin" "$root/user"
 
 # A fake mise that records every invocation and succeeds. The apply only needs
 # a working `mise` to reach the point where the config and lock are written.
@@ -27,27 +27,27 @@ exit 0
 SH
 chmod +x "$fake_bin/mise"
 
-# WSL fakes: cmd.exe reports a Windows profile and wslpath maps it to /mnt/c.
+# WSL fakes: cmd.exe reports a Windows profile and wslpath maps it under /mnt.
 # With WSL_DISTRO_NAME set the apply must drop a managed miserc.toml that
 # hides the Windows machine-global config from WSL config discovery
 # (rebuildup/pc-setup#274).
 cat > "$fake_bin/cmd.exe" <<'SH'
 #!/usr/bin/env bash
-printf 'C:\\Users\\tester\r\n'
+printf 'D:\\tester\r\n'
 SH
 cat > "$fake_bin/wslpath" <<'SH'
 #!/usr/bin/env bash
-printf '/mnt/c/Users/tester\n'
+printf '/mnt/d/tester\n'
 SH
 chmod +x "$fake_bin/cmd.exe" "$fake_bin/wslpath"
 
 export PATH="$fake_bin:$PATH"
-export HOME="$root/home"
+export HOME="$root/user"
 # CI runners set XDG_CONFIG_HOME globally (runner image /etc/environment),
 # which would move the miserc target away from the fake HOME asserted below.
-export XDG_CONFIG_HOME="$root/home/.config"
+export XDG_CONFIG_HOME="$root/user/.config"
 export WSL_DISTRO_NAME="Ubuntu"
-export MISE_GLOBAL_CONFIG_FILE="$root/home/.config/mise/config.toml"
+export MISE_GLOBAL_CONFIG_FILE="$root/user/.config/mise/config.toml"
 export FAKE_MISE_LOG="$root/mise.log"
 export MISE_GITHUB_TOKEN="gho_ci_test_token"
 export PC_SETUP_MISE_RETRY_DELAY_SECONDS=0
@@ -55,7 +55,7 @@ export PC_SETUP_MISE_RETRY_DELAY_SECONDS=0
 config_target="$MISE_GLOBAL_CONFIG_FILE"
 lock_target="$(dirname "$config_target")/mise.lock"
 
-source_config="$repo_root/mise.global.toml"
+source_config="$repo_root/.mise.global.toml"
 source_lock="$repo_root/mise.global.lock"
 
 config_hash_before="$(cksum < "$source_config")"
@@ -101,7 +101,7 @@ if [[ ! -f "$miserc_target" ]]; then
   printf 'the WSL apply did not write %s\n' "$miserc_target" >&2
   exit 1
 fi
-if ! grep -Fq 'ignored_config_paths = ["/mnt/c/Users/tester/.config/mise"]' "$miserc_target"; then
+if ! grep -Fq 'ignored_config_paths = ["/mnt/d/tester/.config/mise"]' "$miserc_target"; then
   printf 'the miserc ignore path is wrong:\n' >&2
   cat "$miserc_target" >&2
   exit 1
@@ -246,7 +246,7 @@ if [ -e "$lock_target" ]; then
 fi
 printf 'ok      a stale machine-global lock copy is removed\n'
 
-# Outside WSL there is no /mnt/c config to hide, so no miserc is written.
+# Outside WSL there is no /mnt config to hide, so no miserc is written.
 home_plain="$root/home-plain"
 mkdir -p "$home_plain"
 HOME="$home_plain" \

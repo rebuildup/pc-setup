@@ -26,6 +26,9 @@ git_init() {
   git -c init.defaultBranch=main init -q "$repo" || fail "git init failed for $repo"
   git -C "$repo" config user.email dev-hygiene-test@example.invalid
   git -C "$repo" config user.name "dev-hygiene test"
+  # Fixture commits are not project commits; keep an ambient global
+  # core.hooksPath (e.g. the installed guard hook) from auditing them.
+  git -C "$repo" config core.hooksPath "$repo/.no-hooks"
 }
 
 run_hygiene() {
@@ -109,7 +112,8 @@ printf 'build output
 ' >"$window_repo/target/debug/build.txt"
 # The checkout itself stays fresh, the build directory does not.
 stamp="$(date -v-30H '+%Y%m%d%H%M' 2>/dev/null || date -d '30 hours ago' '+%Y%m%d%H%M')"
-find "$window_repo/target" -exec touch -t "$stamp" {} + 2>/dev/null || true
+find "$window_repo/target" -exec touch -t "$stamp" {} + 2>/dev/null \
+  || printf 'warn: could not backdate %s\n' "$window_repo/target" >&2
 touch "$window_repo/src.txt"
 
 # The retention window is the per-device default here, so the override must

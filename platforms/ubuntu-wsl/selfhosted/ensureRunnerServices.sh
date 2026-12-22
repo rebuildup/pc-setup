@@ -104,8 +104,8 @@ for dir in $runners_glob; do
   # A unit without GIT_CONFIG_GLOBAL lets job-level `git config --global`
   # writes reach the dotfiles-managed ~/.gitconfig (rebuildup/dotfiles#242);
   # both cases are repaired by reinstalling from the current template.
-  restart="$(systemctl show -p Restart --value "$unit" 2>/dev/null || true)"
-  env_lines="$(systemctl show -p Environment --value "$unit" 2>/dev/null || true)"
+  restart="$(systemctl show -p Restart --value "$unit" 2>/dev/null)" || restart=""
+  env_lines="$(systemctl show -p Environment --value "$unit" 2>/dev/null)" || env_lines=""
   needs_refresh=0
   [[ "$restart" != "always" ]] && needs_refresh=1
   [[ "$env_lines" != *"GIT_CONFIG_GLOBAL="* ]] && needs_refresh=1

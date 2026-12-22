@@ -240,7 +240,7 @@ gather_facts() {
   fi
 
   if outdated="$(mise -C "$HOME" outdated </dev/null 2>/dev/null)"; then
-    printf 'mise.outdated_count\t%s\n' "$(printf '%s' "$outdated" | grep -c . || true)"
+    printf 'mise.outdated_count\t%s\n' "$(printf '%s' "$outdated" | grep -c . || printf '')"
   else
     printf 'mise.outdated_count\t-1\n'
   fi

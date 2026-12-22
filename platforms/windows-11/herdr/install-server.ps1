@@ -6,9 +6,9 @@
 #   install-server.ps1 -Interval SECONDS     repeat interval (default 300)
 #
 # The task runs ensure-server.ps1 at user logon and on a short repeat interval.
-# It replaces the unmanaged launcher that used to live at
-# C:\Users\rebui\.herdr\runtime\herdr-server-task.* — those files are left in
-# place for rollback and are never executed by this installer.
+# It replaces the unmanaged launcher that used to live under the user's
+# .herdr\runtime\herdr-server-task.* — those files are left in place for
+# rollback and are never executed by this installer.
 #
 # Windows PowerShell 5.1 compatible.
 [CmdletBinding()]
