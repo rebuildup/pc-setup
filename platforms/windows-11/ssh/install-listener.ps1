@@ -1,4 +1,4 @@
-# Install, refresh, or remove the user-level herdr SSH listener (win-sshd).
+﻿# Install, refresh, or remove the user-level herdr SSH listener (win-sshd).
 #
 #   install-listener.ps1              deploy payload + register tasks
 #   install-listener.ps1 -Uninstall   remove tasks (payload left in place)

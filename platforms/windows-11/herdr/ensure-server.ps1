@@ -1,4 +1,4 @@
-# Ensure the per-user herdr server runs as a detached daemon (Issue #513).
+﻿# Ensure the per-user herdr server runs as a detached daemon (Issue #513).
 #
 # Runs from the HerdrServer scheduled task (install-server.ps1) at logon and on
 # a short repeat interval. The task itself lives inside Task Scheduler's
