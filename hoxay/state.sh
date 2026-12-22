@@ -466,8 +466,13 @@ quit_running_app() { # $1 = .app path
   # managed_exe_pids is the only pid set allowed here: it verifies exact
   # argv[0] identity before a pid can ever be signalled, and it includes
   # the ancestor instance pgrep cannot see
-  # (rebuildup/pc-setup#570 audit).
-  if [[ -z "$(managed_exe_pids "$exe_path")" ]]; then
+  # (rebuildup/pc-setup#570 audit). Its nonzero status means enumeration
+  # itself failed — that is an error, never "not running"
+  # (rebuildup/pc-setup#582 audit).
+  local exe_pids
+  exe_pids="$(managed_exe_pids "$exe_path")" \
+    || die "cannot enumerate hoxay processes for $exe_path"
+  if [[ -z "$exe_pids" ]]; then
     return 0
   fi
   log "quitting running $(basename "$1") before replacing it"
@@ -489,7 +494,9 @@ quit_running_app() { # $1 = .app path
   fi
   local _
   for _ in $(seq 1 25); do
-    if [[ -z "$(managed_exe_pids "$exe_path")" ]]; then
+    exe_pids="$(managed_exe_pids "$exe_path")" \
+      || die "cannot enumerate hoxay processes for $exe_path"
+    if [[ -z "$exe_pids" ]]; then
       return 0
     fi
     sleep 0.2
@@ -499,13 +506,18 @@ quit_running_app() { # $1 = .app path
   # before the signal — pgrep/pkill pattern matches alone are not proof
   # of ownership.
   local pid
-  for pid in $(managed_exe_pids "$exe_path"); do
+  exe_pids="$(managed_exe_pids "$exe_path")" \
+    || die "cannot enumerate hoxay processes for $exe_path"
+  # shellcheck disable=SC2086 # pid list is intentionally word-split
+  for pid in $exe_pids; do
     if pid_runs_exe "$pid" "$exe_path"; then
       kill "$pid" 2>/dev/null || log "warn: failed to signal hoxay pid $pid"
     fi
   done
   for _ in $(seq 1 25); do
-    if [[ -z "$(managed_exe_pids "$exe_path")" ]]; then
+    exe_pids="$(managed_exe_pids "$exe_path")" \
+      || die "cannot enumerate hoxay processes for $exe_path"
+    if [[ -z "$exe_pids" ]]; then
       return 0
     fi
     sleep 0.2
@@ -562,18 +574,37 @@ pid_runs_exe() { # $1 = pid, $2 = executable path
 # (pgrep cannot see ancestors). This is the only pid set lifecycle code
 # may signal or count as "the app is running".
 managed_exe_pids() { # $1 = executable path
-  local pid anc pgrep_out
-  pgrep_out="$(pgrep -f "$1" 2>/dev/null)" || pgrep_out=""
+  local pid anc pgrep_out pgrep_rc
+  # Enumeration infrastructure failure is NOT "no processes": return
+  # nonzero so callers fail closed instead of reading empty output as
+  # not-running (rebuildup/pc-setup#582 audit). pgrep rc 1 means
+  # legitimately no matches; rc > 1 is a real failure, as is a missing
+  # pgrep/ps binary.
+  if ! command -v pgrep >/dev/null 2>&1 || ! command -v ps >/dev/null 2>&1; then
+    printf 'error: process enumeration tools (pgrep/ps) unavailable\n' >&2
+    return 1
+  fi
+  if pgrep_out="$(pgrep -f "$1" 2>/dev/null)"; then
+    pgrep_rc=0
+  else
+    pgrep_rc=$?
+  fi
+  if [[ "$pgrep_rc" -gt 1 ]]; then
+    printf 'error: pgrep failed (rc=%s) enumerating %s\n' "$pgrep_rc" "$1" >&2
+    return 1
+  fi
   # shellcheck disable=SC2086 # pid list is intentionally word-split
   for pid in $pgrep_out; do
     if pid_runs_exe "$pid" "$1"; then
       printf '%s\n' "$pid"
     fi
   done
+  # ancestor_pid_of_exe returns 1 both for "no ancestor" and for a
+  # per-pid ps failure (the pid exited mid-walk) — both legitimately
+  # mean "no verified ancestor", and tool availability was checked
+  # above, so empty output here is not an infrastructure failure.
   anc="$(ancestor_pid_of_exe "$1")" || anc=""
   [[ -n "$anc" ]] && printf '%s\n' "$anc"
-  # Always succeed: callers capture this in $( ) under `set -e`, where a
-  # nonzero status would abort the whole lifecycle script.
   return 0
 }
 
@@ -611,7 +642,10 @@ running_managed_apps() {
     [[ -n "$app" ]] || continue
     exe="$(app_executable_path "$app")"
     [[ -n "$exe" ]] || continue
-    if [[ -n "$(managed_exe_pids "$exe")" ]]; then
+    local exe_pids
+    exe_pids="$(managed_exe_pids "$exe")" \
+      || die "cannot enumerate hoxay processes for $exe"
+    if [[ -n "$exe_pids" ]]; then
       printf '%s\n' "$app"
     fi
   done <<EOF
@@ -639,7 +673,9 @@ managed_running_commit() {
   [[ -n "$app" && -d "$app" ]] || return 0
   exe="$(app_executable_path "$app")"
   [[ -n "$exe" && -x "$exe" ]] || return 0
-  [[ -n "$(managed_exe_pids "$exe")" ]] || return 0
+  local exe_pids
+  exe_pids="$(managed_exe_pids "$exe")" || return 1
+  [[ -n "$exe_pids" ]] || return 0
   out="$("$exe" --version 2>/dev/null | head -c 4096)" || out=""
   printf '%s' "$out" | sed -n 's/.*"commit"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n1
 }
@@ -784,8 +820,12 @@ stage_app() { # $1 = source .app, $2 = destination .app
       -c "Set CFBundleDisplayName hoxay" \
       "$staging/Contents/Info.plist" \
       || { rm -rf "$staging"; die "failed to update Info.plist in $staging"; }
+    # Ad-hoc signature is mandatory on Apple Silicon: an unsigned arm64
+    # bundle cannot launch, so a codesign failure must fail the stage —
+    # never ship a "successful" install whose app cannot start
+    # (rebuildup/pc-setup#582 audit).
     codesign --force --deep --sign - "$staging" >/dev/null 2>&1 \
-      || log "warn: ad-hoc codesign failed for $staging"
+      || { rm -rf "$staging"; die "ad-hoc codesign failed for $staging"; }
   fi
   if [[ ! -x "$(app_executable_path "$staging")" ]]; then
     rm -rf "$staging"

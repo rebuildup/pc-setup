@@ -49,7 +49,8 @@ mkdir -p "$mount_point"
 cleanup() {
   hdiutil detach "$mount_point" -quiet >/dev/null 2>&1 \
     || printf 'warn: could not detach %s\n' "$mount_point" >&2
-  rm -rf "$work_dir"
+  rm -rf "$work_dir" \
+    || printf 'warn: could not remove work dir %s\n' "$work_dir" >&2
 }
 trap cleanup EXIT
 

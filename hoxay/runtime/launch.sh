@@ -68,15 +68,23 @@ exe_path=""
 pre_pids=""
 if [[ "$verify_restart" == "1" ]]; then
   exe_path="$(app_executable_path "$app")"
-  pre_pids="$(managed_exe_pids "$exe_path" | tr '\n' ' ')" || pre_pids=""
+  # pipefail propagates managed_exe_pids' enumeration-failure status —
+  # empty output here would silently disable restart verification
+  # (rebuildup/pc-setup#582 audit).
+  pre_pids="$(managed_exe_pids "$exe_path" | tr '\n' ' ')" \
+    || die "cannot enumerate hoxay processes for $exe_path"
 fi
 
 open "${open_env[@]+"${open_env[@]}"}" "$app"
 
 if [[ "$verify_restart" == "1" && -n "$exe_path" ]]; then
   find_new_pid() { # $1 = space-separated pre-existing pids
-    local pid
-    for pid in $(managed_exe_pids "$exe_path"); do
+    # rc 0 = new pid printed on stdout; rc 1 = no new pid yet;
+    # rc 2 = process enumeration failed (never "no new pid")
+    local pid exe_pids
+    exe_pids="$(managed_exe_pids "$exe_path")" || return 2
+    # shellcheck disable=SC2086 # pid list is intentionally word-split
+    for pid in $exe_pids; do
       case " $1 " in
         *" $pid "*) ;;
         *) printf '%s' "$pid"; return 0 ;;
@@ -84,10 +92,15 @@ if [[ "$verify_restart" == "1" && -n "$exe_path" ]]; then
     done
     return 1
   }
-  new_pid=""
+  new_pid="" find_rc=0
   for _ in $(seq 1 40); do
-    if new_pid="$(find_new_pid "$pre_pids")"; then
+    find_rc=0
+    new_pid="$(find_new_pid "$pre_pids")" || find_rc=$?
+    if [[ "$find_rc" -eq 0 ]]; then
       break
+    fi
+    if [[ "$find_rc" -eq 2 ]]; then
+      die "cannot enumerate hoxay processes for $exe_path"
     fi
     sleep 0.25
   done
@@ -96,7 +109,10 @@ if [[ "$verify_restart" == "1" && -n "$exe_path" ]]; then
     # the old instance `update.sh --apply` already consented to replace.
     # Terminate only those, then retry `open` once.
     stale=""
-    for pid in $(managed_exe_pids "$exe_path"); do
+    stale_pids="$(managed_exe_pids "$exe_path")" \
+      || die "cannot enumerate hoxay processes for $exe_path"
+    # shellcheck disable=SC2086 # pid list is intentionally word-split
+    for pid in $stale_pids; do
       case " $pre_pids " in
         *" $pid "*) stale="$stale $pid" ;;
       esac
@@ -132,8 +148,13 @@ if [[ "$verify_restart" == "1" && -n "$exe_path" ]]; then
         open "${open_env[@]+"${open_env[@]}"}" "$app"
         pre_pids=""
         for _ in $(seq 1 40); do
-          if new_pid="$(find_new_pid "$pre_pids")"; then
+          find_rc=0
+          new_pid="$(find_new_pid "$pre_pids")" || find_rc=$?
+          if [[ "$find_rc" -eq 0 ]]; then
             break
+          fi
+          if [[ "$find_rc" -eq 2 ]]; then
+            die "cannot enumerate hoxay processes for $exe_path"
           fi
           sleep 0.25
         done

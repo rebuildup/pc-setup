@@ -165,7 +165,7 @@ PY
 }
 
 rendered_dir="$(mktemp -d "${TMPDIR:-/tmp}/converge-units.XXXXXX")"
-trap 'rm -rf "$rendered_dir"' EXIT
+trap 'rm -rf "$rendered_dir" || printf "warn: could not remove rendered dir %s\n" "$rendered_dir" >&2' EXIT
 render "$template_dir/converge.service.in" "$rendered_dir/$service_name" "__CONVERGE_SCRIPT__=$converge_script" "__PATH__=$path_value"
 render "$template_dir/converge.timer.in" "$rendered_dir/$timer_name" "__INTERVAL__=$interval"
 

@@ -11,7 +11,7 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 sync_script="$repo_root/scripts/checkout/syncDotfiles.sh"
 
 root="$(mktemp -d "${TMPDIR:-/tmp}/pc-setup-sync-dotfiles.XXXXXX")"
-trap 'rm -rf "$root"' EXIT
+trap 'rm -rf "$root" || printf "warn: could not remove fixture dir %s\n" "$root" >&2' EXIT
 origin="$root/origin"
 checkout="$root/dotfiles"
 seed="$root/seed"

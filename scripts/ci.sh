@@ -240,7 +240,7 @@ grep -Fq 'git config --global --includes --get user.email' platforms/ubuntu-wsl/
 if command -v mise >/dev/null 2>&1; then
   printf 'Checking bootstrap package OS filtering through mise...\n'
   mise_scope_dir="$(mktemp -d)"
-  trap 'rm -rf "$mise_scope_dir"' EXIT
+  trap 'rm -rf "$mise_scope_dir" || printf "warn: could not remove mise scope dir %s\n" "$mise_scope_dir" >&2' EXIT
   mkdir -p "$mise_scope_dir/config" "$mise_scope_dir/work"
   cp .config/mise.global.toml "$mise_scope_dir/config/config.toml"
   MISE_CONFIG_DIR="$mise_scope_dir/config" \
