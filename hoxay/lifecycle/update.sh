@@ -73,7 +73,13 @@ if [[ "$apply" == "1" ]]; then
   # Remember whether the user had the app open: --apply restarts it only
   # in that case ("update & restart", never a surprise launch).
   was_running=0
-  [[ -n "$(running_managed_apps)" ]] && was_running=1
+  # running_managed_apps runs in a command-substitution subshell: its
+  # die would only exit the subshell and leave empty output, which must
+  # never read as "not running" — capture and propagate the status
+  # (rebuildup/pc-setup#582 audit).
+  running_apps="$(running_managed_apps)" \
+    || die "cannot enumerate managed apps"
+  [[ -n "$running_apps" ]] && was_running=1
 
   apply_result="$STATE_DIR/apply-result"
   write_apply_result() { # $1 = ok|failed, $2 = detail
@@ -95,8 +101,10 @@ if [[ "$apply" == "1" ]]; then
     pre_apply_app="$(head -n1 "$APP_FILE" 2>/dev/null)" || pre_apply_app=""
     if [[ -n "$pre_apply_app" && -d "$pre_apply_app" ]]; then
       pre_apply_exe="$(app_executable_path "$pre_apply_app")"
-      [[ -n "$pre_apply_exe" ]] \
-        && pre_apply_pids="$(managed_exe_pids "$pre_apply_exe")"
+      if [[ -n "$pre_apply_exe" ]]; then
+        pre_apply_pids="$(managed_exe_pids "$pre_apply_exe")" \
+          || die "cannot enumerate hoxay processes for $pre_apply_exe"
+      fi
     fi
   fi
 
@@ -129,7 +137,8 @@ if [[ "$apply" == "1" ]]; then
     # before the apply must exist — the old instance's pid alone cannot
     # satisfy this (rebuildup/pc-setup#570 re-audit).
     if [[ -n "$pre_apply_exe" ]]; then
-      post_apply_pids="$(managed_exe_pids "$pre_apply_exe")"
+      post_apply_pids="$(managed_exe_pids "$pre_apply_exe")" \
+        || die "cannot enumerate hoxay processes for $pre_apply_exe"
       new_pid_seen=0 post_pid=""
       for post_pid in $post_apply_pids; do
         case " $pre_apply_pids " in

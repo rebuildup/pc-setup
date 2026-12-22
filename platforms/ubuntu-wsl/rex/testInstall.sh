@@ -138,7 +138,7 @@ if [[ ! -S "$xdg_dir/bus" ]]; then
   printf 'the bus socket fixture was not created\n' >&2
   exit 1
 fi
-trap 'kill "$bus_pid" 2>/dev/null || printf 'warn: could not kill bus pid %s\n' "$bus_pid" >&2; rm -rf "$root"' EXIT
+trap 'kill "$bus_pid" 2>/dev/null || printf "warn: could not kill bus pid %s\n" "$bus_pid" >&2; rm -rf "$root"' EXIT
 
 rex_log="$root/rex.log"
 
