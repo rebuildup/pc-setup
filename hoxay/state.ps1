@@ -137,6 +137,25 @@ function Get-HoxayExeFlavor {
     return ""
 }
 
+# Print the commit a managed exe reports via `<exe> --version` (JSON
+# "commit" field); nothing when the exe does not report one or cannot
+# be launched. This probes the on-disk binary — a launch-adapter
+# substitute for the running process's own build identity — so callers
+# must also require a live verified pid on that exe path
+# (rebuildup/pc-setup#584 audit; mirrors managed_running_commit in the
+# POSIX lifecycle).
+function Get-HoxayExeCommit {
+    param([Parameter(Mandatory = $true)][string]$ExePath)
+    if (-not (Test-Path -LiteralPath $ExePath -PathType Leaf)) { return $null }
+    $out = ""
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try { $out = (& $ExePath --version 2>$null | Out-String) } finally { $ErrorActionPreference = $prevEap }
+    if ($LASTEXITCODE -ne 0 -or -not $out) { return $null }
+    if ($out -match '"commit"\s*:\s*"([0-9a-fA-F]{40})"') { return $Matches[1].ToLower() }
+    return $null
+}
+
 # Managed hoxay process names: the current product exe plus the pre-rename
 # and CPUI build output names (rebuildup/hoxay#1606).
 $HoxayManagedProcessNames = @("hoxay", "herdr-t3", "hoxay-cpui")
@@ -173,39 +192,58 @@ function Get-HoxayProcessPath {
 # staged-update contract (rebuildup/hoxay#1606) never kills the user's
 # running app without explicit consent.
 #
-# Each process is re-resolved by Id before signalling so a recycled PID
-# is never signalled on stale identity, and a process whose path can no
-# longer be confirmed is left alone. Returns the processes that could
-# not be confirmed stopped — an empty array means every target exited.
+# Identity is the (pid, exe-path) pair captured by the caller. Every
+# signal re-resolves the pid AND re-verifies the path immediately before
+# acting: a recycled PID or an unreadable identity is never signalled.
+# Anything that cannot be confirmed — including a live process whose
+# identity is unverifiable — is returned as a survivor, so callers fail
+# rather than report a stop that did not happen
+# (rebuildup/pc-setup#584 audit).
 function Stop-HoxayProcesses {
     param([array]$Processes)
-    $targets = @()
+    $expected = @{}
     foreach ($p in @($Processes)) {
-        $live = @(Get-Process -Id $p.Id -ErrorAction SilentlyContinue) | Select-Object -First 1
-        if (-not $live) { continue }
-        $livePath = Get-HoxayProcessPath $live
-        $origPath = Get-HoxayProcessPath $p
-        if (-not $livePath -or -not $origPath -or $livePath -ne $origPath) { continue }
-        $targets += $live
+        $path = Get-HoxayProcessPath $p
+        if ($path) { $expected[$p.Id] = $path }
     }
-    if ($targets.Count -eq 0) { return @() }
+    $confirm = {
+        param($proc)
+        $live = @(Get-Process -Id $proc.Id -ErrorAction SilentlyContinue) | Select-Object -First 1
+        if (-not $live) { return $null }
+        $livePath = Get-HoxayProcessPath $live
+        if (-not $livePath -or -not $expected.ContainsKey($proc.Id) -or $livePath -ne $expected[$proc.Id]) {
+            return $null
+        }
+        return $live
+    }
+    $targets = @()
+    $unconfirmed = @()
+    foreach ($p in @($Processes)) {
+        $live = & $confirm $p
+        if ($live) { $targets += $live }
+        elseif (Get-Process -Id $p.Id -ErrorAction SilentlyContinue) { $unconfirmed += $p }
+    }
+    if ($targets.Count -eq 0) { return $unconfirmed }
     foreach ($p in $targets) {
         Write-Host "[hoxay] stopping running $($p.ProcessName) (pid $($p.Id))"
-        try { $p.CloseMainWindow() | Out-Null } catch { }
+        $live = & $confirm $p
+        if ($live) { try { $live.CloseMainWindow() | Out-Null } catch { } }
     }
     for ($i = 0; $i -lt 25; $i++) {
-        $alive = @($targets | Where-Object { Get-Process -Id $_.Id -ErrorAction SilentlyContinue })
-        if ($alive.Count -eq 0) { return @() }
+        $alive = @($targets | Where-Object { & $confirm $_ })
+        if ($alive.Count -eq 0) { return $unconfirmed }
         Start-Sleep -Milliseconds 200
     }
     foreach ($p in $targets) {
-        if (Get-Process -Id $p.Id -ErrorAction SilentlyContinue) {
+        $live = & $confirm $p
+        if ($live) {
             Write-Host "[hoxay] force stopping $($p.ProcessName) (pid $($p.Id))"
-            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+            Stop-Process -Id $live.Id -Force -ErrorAction SilentlyContinue
         }
     }
     Start-Sleep -Seconds 1
-    return @($targets | Where-Object { Get-Process -Id $_.Id -ErrorAction SilentlyContinue })
+    $left = @($targets | Where-Object { & $confirm $_ })
+    return @($left) + @($unconfirmed)
 }
 
 # Releases accumulate one directory per update and rollback only ever needs

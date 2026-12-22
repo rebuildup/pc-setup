@@ -73,19 +73,6 @@ if ($Ref -match '^v[0-9]') {
 $name = $Ref -replace '[/\\:]', '_'
 $target = Join-Path $ReleasesDir $name
 
-if (-not (Test-Path (Join-Path $target ".git"))) {
-  Log "cloning $Ref into $target"
-  git clone --quiet $RepoUrl $target
-} else {
-  # The repository was renamed. A clone made before the rename still points
-  # at the old URL, which only redirects, so keep the managed origin canonical.
-  git -C $target remote set-url origin $RepoUrl
-  git -C $target fetch --quiet --tags origin
-}
-git -C $target checkout --quiet $Ref
-if ($LASTEXITCODE -ne 0) { Die "git checkout $Ref failed in $target" }
-$commit = (git -C $target rev-parse HEAD).Trim()
-
 # The app runs from the release directory, so a running instance FROM THIS
 # release locks the executable the build replaces and electron-builder
 # fails (observed on a real Windows host: `update.ps1` over a running
@@ -94,6 +81,12 @@ $commit = (git -C $target rev-parse HEAD).Trim()
 # running app alive; switching the selected release while one is running
 # needs explicit consent checked before the pointer flip below. The app
 # owns no herdr session — panes, agents and workspaces live in herdr.
+#
+# This check MUST run before clone/checkout: `git checkout` rewrites the
+# files the running executable maps, so refusing or stopping only after
+# the checkout would already have mutated the live install
+# (rebuildup/pc-setup#584 audit — StageOnly refusal left post-checkout
+# state).
 $managedRunning = @(Get-HoxayProcessesInStateDir -StateDir $StateDir)
 $targetSep = [IO.Path]::DirectorySeparatorChar
 $targetRoot = $target.TrimEnd('\', '/') + $targetSep
@@ -117,6 +110,19 @@ if ($runningHere.Count -gt 0) {
         Die "failed to stop hoxay processes running from $target (pids: $($stoppedLeft.Id -join ', '))"
     }
 }
+
+if (-not (Test-Path (Join-Path $target ".git"))) {
+  Log "cloning $Ref into $target"
+  git clone --quiet $RepoUrl $target
+} else {
+  # The repository was renamed. A clone made before the rename still points
+  # at the old URL, which only redirects, so keep the managed origin canonical.
+  git -C $target remote set-url origin $RepoUrl
+  git -C $target fetch --quiet --tags origin
+}
+git -C $target checkout --quiet $Ref
+if ($LASTEXITCODE -ne 0) { Die "git checkout $Ref failed in $target" }
+$commit = (git -C $target rev-parse HEAD).Trim()
 
 if (-not $NoBuild) {
 Log "building $name ($commit)"
@@ -188,8 +194,22 @@ if ($env:LOCALAPPDATA) {
         $env:PATH = "$miseShims;$env:PATH"
     }
 }
-if ($miseOnPath) { mise trust $target 2>&1 | Out-Null }
-elseif ($miseExe) { & $miseExe trust $target 2>&1 | Out-Null }
+# Trust runs while $ErrorActionPreference is still Stop: Windows
+# PowerShell 5.1 turns native stderr into a terminating error, and mise
+# writes progress to stderr — relax the preference for the call and
+# judge it by exit code. A Function:\mise test double does not set
+# $LASTEXITCODE, so the status check applies to native invocations only
+# (rebuildup/pc-setup#584 audit).
+$miseIsFunction = $null -ne (Get-Item Function:\mise -ErrorAction SilentlyContinue)
+$trustEap = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
+$trustFailed = $false
+try {
+    if ($miseOnPath) { mise trust $target 2>&1 | Out-Null }
+    elseif ($miseExe) { & $miseExe trust $target 2>&1 | Out-Null }
+    if (-not $miseIsFunction -and $LASTEXITCODE -ne 0) { $trustFailed = $true }
+} finally { $ErrorActionPreference = $trustEap }
+if ($trustFailed) { Die "mise trust failed for $target" }
 
 Push-Location $target
 try {
@@ -282,8 +302,11 @@ if ($StageOnly) {
 # user's explicit choice only (rebuildup/hoxay#1606). The staged update
 # flow reaches this point through `update.ps1 -Apply`, which passes
 # -AllowRestart as that consent; a direct install.ps1 run needs the flag
-# (or HOXAY_ALLOW_RESTART=1) itself.
-if ($managedRunning.Count -gt 0 -and -not $AllowRestart -and $env:HOXAY_ALLOW_RESTART -ne "1") {
+# (or HOXAY_ALLOW_RESTART=1) itself. Re-scan here: the pre-build snapshot
+# is stale after a long build, and a process started meanwhile still
+# counts (rebuildup/pc-setup#584 audit).
+$managedRunningNow = @(Get-HoxayProcessesInStateDir -StateDir $StateDir)
+if ($managedRunningNow.Count -gt 0 -and -not $AllowRestart -and $env:HOXAY_ALLOW_RESTART -ne "1") {
     Die "hoxay is running; refusing to switch the installed release without consent. Stage with update.ps1 and apply with update.ps1 -Apply, or pass -AllowRestart."
 }
 

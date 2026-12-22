@@ -23,7 +23,8 @@ $raw = Join-Path $bundle "hoxay-cpui.exe"
 $other = Join-Path (Join-Path $root "other") "hoxay.exe"
 $fixture = @{ Processes = @(); Launches = @(); Shortcut = ""; FailBuild = $false;
     GitHeadOverride = ""; UnstoppableIds = @(); SpawnOnLaunch = $false;
-    CommitSha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
+    CommitSha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    ExeCommitOverride = $null; GitCalls = @() }
 
 function New-FakeProcess($processId, $name, $path) {
     $process = [pscustomobject]@{
@@ -68,6 +69,7 @@ function Get-Command {
 }
 function git {
     $global:LASTEXITCODE = 0
+    $fixture.GitCalls = @($fixture.GitCalls) + @($args -join " ")
     if ($args -contains "rev-parse") {
         # Read through $fixture: callers' $Ref parameters shadow $ref
         # (PowerShell names are case-insensitive).
@@ -93,6 +95,19 @@ try {
     New-Item -ItemType Directory -Force -Path $root, $bundle, (Join-Path $release ".git") | Out-Null
     Copy-Item (Join-Path $repo "hoxay") -Destination $root -Recurse
     $hoxay = Join-Path $root "hoxay"
+    # The fixture exe is a text file, not a runnable binary, so the real
+    # `<exe> --version` commit probe cannot execute it. Append a mock to
+    # the COPIED state.ps1 (later definition wins for every script that
+    # dot-sources it) returning the fixture commit — the same seam the
+    # git/mise/bun function mocks already use
+    # (rebuildup/pc-setup#584).
+    Add-Content -LiteralPath (Join-Path $hoxay "state.ps1") -Value @'
+function Get-HoxayExeCommit {
+    param([Parameter(Mandatory = $true)][string]$ExePath)
+    if ($fixture.ExeCommitOverride) { return $fixture.ExeCommitOverride }
+    return $fixture.CommitSha
+}
+'@
     $install = Join-Path (Join-Path $hoxay "lifecycle") "install.ps1"
     $launch = Join-Path (Join-Path $hoxay "runtime") "launch.ps1"
     $verify = Join-Path $hoxay "verify.ps1"
@@ -174,10 +189,14 @@ function Remove-LegacyHoxayShortcut($ExePath) { }
     # (rebuildup/pc-setup#584).
     $oldAllowRestart = $env:HOXAY_ALLOW_RESTART
     $env:HOXAY_ALLOW_RESTART = "1"
+    $gitCallsBefore = $fixture.GitCalls.Count
     & $install -Ref $ref -Flavor cpui -StageOnly
     $env:HOXAY_ALLOW_RESTART = $oldAllowRestart
     if ($LASTEXITCODE -eq 0 -or $selected.Closed -or $selected.Killed) {
         throw "StageOnly stopped the running app it was staging over."
+    }
+    if ($fixture.GitCalls.Count -ne $gitCallsBefore) {
+        throw "StageOnly refusal ran git clone/checkout mutations before refusing."
     }
 
     # A pending marker whose recorded commit no longer matches the staged
@@ -187,6 +206,16 @@ function Remove-LegacyHoxayShortcut($ExePath) { }
     $fixture.GitHeadOverride = ""
     if ($LASTEXITCODE -eq 0 -or (Get-Content -LiteralPath $current -Raw).Trim() -ne $ref) {
         throw "Apply accepted a pending marker with a mismatched commit."
+    }
+
+    # A staged exe whose embedded commit identity does not match the
+    # pending marker must fail apply before anything is touched
+    # (rebuildup/pc-setup#584 — real EXE SHA, not just checkout HEAD).
+    $fixture.ExeCommitOverride = "e" * 40
+    & $update -Apply
+    $fixture.ExeCommitOverride = $null
+    if ($LASTEXITCODE -eq 0 -or (Get-Content -LiteralPath $current -Raw).Trim() -ne $ref) {
+        throw "Apply accepted a staged exe with a mismatched commit identity."
     }
 
     # Explicit -Apply performs the swap and restarts the running app.
@@ -213,8 +242,11 @@ function Remove-LegacyHoxayShortcut($ExePath) { }
     }
 
     # A managed process that survives the stop attempt fails the apply
-    # explicitly instead of being reported as applied.
-    $stubbornPath = Join-Path (Join-Path (Join-Path (Join-Path (Join-Path $env:HOXAY_STATE_DIR "releases") "stubborn") "native-dist.noindex") "hoxay-cpui-windows-x64") "hoxay.exe"
+    # explicitly instead of being reported as applied. The process must
+    # live under the CURRENT selected release — only the approved set
+    # correlated to the release being replaced may be stopped
+    # (rebuildup/pc-setup#584).
+    $stubbornPath = Join-Path (Join-Path (Join-Path (Join-Path (Join-Path $env:HOXAY_STATE_DIR "releases") $nextRef) "native-dist.noindex") "hoxay-cpui-windows-x64") "hoxay.exe"
     $stubborn = New-FakeProcess 106 "hoxay" $stubbornPath
     $fixture.Processes += $stubborn
     $fixture.UnstoppableIds = @(106)
@@ -223,6 +255,29 @@ function Remove-LegacyHoxayShortcut($ExePath) { }
     $fixture.Processes = @($fixture.Processes | Where-Object { $_.Id -ne 106 })
     if ($LASTEXITCODE -eq 0) {
         throw "Apply reported success although a managed process could not be stopped."
+    }
+
+    # Stop-HoxayProcesses identity contract (rebuildup/pc-setup#584):
+    # a recycled PID must never be signalled on stale identity, and a
+    # live process whose identity cannot be confirmed must surface as a
+    # survivor — never a vacuous "all stopped".
+    . (Join-Path $hoxay "state.ps1")
+    $recycleOld = New-FakeProcess 201 "hoxay" $managed
+    $recycleOld.HasExited = $true
+    $recycleNew = New-FakeProcess 201 "hoxay" $other
+    $ghost = New-FakeProcess 202 "hoxay" $null
+    $fixture.Processes += @($recycleOld, $recycleNew, $ghost)
+    try {
+        $left = @(Stop-HoxayProcesses -Processes @($recycleOld))
+        if ($left.Count -ne 1 -or $recycleNew.Killed -or $recycleNew.Closed) {
+            throw "A recycled PID was signalled or not reported as a survivor."
+        }
+        $leftGhost = @(Stop-HoxayProcesses -Processes @($ghost))
+        if ($leftGhost.Count -ne 1) {
+            throw "An unidentifiable process was dropped instead of reported as a survivor."
+        }
+    } finally {
+        $fixture.Processes = @($fixture.Processes | Where-Object { $_.Id -notin @(201, 202) })
     }
 
     $global:LASTEXITCODE = 0
