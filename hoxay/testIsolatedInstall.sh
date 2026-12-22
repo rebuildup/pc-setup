@@ -357,7 +357,9 @@ PATH="$mvbin2:$PATH" PLISTBUDDY="$tmp/plistbuddy" \
   bash "$tmp/stage-child2.sh" >"$tmp/stage-swap2.log" 2>&1
 stage_rc2=$?
 set -e
-backup_left="$(compgen -G "$stage_dst_app2.replaced-*" | head -1)"
+# compgen exits 1 when no backup exists; that is a check outcome, not a
+# script failure, so the empty result must not trip set -e/pipefail.
+backup_left="$(compgen -G "$stage_dst_app2.replaced-*" | head -1)" || backup_left=""
 if [[ $stage_rc2 -ne 0 ]] \
   && [[ ! -e "$stage_dst_app2" ]] \
   && [[ -n "$backup_left" && -f "$backup_left/Contents/MacOS/ORIGINAL" ]] \
