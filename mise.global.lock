@@ -462,7 +462,7 @@ url_api = "https://api.github.com/repos/alibaba/open-code-review/releases/assets
 provenance = "github-attestations"
 
 [[tools."github:anomalyco/opencode"]]
-version = "2.6.5"
+version = "2.6.6"
 backend = "github:anomalyco/opencode"
 specifiers = ["2"]
 
@@ -470,13 +470,13 @@ specifiers = ["2"]
 asset_pattern = "opencode-linux-x64.tar.gz"
 
 [tools."github:anomalyco/opencode"."platforms.linux-x64"]
-checksum = "sha256:cf5c94301005eb2691aa526a1fb5f2295ad87cea960b8c10af1efa3e0857c668"
-url = "https://github.com/anomalyco/opencode/releases/download/v2.6.5/opencode-linux-x64.tar.gz"
-url_api = "https://api.github.com/repos/anomalyco/opencode/releases/assets/907764731"
+checksum = "sha256:66c939505a2f03124afbe472501be419ab12c41458563ae09932c8bc6aa5072e"
+url = "https://github.com/anomalyco/opencode/releases/download/v2.6.6/opencode-linux-x64.tar.gz"
+url_api = "https://api.github.com/repos/anomalyco/opencode/releases/assets/909543584"
 provenance = "github-attestations"
 
 [[tools."github:anomalyco/opencode"]]
-version = "2.6.5"
+version = "2.6.6"
 backend = "github:anomalyco/opencode"
 specifiers = ["2"]
 
@@ -484,13 +484,13 @@ specifiers = ["2"]
 asset_pattern = "opencode-darwin-arm64.zip"
 
 [tools."github:anomalyco/opencode"."platforms.macos-arm64"]
-checksum = "sha256:a382e36fb99b01ef514c3320f570344c0ab40afbea54489eee70b8387e485081"
-url = "https://github.com/anomalyco/opencode/releases/download/v2.6.5/opencode-darwin-arm64.zip"
-url_api = "https://api.github.com/repos/anomalyco/opencode/releases/assets/907763268"
+checksum = "sha256:bb743972e90a818371c432e7076646b7fb2872b94c8b3ebd31717de4c636253d"
+url = "https://github.com/anomalyco/opencode/releases/download/v2.6.6/opencode-darwin-arm64.zip"
+url_api = "https://api.github.com/repos/anomalyco/opencode/releases/assets/909541954"
 provenance = "github-attestations"
 
 [[tools."github:anomalyco/opencode"]]
-version = "2.6.5"
+version = "2.6.6"
 backend = "github:anomalyco/opencode"
 specifiers = ["2"]
 
@@ -498,13 +498,13 @@ specifiers = ["2"]
 asset_pattern = "opencode-darwin-x64.zip"
 
 [tools."github:anomalyco/opencode"."platforms.macos-x64"]
-checksum = "sha256:3f519c538615d02f78118a869d4ab048713056c8f2da3a551ad7073386eabf14"
-url = "https://github.com/anomalyco/opencode/releases/download/v2.6.5/opencode-darwin-x64.zip"
-url_api = "https://api.github.com/repos/anomalyco/opencode/releases/assets/907763270"
+checksum = "sha256:2a428599e550cfd22b70a761c16d06b83f3e77f60ff6e136457e9bff33131caa"
+url = "https://github.com/anomalyco/opencode/releases/download/v2.6.6/opencode-darwin-x64.zip"
+url_api = "https://api.github.com/repos/anomalyco/opencode/releases/assets/909541961"
 provenance = "github-attestations"
 
 [[tools."github:anomalyco/opencode"]]
-version = "2.6.5"
+version = "2.6.6"
 backend = "github:anomalyco/opencode"
 specifiers = ["2"]
 
@@ -512,9 +512,9 @@ specifiers = ["2"]
 asset_pattern = "opencode-windows-x64.zip"
 
 [tools."github:anomalyco/opencode"."platforms.windows-x64"]
-checksum = "sha256:46482c73ad38c40263a14532ede8e0c79d9b34015db9b4c9d80a10d5577e030a"
-url = "https://github.com/anomalyco/opencode/releases/download/v2.6.5/opencode-windows-x64.zip"
-url_api = "https://api.github.com/repos/anomalyco/opencode/releases/assets/907764933"
+checksum = "sha256:27c459b7507a9d1c9177130113ddfc030dd2002a6377492a619eb0d8719bed02"
+url = "https://github.com/anomalyco/opencode/releases/download/v2.6.6/opencode-windows-x64.zip"
+url_api = "https://api.github.com/repos/anomalyco/opencode/releases/assets/909543690"
 provenance = "github-attestations"
 
 [[tools."github:earendil-works/pi"]]
@@ -967,13 +967,13 @@ url = "https://nodejs.org/dist/v26.15.1/node-v26.15.1-win-x64.zip"
 
 [[tools."npm:@deepseek-ai/dsh"]]
 version = "0.2.0-rc.2"
-aube = { path = ".mise/locks/mise.global/npm-deepseek-ai-dsh/0.2.0-rc.2", digest = "sha256:9d0f6a412d66ac8ed994d231bfc71bde22c92ab7c770675eb28f8cdbe98c105c" }
+aube = { path = ".mise/locks/mise.global/npm-deepseek-ai-dsh/0.2.0-rc.2", digest = "sha256:249b256a2e3fa5ab4233da1ecddaee0241f00b5ee88f0e244bc097a8b5508903" }
 backend = "npm:@deepseek-ai/dsh"
 specifiers = ["0.2.0-rc.2"]
 
 [[tools."npm:devin"]]
-version = "3000.17.20"
-aube = { path = ".mise/locks/mise.global/npm-devin/3000.17.20", digest = "sha256:dfc4ebafc14160e0723a33063947b520346da6104c20d97924c0d00785970f45" }
+version = "3000.17.27"
+aube = { path = ".mise/locks/mise.global/npm-devin/3000.17.27", digest = "sha256:3f0eccc5101410af1d50853feabcd2d88f9ddf6f5fc55db9228c7ed9ef4a03f1" }
 backend = "npm:devin"
 specifiers = ["latest"]
 
