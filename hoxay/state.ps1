@@ -1,4 +1,4 @@
-# Shared helpers for the hoxay stable component (Windows 11).
+﻿# Shared helpers for the hoxay stable component (Windows 11).
 #
 # Dot-source this file. The component manages exactly one product at a time;
 # the built executable keeps the name the build produced (hoxay.exe for v0.8.0

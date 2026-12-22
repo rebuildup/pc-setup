@@ -1,4 +1,4 @@
-# hoxay stable install — desktop app (Windows 11).
+﻿# hoxay stable install — desktop app (Windows 11).
 #
 # Installs a verified release of rebuildup/hoxay into the managed state dir
 # as an independent per-ref checkout, builds the app once (electron-builder

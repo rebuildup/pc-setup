@@ -1,4 +1,4 @@
-# get-mitigation.ps1 — report this process's Redirection Trust mitigation
+﻿# get-mitigation.ps1 — report this process's Redirection Trust mitigation
 # and optionally test read-through of a path (Issue #536 probe).
 #
 # Usage:

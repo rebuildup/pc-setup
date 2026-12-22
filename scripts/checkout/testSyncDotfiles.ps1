@@ -1,4 +1,4 @@
-Set-StrictMode -Version Latest
+﻿Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 # Behavioural check for scripts/checkout/syncDotfiles.ps1, the Windows counterpart of

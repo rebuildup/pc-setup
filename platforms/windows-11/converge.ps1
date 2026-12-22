@@ -1,4 +1,4 @@
-# Converge this Windows machine to the adopted state committed on origin/main (ADR-0016).
+﻿# Converge this Windows machine to the adopted state committed on origin/main (ADR-0016).
 #
 # Thin PowerShell counterpart of scripts/converge.sh. It is not the bash script
 # run through Git Bash on purpose: on Windows the machine-global mise config is a

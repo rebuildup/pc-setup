@@ -1,4 +1,4 @@
-# Update the stable hoxay install (Windows 11) — staged, then user-applied
+﻿# Update the stable hoxay install (Windows 11) — staged, then user-applied
 # (rebuildup/hoxay#1606).
 #
 # The user's everyday app must stay independent of development and

@@ -1,4 +1,4 @@
-$ErrorActionPreference = "Stop"
+﻿$ErrorActionPreference = "Stop"
 $repo = (Resolve-Path (Join-Path $PSScriptRoot "../../..")).Path
 Get-ChildItem (Join-Path $repo "hoxay") -Recurse -Filter "*.ps1" | ForEach-Object {
     $tokens = $null

@@ -1,4 +1,4 @@
-# Launch the stable hoxay desktop app (Windows 11).
+﻿# Launch the stable hoxay desktop app (Windows 11).
 #
 # Idempotent: an already-running selected executable is left running. No
 # bridge, port or browser is involved — the app embeds the bridge in its
