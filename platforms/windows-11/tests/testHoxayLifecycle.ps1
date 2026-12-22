@@ -208,6 +208,29 @@ function Remove-LegacyHoxayShortcut($ExePath) { }
         throw "StageOnly refusal ran git clone/checkout mutations before refusing."
     }
 
+    # StageOnly against the CURRENT release while the app is stopped must
+    # also refuse before checkout/build: staging would rewrite the selected
+    # release's bytes without consent (rebuildup/pc-setup#584 re-audit).
+    $selected.HasExited = $true
+    $legacy.HasExited = $true
+    $gitCallsBefore = $fixture.GitCalls.Count
+    $currentBefore = Get-Content -LiteralPath $current -Raw
+    $managedBefore = Get-Content -LiteralPath $managed -Raw
+    & $install -Ref $ref -Flavor cpui -StageOnly
+    $selected.HasExited = $false
+    $legacy.HasExited = $false
+    if ($LASTEXITCODE -eq 0) {
+        throw "StageOnly rewrote the selected release while the app was stopped."
+    }
+    if ($fixture.GitCalls.Count -ne $gitCallsBefore) {
+        throw "StageOnly same-current refusal ran git mutations before refusing."
+    }
+    if ((Get-Content -LiteralPath $current -Raw) -ne $currentBefore -or
+        (Get-Content -LiteralPath $managed -Raw) -ne $managedBefore -or
+        -not (Test-Path -LiteralPath (Join-Path $env:HOXAY_STATE_DIR "pending"))) {
+        throw "StageOnly same-current refusal disturbed pointers, bytes or pending state."
+    }
+
     # A pending marker whose recorded commit no longer matches the staged
     # checkout must fail apply before anything is touched.
     $fixture.GitHeadOverride = "d" * 40

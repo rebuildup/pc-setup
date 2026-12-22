@@ -111,6 +111,18 @@ if ($runningHere.Count -gt 0) {
     }
 }
 
+# StageOnly must never write into the selected release: clone/checkout and
+# the build rewrite the bytes the installed app runs from even while it is
+# stopped, and the runningHere check above only covers the running case.
+# Refuse staging when the target IS the current release before anything
+# touches it (rebuildup/pc-setup#584 audit).
+if ($StageOnly -and (Test-Path $CurrentFile)) {
+    $currentName = (Get-Content $CurrentFile -Raw).Trim()
+    if ($currentName -eq $name) {
+        Die "staging $name would rewrite the currently selected release; choose a different ref or reinstall directly"
+    }
+}
+
 if (-not (Test-Path (Join-Path $target ".git"))) {
   Log "cloning $Ref into $target"
   git clone --quiet $RepoUrl $target
