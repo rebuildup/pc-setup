@@ -21,7 +21,9 @@ $bundle = Join-Path (Join-Path $release "native-dist.noindex") "hoxay-cpui-windo
 $managed = Join-Path $bundle "hoxay.exe"
 $raw = Join-Path $bundle "hoxay-cpui.exe"
 $other = Join-Path (Join-Path $root "other") "hoxay.exe"
-$fixture = @{ Processes = @(); Launches = @(); Shortcut = ""; FailBuild = $false }
+$fixture = @{ Processes = @(); Launches = @(); Shortcut = ""; FailBuild = $false;
+    GitHeadOverride = ""; UnstoppableIds = @(); SpawnOnLaunch = $false;
+    CommitSha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
 
 function New-FakeProcess($processId, $name, $path) {
     $process = [pscustomobject]@{
@@ -48,19 +50,29 @@ function Stop-Process {
     if ($null -ne $InputObject) { $targets += @($InputObject) }
     if ($null -ne $Id) { $targets += @($fixture.Processes | Where-Object { $_.Id -in $Id }) }
     foreach ($t in $targets) {
+        if ($t.Id -in $fixture.UnstoppableIds) { continue }
         $t.Killed = $true
         $t.HasExited = $true
     }
 }
 function Start-Sleep { param($Milliseconds, $Seconds) }
-function Start-Process($FilePath) { $fixture.Launches += $FilePath }
+function Start-Process($FilePath) {
+    $fixture.Launches += $FilePath
+    if ($fixture.SpawnOnLaunch) {
+        $fixture.Processes += (New-FakeProcess (900 + $fixture.Launches.Count) "hoxay" $FilePath)
+    }
+}
 function Get-Command {
     param($Name, $ErrorAction)
     Microsoft.PowerShell.Core\Get-Command $Name -CommandType Application -ErrorAction $ErrorAction | Select-Object -First 1
 }
 function git {
     $global:LASTEXITCODE = 0
-    if ($args -contains "rev-parse") { $ref }
+    if ($args -contains "rev-parse") {
+        # Read through $fixture: callers' $Ref parameters shadow $ref
+        # (PowerShell names are case-insensitive).
+        if ($fixture.GitHeadOverride) { $fixture.GitHeadOverride } else { $fixture.CommitSha }
+    }
 }
 function mise { $global:LASTEXITCODE = 0 }
 function bun {
@@ -99,15 +111,20 @@ function Remove-LegacyHoxayShortcut($ExePath) { }
     $legacy = New-FakeProcess 102 "hoxay-cpui" $raw
     $outside = New-FakeProcess 103 "hoxay" $other
     $unreadable = New-FakeProcess 104 "hoxay" $null
-    $fixture.Processes = @($selected, $legacy, $outside, $unreadable)
+    # A same-named process under a DIFFERENT managed state dir — another
+    # install's app must survive every lifecycle operation here
+    # (rebuildup/pc-setup#584).
+    $foreign = New-FakeProcess 105 "hoxay" (Join-Path (Join-Path (Join-Path (Join-Path $root "foreign-state") "releases") "cccccccccccccccccccccccccccccccccccccccc") "native-dist.noindex/hoxay-cpui-windows-x64/hoxay.exe")
+    $fixture.Processes = @($selected, $legacy, $outside, $unreadable, $foreign)
 
     & $install -Ref $ref -Flavor cpui -AllowRestart
     if ($LASTEXITCODE -ne 0 -or -not $selected.Closed -or -not $legacy.Closed -or
         -not $selected.Killed -or -not $legacy.Killed) {
         throw "The installer did not stop the two executables in the rebuilt bundle."
     }
-    if ($outside.Closed -or $outside.Killed -or $unreadable.Closed -or $unreadable.Killed) {
-        throw "The installer touched an unrelated or unidentified process."
+    if ($outside.Closed -or $outside.Killed -or $unreadable.Closed -or $unreadable.Killed -or
+        $foreign.Closed -or $foreign.Killed) {
+        throw "The installer touched an unrelated, foreign-managed or unidentified process."
     }
     if ((Get-Content -LiteralPath $managed -Raw).Trim() -ne "new package" -or
         (Test-Path -LiteralPath $raw) -or
@@ -151,13 +168,64 @@ function Remove-LegacyHoxayShortcut($ExePath) { }
         -not (Test-Path -LiteralPath (Join-Path $env:HOXAY_STATE_DIR "pending"))) {
         throw "A staged update disturbed the running release or missed the pending marker."
     }
+
+    # Stage must never touch the running app — not even for the release it
+    # runs from, and not even with restart consent in the environment
+    # (rebuildup/pc-setup#584).
+    $oldAllowRestart = $env:HOXAY_ALLOW_RESTART
+    $env:HOXAY_ALLOW_RESTART = "1"
+    & $install -Ref $ref -Flavor cpui -StageOnly
+    $env:HOXAY_ALLOW_RESTART = $oldAllowRestart
+    if ($LASTEXITCODE -eq 0 -or $selected.Closed -or $selected.Killed) {
+        throw "StageOnly stopped the running app it was staging over."
+    }
+
+    # A pending marker whose recorded commit no longer matches the staged
+    # checkout must fail apply before anything is touched.
+    $fixture.GitHeadOverride = "d" * 40
+    & $update -Apply
+    $fixture.GitHeadOverride = ""
+    if ($LASTEXITCODE -eq 0 -or (Get-Content -LiteralPath $current -Raw).Trim() -ne $ref) {
+        throw "Apply accepted a pending marker with a mismatched commit."
+    }
+
     # Explicit -Apply performs the swap and restarts the running app.
+    # SpawnOnLaunch makes the relaunched process observable so apply can
+    # verify the selected executable actually came up.
+    $fixture.SpawnOnLaunch = $true
     & $update -Apply
     if ($LASTEXITCODE -ne 0 -or -not $selected.Closed -or -not $selected.Killed -or
         (Get-Content -LiteralPath $current -Raw).Trim() -ne $nextRef -or
         (Get-Content -LiteralPath (Join-Path $env:HOXAY_STATE_DIR "previous") -Raw).Trim() -ne $ref) {
         throw "Apply did not switch releases or stop the previous running app."
     }
+    if ($foreign.Closed -or $foreign.Killed) {
+        throw "Apply signalled a process outside this managed state dir."
+    }
+
+    # A relaunch that exits non-zero is an explicit apply failure, not a
+    # silent "applied" (rebuildup/pc-setup#584).
+    $launchPath = Join-Path (Join-Path $hoxay "runtime") "launch.ps1"
+    Set-Content -LiteralPath $launchPath -Value "exit 3"
+    & $update -Apply
+    if ($LASTEXITCODE -eq 0) {
+        throw "Apply reported success although the relaunch failed."
+    }
+
+    # A managed process that survives the stop attempt fails the apply
+    # explicitly instead of being reported as applied.
+    $stubbornPath = Join-Path (Join-Path (Join-Path (Join-Path (Join-Path $env:HOXAY_STATE_DIR "releases") "stubborn") "native-dist.noindex") "hoxay-cpui-windows-x64") "hoxay.exe"
+    $stubborn = New-FakeProcess 106 "hoxay" $stubbornPath
+    $fixture.Processes += $stubborn
+    $fixture.UnstoppableIds = @(106)
+    & $update -Apply
+    $fixture.UnstoppableIds = @()
+    $fixture.Processes = @($fixture.Processes | Where-Object { $_.Id -ne 106 })
+    if ($LASTEXITCODE -eq 0) {
+        throw "Apply reported success although a managed process could not be stopped."
+    }
+
+    $global:LASTEXITCODE = 0
     & (Join-Path (Join-Path $hoxay "lifecycle") "rollback.ps1")
     if ($LASTEXITCODE -ne 0 -or (Get-Content -LiteralPath $current -Raw).Trim() -ne $ref -or
         $fixture.Shortcut -ne $managed) {

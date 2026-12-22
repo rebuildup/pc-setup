@@ -94,16 +94,28 @@ $commit = (git -C $target rev-parse HEAD).Trim()
 # running app alive; switching the selected release while one is running
 # needs explicit consent checked before the pointer flip below. The app
 # owns no herdr session — panes, agents and workspaces live in herdr.
-$managedRunning = @(Get-HoxayManagedProcesses)
+$managedRunning = @(Get-HoxayProcessesInStateDir -StateDir $StateDir)
+$targetSep = [IO.Path]::DirectorySeparatorChar
+$targetRoot = $target.TrimEnd('\', '/') + $targetSep
 $runningHere = @($managedRunning | Where-Object {
     $exePath = Get-HoxayProcessPath $_
-    $exePath -and $exePath.StartsWith($target, [System.StringComparison]::OrdinalIgnoreCase)
+    $exePath -and $exePath.StartsWith($targetRoot, [System.StringComparison]::OrdinalIgnoreCase)
 })
 if ($runningHere.Count -gt 0) {
+    # Staging never modifies the running app or the selected release —
+    # not even with consent or HOXAY_ALLOW_RESTART (rebuildup/pc-setup#584).
+    # A stage over the release the app is running from cannot replace
+    # its files, so it fails instead of stopping the app.
+    if ($StageOnly) {
+        Die "hoxay is running from $target; staging would replace its files. Stop the app first, or apply with update.ps1 -Apply."
+    }
     if (-not $AllowRestart -and $env:HOXAY_ALLOW_RESTART -ne "1") {
         Die "hoxay is running from $target; refusing to stop it. Pass -AllowRestart to consent, or stage with update.ps1 and apply with update.ps1 -Apply."
     }
-    Stop-HoxayProcesses -Processes $runningHere
+    $stoppedLeft = @(Stop-HoxayProcesses -Processes $runningHere)
+    if ($stoppedLeft.Count -gt 0) {
+        Die "failed to stop hoxay processes running from $target (pids: $($stoppedLeft.Id -join ', '))"
+    }
 }
 
 if (-not $NoBuild) {

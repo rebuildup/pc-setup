@@ -146,6 +146,22 @@ function Get-HoxayManagedProcesses {
     return @(Get-Process -Name $HoxayManagedProcessNames -ErrorAction SilentlyContinue)
 }
 
+# Print the managed hoxay processes whose executable lives under this
+# state dir's releases root. A same-named process outside the managed
+# root — another HOXAY_STATE_DIR fixture, a dev build — is a different
+# install and must never be signalled by lifecycle operations
+# (rebuildup/pc-setup#584).
+function Get-HoxayProcessesInStateDir {
+    param([Parameter(Mandatory = $true)][string]$StateDir)
+    $sep = [IO.Path]::DirectorySeparatorChar
+    $alt = [IO.Path]::AltDirectorySeparatorChar
+    $root = (Join-Path $StateDir "releases").TrimEnd($sep, $alt) + $sep
+    return @(Get-HoxayManagedProcesses | Where-Object {
+        $exe = Get-HoxayProcessPath $_
+        $exe -and $exe.StartsWith($root, [System.StringComparison]::OrdinalIgnoreCase)
+    })
+}
+
 # Print the executable path of a process (empty when unreadable).
 function Get-HoxayProcessPath {
     param($Process)
@@ -156,25 +172,40 @@ function Get-HoxayProcessPath {
 # grace window. Callers decide WHICH processes may be stopped — the
 # staged-update contract (rebuildup/hoxay#1606) never kills the user's
 # running app without explicit consent.
+#
+# Each process is re-resolved by Id before signalling so a recycled PID
+# is never signalled on stale identity, and a process whose path can no
+# longer be confirmed is left alone. Returns the processes that could
+# not be confirmed stopped — an empty array means every target exited.
 function Stop-HoxayProcesses {
     param([array]$Processes)
-    if (-not $Processes -or $Processes.Count -eq 0) { return }
-    foreach ($p in $Processes) {
+    $targets = @()
+    foreach ($p in @($Processes)) {
+        $live = @(Get-Process -Id $p.Id -ErrorAction SilentlyContinue) | Select-Object -First 1
+        if (-not $live) { continue }
+        $livePath = Get-HoxayProcessPath $live
+        $origPath = Get-HoxayProcessPath $p
+        if (-not $livePath -or -not $origPath -or $livePath -ne $origPath) { continue }
+        $targets += $live
+    }
+    if ($targets.Count -eq 0) { return @() }
+    foreach ($p in $targets) {
         Write-Host "[hoxay] stopping running $($p.ProcessName) (pid $($p.Id))"
         try { $p.CloseMainWindow() | Out-Null } catch { }
     }
     for ($i = 0; $i -lt 25; $i++) {
-        $alive = @($Processes | Where-Object { Get-Process -Id $_.Id -ErrorAction SilentlyContinue })
-        if ($alive.Count -eq 0) { return }
+        $alive = @($targets | Where-Object { Get-Process -Id $_.Id -ErrorAction SilentlyContinue })
+        if ($alive.Count -eq 0) { return @() }
         Start-Sleep -Milliseconds 200
     }
-    foreach ($p in $Processes) {
+    foreach ($p in $targets) {
         if (Get-Process -Id $p.Id -ErrorAction SilentlyContinue) {
             Write-Host "[hoxay] force stopping $($p.ProcessName) (pid $($p.Id))"
             Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
         }
     }
     Start-Sleep -Seconds 1
+    return @($targets | Where-Object { Get-Process -Id $_.Id -ErrorAction SilentlyContinue })
 }
 
 # Releases accumulate one directory per update and rollback only ever needs
