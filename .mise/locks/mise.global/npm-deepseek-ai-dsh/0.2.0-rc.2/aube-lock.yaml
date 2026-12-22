@@ -2723,8 +2723,8 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@joplin/turndown-plugin-gfm@1.0.71':
-    resolution: {integrity: sha512-lzquxBhjG9ad6ykVsUYjs+lQc4Xmh3ob0n+oOUL5cvdQ2xUO0tsAAvIJ8Wm/+Pf59/4NNpmRa/zlbKeYP4XBrw==}
+  '@joplin/turndown-plugin-gfm@1.0.73':
+    resolution: {integrity: sha512-+RTezDxFwDku64pWhO6fJuCfbx8OOrx4RXn/0Yki7TsyyzXqrACA6BXOilyg/VCNhtPd0Js07f6eJgQAf5tfnw==}
 
   '@js-temporal/polyfill@0.5.1':
     resolution: {integrity: sha512-hloP58zRVCRSpgDxmqCWJNlizAlUgJFqG2ypq79DCvyv9tHjRYMDOcPFjzfl/A1/YxDvRCZz8wvZvmapQnKwFQ==}
@@ -6401,7 +6401,7 @@ snapshots:
       '@deepseek-ai/dsh-util-values': 0.2.0-rc.2(@deepseek-ai/cordis@4.0.5)
       '@deepseek-ai/dsh-web': 0.2.0-rc.2(@deepseek-ai/cordis@4.0.5)(@deepseek-ai/dsh-llm@0.2.0-rc.2(@deepseek-ai/cordis@4.0.5))
       '@deepseek-ai/schemastery': 3.18.5
-      '@joplin/turndown-plugin-gfm': 1.0.71
+      '@joplin/turndown-plugin-gfm': 1.0.73
       turndown: 7.2.5
 
   '@deepseek-ai/dsh-tool-workflow@0.2.0-rc.2(0c4a647eb2bf78a9df16033f5c05b290)':
@@ -7112,7 +7112,7 @@ snapshots:
   '@img/sharp-win32-x64@0.35.6':
     optional: true
 
-  '@joplin/turndown-plugin-gfm@1.0.71': {}
+  '@joplin/turndown-plugin-gfm@1.0.73': {}
 
   '@js-temporal/polyfill@0.5.1':
     dependencies:
