@@ -134,21 +134,35 @@ if ($wasRunning) {
     if ($left.Count -gt 0) {
         Die "apply incomplete: managed hoxay processes still running (pids: $($left.Id -join ', ')); pointers were switched — stop them and relaunch manually"
     }
+    # Snapshot the pids already on the selected executable BEFORE the
+    # relaunch: restart proof below requires a pid absent from this set.
+    # A process that was already running the selected exe — or a recycled
+    # pid — is not evidence that THIS apply restarted the app
+    # (rebuildup/pc-setup#584 re-audit).
+    $appFile = Join-Path $StateDir "current_app"
+    $expectedExe = if (Test-Path $appFile) { (Get-Content $appFile -Raw).Trim() } else { "" }
+    $preLaunchPids = @{}
+    if ($expectedExe) {
+        Get-HoxayProcess $expectedExe | ForEach-Object { $preLaunchPids[$_.Id] = $true }
+    }
     $launch = Join-Path (Split-Path $Here -Parent) "runtime/launch.ps1"
     if (-not (Test-Path $launch)) { Die "apply incomplete: runtime/launch.ps1 missing; start hoxay manually" }
     & $launch
     if ($LASTEXITCODE -ne 0) { Die "apply incomplete: relaunch failed (exit $LASTEXITCODE); start hoxay manually" }
-    # The relaunched process must be the newly selected executable —
-    # an unrelated same-named process does not count as a successful
+    # The relaunched process must be the newly selected executable AND a
+    # pid that did not exist before the launch — an unrelated same-named
+    # process or a pre-existing one does not count as a successful
     # restart.
-    $appFile = Join-Path $StateDir "current_app"
-    $expectedExe = if (Test-Path $appFile) { (Get-Content $appFile -Raw).Trim() } else { "" }
     $relaunched = $false
     for ($i = 0; $i -lt 20; $i++) {
-        if ($expectedExe -and (Get-HoxayProcess $expectedExe)) { $relaunched = $true; break }
+        $fresh = @()
+        if ($expectedExe) {
+            $fresh = @(Get-HoxayProcess $expectedExe | Where-Object { -not $preLaunchPids.ContainsKey($_.Id) })
+        }
+        if ($fresh.Count -gt 0) { $relaunched = $true; break }
         Start-Sleep -Milliseconds 500
     }
-    if (-not $relaunched) { Die "apply incomplete: no managed hoxay process is running the selected executable $expectedExe" }
+    if (-not $relaunched) { Die "apply incomplete: no NEW managed hoxay process is running the selected executable $expectedExe" }
     # Restart identity: a live pid on the selected exe is necessary but
     # not sufficient — the exe itself must still report the pending
     # commit (rebuildup/pc-setup#584 audit — "新規 restart identity").

@@ -187,63 +187,90 @@ function Get-HoxayProcessPath {
     try { return $Process.Path } catch { return $null }
 }
 
+# Print the process creation identity — executable path plus start time
+# — or nothing when either cannot be read. PID+path alone cannot
+# distinguish a recycled PID running the same executable; the start
+# time separates generations (rebuildup/pc-setup#584 re-audit).
+function Get-HoxayProcessIdentity {
+    param($Process)
+    $path = Get-HoxayProcessPath $Process
+    if (-not $path) { return $null }
+    $started = $null
+    try { $started = $Process.StartTime } catch { return $null }
+    if (-not $started) { return $null }
+    return [pscustomobject]@{ Path = $path; StartedTicks = $started.Ticks }
+}
+
 # Stop the given hoxay processes: graceful close first, force after the
 # grace window. Callers decide WHICH processes may be stopped — the
 # staged-update contract (rebuildup/hoxay#1606) never kills the user's
 # running app without explicit consent.
 #
-# Identity is the (pid, exe-path) pair captured by the caller. Every
-# signal re-resolves the pid AND re-verifies the path immediately before
-# acting: a recycled PID or an unreadable identity is never signalled.
-# Anything that cannot be confirmed — including a live process whose
-# identity is unverifiable — is returned as a survivor, so callers fail
-# rather than report a stop that did not happen
-# (rebuildup/pc-setup#584 audit).
+# Identity is the (pid, exe-path, start-time) triple captured by the
+# caller. Every signal re-resolves the pid AND re-verifies the full
+# identity immediately before acting: a recycled PID — even one running
+# the same executable — is a different generation and is never
+# signalled. Each check is tri-state: 'alive' (identity confirmed),
+# 'replaced'/'exited' (the original is gone), or 'unknown' (a process
+# exists at the pid but its identity cannot be confirmed). 'unknown' is
+# always a survivor — an unreadable identity is never treated as a
+# successful stop (rebuildup/pc-setup#584 re-audit).
 function Stop-HoxayProcesses {
     param([array]$Processes)
     $expected = @{}
     foreach ($p in @($Processes)) {
-        $path = Get-HoxayProcessPath $p
-        if ($path) { $expected[$p.Id] = $path }
+        $id = Get-HoxayProcessIdentity $p
+        if ($id) { $expected[$p.Id] = $id }
     }
-    $confirm = {
+    $verify = {
         param($proc)
         $live = @(Get-Process -Id $proc.Id -ErrorAction SilentlyContinue) | Select-Object -First 1
-        if (-not $live) { return $null }
-        $livePath = Get-HoxayProcessPath $live
-        if (-not $livePath -or -not $expected.ContainsKey($proc.Id) -or $livePath -ne $expected[$proc.Id]) {
-            return $null
+        if (-not $live) { return @{ State = "exited" } }
+        $liveId = Get-HoxayProcessIdentity $live
+        $exp = $expected[$proc.Id]
+        if (-not $liveId -or -not $exp) { return @{ State = "unknown"; Process = $live } }
+        if ($liveId.Path -ne $exp.Path -or $liveId.StartedTicks -ne $exp.StartedTicks) {
+            return @{ State = "replaced" }
         }
-        return $live
+        return @{ State = "alive"; Process = $live }
     }
     $targets = @()
-    $unconfirmed = @()
+    $survivors = @()
     foreach ($p in @($Processes)) {
-        $live = & $confirm $p
-        if ($live) { $targets += $live }
-        elseif (Get-Process -Id $p.Id -ErrorAction SilentlyContinue) { $unconfirmed += $p }
+        $s = & $verify $p
+        if ($s.State -eq "alive") { $targets += $s.Process }
+        elseif ($s.State -eq "unknown") { $survivors += $p }
     }
-    if ($targets.Count -eq 0) { return $unconfirmed }
+    if ($targets.Count -eq 0) { return $survivors }
     foreach ($p in $targets) {
         Write-Host "[hoxay] stopping running $($p.ProcessName) (pid $($p.Id))"
-        $live = & $confirm $p
-        if ($live) { try { $live.CloseMainWindow() | Out-Null } catch { } }
+        $s = & $verify $p
+        if ($s.State -eq "alive") { try { $s.Process.CloseMainWindow() | Out-Null } catch { } }
     }
-    for ($i = 0; $i -lt 25; $i++) {
-        $alive = @($targets | Where-Object { & $confirm $_ })
-        if ($alive.Count -eq 0) { return $unconfirmed }
-        Start-Sleep -Milliseconds 200
+    $pending = @($targets)
+    for ($i = 0; $i -lt 25 -and $pending.Count -gt 0; $i++) {
+        $next = @()
+        foreach ($p in $pending) {
+            $s = & $verify $p
+            if ($s.State -eq "alive") { $next += $p }
+            elseif ($s.State -eq "unknown") { $survivors += $p }
+        }
+        $pending = @($next)
+        if ($pending.Count -gt 0) { Start-Sleep -Milliseconds 200 }
     }
-    foreach ($p in $targets) {
-        $live = & $confirm $p
-        if ($live) {
+    foreach ($p in $pending) {
+        $s = & $verify $p
+        if ($s.State -eq "alive") {
             Write-Host "[hoxay] force stopping $($p.ProcessName) (pid $($p.Id))"
-            Stop-Process -Id $live.Id -Force -ErrorAction SilentlyContinue
+            Stop-Process -Id $s.Process.Id -Force -ErrorAction SilentlyContinue
         }
     }
     Start-Sleep -Seconds 1
-    $left = @($targets | Where-Object { & $confirm $_ })
-    return @($left) + @($unconfirmed)
+    foreach ($p in $pending) {
+        $s = & $verify $p
+        if ($s.State -eq "alive" -or $s.State -eq "unknown") { $survivors += $p }
+    }
+    return $survivors
 }
 
 # Releases accumulate one directory per update and rollback only ever needs
