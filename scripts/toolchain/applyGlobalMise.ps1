@@ -5,7 +5,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $RepoRoot = Resolve-Path (Join-Path $PSScriptRoot '..\..')
-$SourceConfig = Join-Path $RepoRoot 'mise.global.toml'
+$SourceConfig = Join-Path $RepoRoot '.mise.global.toml'
 $SourceLock = if ($env:PC_SETUP_MISE_SOURCE_LOCK_FILE) {
     $env:PC_SETUP_MISE_SOURCE_LOCK_FILE
 }

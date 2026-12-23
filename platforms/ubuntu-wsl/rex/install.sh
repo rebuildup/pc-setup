@@ -66,7 +66,7 @@ log "Installing Rex (preview channel, user scope)"
 installer_failed=0
 rex_mtime() {
   # GNU stat on Linux, BSD stat on macOS contract-test hosts.
-  stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null || true
+  stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null || printf ''
 }
 rex_mtime_before=""
 if [[ -f "$HOME/.local/bin/rex" ]]; then
@@ -90,7 +90,7 @@ if [[ -f "$HOME/.local/bin/rex" ]]; then
 fi
 
 rex_bin=""
-for candidate in "$HOME/.local/bin/rex" "$(command -v rex 2>/dev/null || true)"; do
+for candidate in "$HOME/.local/bin/rex" "$(command -v rex 2>/dev/null || printf '')"; do
   if [[ -n "$candidate" && -x "$candidate" ]]; then
     rex_bin="$candidate"
     break
@@ -104,7 +104,7 @@ if [[ -z "$rex_bin" ]]; then
   exit 1
 fi
 
-rex_version="$("$rex_bin" version 2>/dev/null | head -n 1 || true)"
+rex_version="$("$rex_bin" version 2>/dev/null | head -n 1)" || rex_version=""
 if [[ -z "$rex_version" ]]; then
   printf 'the rex binary at %s does not run; rerun after fixing the install.\n' "$rex_bin" >&2
   exit 1

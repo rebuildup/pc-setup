@@ -430,7 +430,8 @@ clean_checkout() {
   local checkout="$1" state d sz
   # Stale worktree metadata only; never touches branches or directories.
   if [ "$dry_run" != 1 ]; then
-    git -C "$checkout" worktree prune >/dev/null 2>&1 || true
+    git -C "$checkout" worktree prune >/dev/null 2>&1 \
+      || printf 'warn: worktree prune failed for %s\n' "$checkout" >&2
   fi
 
   state=$(freshness "$checkout" "$stale_min")

@@ -19,8 +19,10 @@ target_plist="$launch_daemons_dir/$plist_name"
 old_user_plist="$HOME/Library/LaunchAgents/$plist_name"
 old_user_legacy_plist="$HOME/Library/LaunchAgents/$legacy_plist_name"
 old_user_dir="$HOME/.local/libexec/pc-setup/macos-keyboard"
-/bin/launchctl bootout "gui/$(id -u)" "$old_user_plist" >/dev/null 2>&1 || true
-/bin/launchctl bootout "gui/$(id -u)" "$old_user_legacy_plist" >/dev/null 2>&1 || true
+/bin/launchctl bootout "gui/$(id -u)" "$old_user_plist" >/dev/null 2>&1 \
+  || printf 'note: bootout of %s returned nonzero (already unloaded?)\n' "$old_user_plist" >&2
+/bin/launchctl bootout "gui/$(id -u)" "$old_user_legacy_plist" >/dev/null 2>&1 \
+  || printf 'note: bootout of %s returned nonzero (already unloaded?)\n' "$old_user_legacy_plist" >&2
 rm -f "$old_user_plist" "$old_user_legacy_plist"
 rm -rf "$old_user_dir"
 
@@ -38,7 +40,8 @@ fi
 # the job that bootstrap then starts is whichever helper was on disk at that moment,
 # so replacing the file afterwards leaves the previous helper running. That is how an
 # outdated helper survived an installer run and kept failing to converge.
-sudo /bin/launchctl bootout "system/$label" >/dev/null 2>&1 || true
+sudo /bin/launchctl bootout "system/$label" >/dev/null 2>&1 \
+  || printf 'note: bootout of system/%s returned nonzero (already unloaded?)\n' "$label" >&2
 sudo /bin/launchctl bootstrap system "$target_plist"
 
 # verify.sh checks the daemon with `sudo launchctl print system/<label>`. The

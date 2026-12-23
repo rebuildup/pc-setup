@@ -1,4 +1,4 @@
-# Shared helpers for the hoxay stable component (Windows 11).
+﻿# Shared helpers for the hoxay stable component (Windows 11).
 #
 # Dot-source this file. The component manages exactly one product at a time;
 # the built executable keeps the name the build produced (hoxay.exe for v0.8.0
@@ -137,6 +137,25 @@ function Get-HoxayExeFlavor {
     return ""
 }
 
+# Print the commit a managed exe reports via `<exe> --version` (JSON
+# "commit" field); nothing when the exe does not report one or cannot
+# be launched. This probes the on-disk binary — a launch-adapter
+# substitute for the running process's own build identity — so callers
+# must also require a live verified pid on that exe path
+# (rebuildup/pc-setup#584 audit; mirrors managed_running_commit in the
+# POSIX lifecycle).
+function Get-HoxayExeCommit {
+    param([Parameter(Mandatory = $true)][string]$ExePath)
+    if (-not (Test-Path -LiteralPath $ExePath -PathType Leaf)) { return $null }
+    $out = ""
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try { $out = (& $ExePath --version 2>$null | Out-String) } finally { $ErrorActionPreference = $prevEap }
+    if ($LASTEXITCODE -ne 0 -or -not $out) { return $null }
+    if ($out -match '"commit"\s*:\s*"([0-9a-fA-F]{40})"') { return $Matches[1].ToLower() }
+    return $null
+}
+
 # Managed hoxay process names: the current product exe plus the pre-rename
 # and CPUI build output names (rebuildup/hoxay#1606).
 $HoxayManagedProcessNames = @("hoxay", "herdr-t3", "hoxay-cpui")
@@ -146,35 +165,112 @@ function Get-HoxayManagedProcesses {
     return @(Get-Process -Name $HoxayManagedProcessNames -ErrorAction SilentlyContinue)
 }
 
+# Print the managed hoxay processes whose executable lives under this
+# state dir's releases root. A same-named process outside the managed
+# root — another HOXAY_STATE_DIR fixture, a dev build — is a different
+# install and must never be signalled by lifecycle operations
+# (rebuildup/pc-setup#584).
+function Get-HoxayProcessesInStateDir {
+    param([Parameter(Mandatory = $true)][string]$StateDir)
+    $sep = [IO.Path]::DirectorySeparatorChar
+    $alt = [IO.Path]::AltDirectorySeparatorChar
+    $root = (Join-Path $StateDir "releases").TrimEnd($sep, $alt) + $sep
+    return @(Get-HoxayManagedProcesses | Where-Object {
+        $exe = Get-HoxayProcessPath $_
+        $exe -and $exe.StartsWith($root, [System.StringComparison]::OrdinalIgnoreCase)
+    })
+}
+
 # Print the executable path of a process (empty when unreadable).
 function Get-HoxayProcessPath {
     param($Process)
     try { return $Process.Path } catch { return $null }
 }
 
+# Print the process creation identity — executable path plus start time
+# — or nothing when either cannot be read. PID+path alone cannot
+# distinguish a recycled PID running the same executable; the start
+# time separates generations (rebuildup/pc-setup#584 re-audit).
+function Get-HoxayProcessIdentity {
+    param($Process)
+    $path = Get-HoxayProcessPath $Process
+    if (-not $path) { return $null }
+    $started = $null
+    try { $started = $Process.StartTime } catch { return $null }
+    if (-not $started) { return $null }
+    return [pscustomobject]@{ Path = $path; StartedTicks = $started.Ticks }
+}
+
 # Stop the given hoxay processes: graceful close first, force after the
 # grace window. Callers decide WHICH processes may be stopped — the
 # staged-update contract (rebuildup/hoxay#1606) never kills the user's
 # running app without explicit consent.
+#
+# Identity is the (pid, exe-path, start-time) triple captured by the
+# caller. Every signal re-resolves the pid AND re-verifies the full
+# identity immediately before acting: a recycled PID — even one running
+# the same executable — is a different generation and is never
+# signalled. Each check is tri-state: 'alive' (identity confirmed),
+# 'replaced'/'exited' (the original is gone), or 'unknown' (a process
+# exists at the pid but its identity cannot be confirmed). 'unknown' is
+# always a survivor — an unreadable identity is never treated as a
+# successful stop (rebuildup/pc-setup#584 re-audit).
 function Stop-HoxayProcesses {
     param([array]$Processes)
-    if (-not $Processes -or $Processes.Count -eq 0) { return }
-    foreach ($p in $Processes) {
+    $expected = @{}
+    foreach ($p in @($Processes)) {
+        $id = Get-HoxayProcessIdentity $p
+        if ($id) { $expected[$p.Id] = $id }
+    }
+    $verify = {
+        param($proc)
+        $live = @(Get-Process -Id $proc.Id -ErrorAction SilentlyContinue) | Select-Object -First 1
+        if (-not $live) { return @{ State = "exited" } }
+        $liveId = Get-HoxayProcessIdentity $live
+        $exp = $expected[$proc.Id]
+        if (-not $liveId -or -not $exp) { return @{ State = "unknown"; Process = $live } }
+        if ($liveId.Path -ne $exp.Path -or $liveId.StartedTicks -ne $exp.StartedTicks) {
+            return @{ State = "replaced" }
+        }
+        return @{ State = "alive"; Process = $live }
+    }
+    $targets = @()
+    $survivors = @()
+    foreach ($p in @($Processes)) {
+        $s = & $verify $p
+        if ($s.State -eq "alive") { $targets += $s.Process }
+        elseif ($s.State -eq "unknown") { $survivors += $p }
+    }
+    if ($targets.Count -eq 0) { return $survivors }
+    foreach ($p in $targets) {
         Write-Host "[hoxay] stopping running $($p.ProcessName) (pid $($p.Id))"
-        try { $p.CloseMainWindow() | Out-Null } catch { }
+        $s = & $verify $p
+        if ($s.State -eq "alive") { try { $s.Process.CloseMainWindow() | Out-Null } catch { } }
     }
-    for ($i = 0; $i -lt 25; $i++) {
-        $alive = @($Processes | Where-Object { Get-Process -Id $_.Id -ErrorAction SilentlyContinue })
-        if ($alive.Count -eq 0) { return }
-        Start-Sleep -Milliseconds 200
+    $pending = @($targets)
+    for ($i = 0; $i -lt 25 -and $pending.Count -gt 0; $i++) {
+        $next = @()
+        foreach ($p in $pending) {
+            $s = & $verify $p
+            if ($s.State -eq "alive") { $next += $p }
+            elseif ($s.State -eq "unknown") { $survivors += $p }
+        }
+        $pending = @($next)
+        if ($pending.Count -gt 0) { Start-Sleep -Milliseconds 200 }
     }
-    foreach ($p in $Processes) {
-        if (Get-Process -Id $p.Id -ErrorAction SilentlyContinue) {
+    foreach ($p in $pending) {
+        $s = & $verify $p
+        if ($s.State -eq "alive") {
             Write-Host "[hoxay] force stopping $($p.ProcessName) (pid $($p.Id))"
-            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+            Stop-Process -Id $s.Process.Id -Force -ErrorAction SilentlyContinue
         }
     }
     Start-Sleep -Seconds 1
+    foreach ($p in $pending) {
+        $s = & $verify $p
+        if ($s.State -eq "alive" -or $s.State -eq "unknown") { $survivors += $p }
+    }
+    return $survivors
 }
 
 # Releases accumulate one directory per update and rollback only ever needs

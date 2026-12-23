@@ -16,9 +16,14 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   shell:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     env:
       GITHUB_TOKEN: ${{ github.token }}
 
@@ -468,13 +473,13 @@ jobs:
           curl -fsSL https://mise.run | sh
           "$HOME/.local/bin/mise" trust
           "$HOME/.local/bin/mise" config >/dev/null
-          MISE_GLOBAL_CONFIG_FILE="$PWD/mise.global.toml" \
+          MISE_GLOBAL_CONFIG_FILE="$PWD/.mise.global.toml" \
             "$HOME/.local/bin/mise" -C "$HOME" config >/dev/null
           install_args=(install --dry-run)
           if [[ -f "$PWD/mise.global.lock" ]]; then
             install_args+=(--locked)
           fi
-          MISE_GLOBAL_CONFIG_FILE="$PWD/mise.global.toml" \
+          MISE_GLOBAL_CONFIG_FILE="$PWD/.mise.global.toml" \
             "$HOME/.local/bin/mise" -C "$HOME" "${install_args[@]}"
 
       # The train runs `mise lock --global --bump`, whose adoption point is the
@@ -492,7 +497,7 @@ jobs:
           trap 'rm -rf "$root"' EXIT
 
           mkdir -p "$root/config"
-          cp mise.global.toml "$root/config/config.toml"
+          cp .mise.global.toml "$root/config/config.toml"
 
           # Lock-time provenance verification re-downloads every artifact and
           # verifies its attestation; on mise 2026.11.15 that check fails
@@ -529,13 +534,14 @@ jobs:
 
       - name: Validate Open Code Review install channel
         run: |
-          MISE_GLOBAL_CONFIG_FILE="$PWD/mise.global.toml" \
+          MISE_GLOBAL_CONFIG_FILE="$PWD/.mise.global.toml" \
             "$HOME/.local/bin/mise" -C "$HOME" install github:alibaba/open-code-review
-          MISE_GLOBAL_CONFIG_FILE="$PWD/mise.global.toml" \
+          MISE_GLOBAL_CONFIG_FILE="$PWD/.mise.global.toml" \
             "$HOME/.local/bin/mise" -C "$HOME" exec github:alibaba/open-code-review -- ocr version
 
   powershell:
     runs-on: windows-latest
+    timeout-minutes: 30
 
     steps:
       - name: Checkout
@@ -708,7 +714,7 @@ jobs:
             'npm:devin' = 'devin'
             'github:earendil-works/pi' = 'pi'
           }
-          $globalToolsText = Get-Content -LiteralPath ./mise.global.toml -Raw
+          $globalToolsText = Get-Content -LiteralPath ./.mise.global.toml -Raw
           $toolKeys = New-Object System.Collections.Generic.List[string]
           $inTools = $false
           foreach ($tomlLine in ($globalToolsText -split "`r?`n")) {
@@ -778,7 +784,7 @@ jobs:
           # This is also the "no mise installed" case: the GitHub runner has no
           # mise, and the plan must be a safe no-op there rather than throwing.
           $before = (Get-ItemProperty -LiteralPath 'Registry::HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Session Manager\Environment').Path
-          & $path -ConfigFile ./mise.global.toml *> $null
+          & $path -ConfigFile ./.mise.global.toml *> $null
           if ($LASTEXITCODE -ne 0) { throw "misePathOwnership.ps1 plan mode exited $LASTEXITCODE" }
           $after = (Get-ItemProperty -LiteralPath 'Registry::HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Session Manager\Environment').Path
           if ($before -ne $after) { throw 'misePathOwnership.ps1 changed the Machine PATH without -Apply.' }
@@ -786,7 +792,7 @@ jobs:
           # And it must report the missing prerequisite instead of failing silently,
           # so a reader knows why nothing was classified. Write-Host goes to the
           # information stream, which `2>&1` does not capture; use `*>&1`.
-          $planOutput = (& $path -ConfigFile ./mise.global.toml *>&1 | Out-String)
+          $planOutput = (& $path -ConfigFile ./.mise.global.toml *>&1 | Out-String)
           if ($planOutput -notmatch 'mise declares \d+ command names') {
             throw "misePathOwnership.ps1 plan produced no summary: $planOutput"
           }
@@ -1626,7 +1632,7 @@ jobs:
 
           # Herdr: Windows pins the GitHub backend (newer than the aqua registry);
           # Linux/macOS keep the registry entry.
-          $toml = Get-Content -LiteralPath ./mise.global.toml -Raw
+          $toml = Get-Content -LiteralPath ./.mise.global.toml -Raw
           if ($toml -notmatch '(?m)^herdr = \{ version = "latest", os = \["linux", "macos"\] \}') { throw 'The registry herdr must be limited to linux/macos.' }
           if ($toml -notmatch '(?s)\[tools\."github:herdrdev/herdr"\][^\[]*os = \["windows"\]') { throw 'The GitHub-backend herdr must be Windows-only.' }
           if ($toml -notmatch 'herdr-windows-x86_64\.zip') { throw 'The Windows herdr asset pattern is required.' }
@@ -1916,6 +1922,7 @@ jobs:
 
   nix:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     env:
       # Nix resolves GitHub flake refs through the API. Authenticate those
       # requests so CI is not coupled to the shared runner IP rate limit.
@@ -1928,14 +1935,14 @@ jobs:
           ref: ${{ inputs.ref }}
 
       - name: Install Nix
-        uses: NixOS/nix-installer-action@main
+        uses: NixOS/nix-installer-action@a327cb1833c3e1477682d112e58a40b219d22b78 # v1.1.1
 
       - name: Validate NixOS bootstrap documentation
         run: |
           python3 - <<'PY'
           from pathlib import Path
 
-          files = [Path("README.md"), Path("platforms/nixos/README.md")]
+          files = [Path("README.md"), Path("platforms/nixos/guide.md")]
           required = [
               "--extra-experimental-features 'nix-command flakes'",
               "run --no-write-lock-file 'github:rebuildup/pc-setup?dir=platforms/nixos'",

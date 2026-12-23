@@ -61,11 +61,14 @@ case "${1:-status}" in
       printf 'colima VM %s: not provisioned (run platforms/macos/containers/install.sh)\n' "$profile"
       exit 1
     fi
-    colima status -p "$profile" || true
+    if ! colima status -p "$profile"; then
+      printf 'note: colima status reported a non-running state\n' >&2
+    fi
     printf 'docker context: %s\n' "$(docker context show 2>/dev/null || printf 'none')"
     if docker info >/dev/null 2>&1; then
       printf 'docker daemon: reachable\n'
-      docker version --format 'client {{.Client.Version}} / server {{.Server.Version}}' 2>/dev/null || true
+      docker version --format 'client {{.Client.Version}} / server {{.Server.Version}}' 2>/dev/null \
+        || printf 'warn: docker version query failed\n' >&2
       if docker compose version >/dev/null 2>&1; then
         printf 'compose: available\n'
       else

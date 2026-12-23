@@ -168,7 +168,7 @@ function Get-GlobalMiseLockTarget {
 
 function Test-ManagedGlobalMiseConfig {
     $renderer = Join-Path (Join-Path (Join-Path $RepoRoot 'scripts') 'toolchain') 'windowsMiseConfig.ps1'
-    $source = Join-Path $RepoRoot 'mise.global.toml'
+    $source = Join-Path $RepoRoot '.mise.global.toml'
     if (-not (Test-Path -LiteralPath $source)) {
         Write-WarnLocal "no mise.global.toml in $RepoRoot; machine-global config drift not checked"
         return
@@ -186,7 +186,7 @@ function Test-ManagedGlobalMiseConfig {
     $isAdopted = $true
     if (Get-Command git -CommandType Application -ErrorAction SilentlyContinue) {
         $branch = (& git -C $RepoRoot symbolic-ref --quiet --short HEAD 2>$null)
-        $dirty = @(& git -C $RepoRoot status --porcelain -- mise.global.toml mise.global.lock 2>$null)
+        $dirty = @(& git -C $RepoRoot status --porcelain -- .mise.global.toml mise.global.lock 2>$null)
         if ($LASTEXITCODE -eq 0 -and $branch -and $branch.Trim() -ne 'main') {
             $isAdopted = $false
             $why = "checkout is on '$($branch.Trim())', not main"
@@ -628,7 +628,7 @@ Write-Host "`nTool ownership (which executable wins, who owns it, which version)
 #   2. non-activation path (`pwsh -NoProfile`, Scheduled Task, IDE, GUI launch):
 #      the winner comes from the registry PATH only. A winner outside mise is a
 #      known shadowing duplicate; it is reported as WARN with its path and is
-#      never removed here (see platforms/windows-11/README.md, "PATH ownership").
+#      never removed here (see platforms/windows-11/guide.md, "PATH ownership").
 # Read-only: nothing is installed, activated in this session, or changed.
 $miseCommand = Get-Command mise -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
 if (-not $miseCommand) {
@@ -771,9 +771,9 @@ foreach ($n in $Names) {
         # expected, but a project mise.toml may still install one. Legacy Rust
         # homes are orphaned but inert once RUSTUP_HOME/CARGO_HOME live under
         # the mise data dir; they are retained until a reviewed removal
-        # (platforms/windows-11/README.md), so this is informational only.
+        # (platforms/windows-11/guide.md), so this is informational only.
         foreach ($legacy in (Join-Path $env:USERPROFILE '.rustup'), (Join-Path $env:USERPROFILE '.cargo')) {
-            if (Test-Path -LiteralPath $legacy) { Write-WarnLocal "legacy Rust home $legacy is present (informational): retained on purpose; removal procedure in platforms/windows-11/README.md" }
+            if (Test-Path -LiteralPath $legacy) { Write-WarnLocal "legacy Rust home $legacy is present (informational): retained on purpose; removal procedure in platforms/windows-11/guide.md" }
         }
 
         # Executability, not mere presence. A mise npm install can resolve on PATH

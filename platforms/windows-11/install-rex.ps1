@@ -118,7 +118,7 @@ if ($pathEntries -notcontains $rexDir) {
 $env:Path = "$env:Path;$rexDir"
 
 # HKCU Run registration needs no admin; the elevated Windows Service variant is
-# a manual step documented in platforms/windows-11/README.md. During the beta
+# a manual step documented in platforms/windows-11/guide.md. During the beta
 # the server may still require tester enrollment, so a failure here warns
 # instead of failing the whole bootstrap.
 try {

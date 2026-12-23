@@ -1,4 +1,4 @@
-# Contract test for the unattended recovery watchdog (ADR-0036, Issue #385).
+﻿# Contract test for the unattended recovery watchdog (ADR-0036, Issue #385).
 # Non-destructive: never stops services, never injects faults, never writes to
 # the real state directory. Safe to run on CI (windows-latest) where the
 # scheduled tasks and ProgramData deployment do not exist — live-state checks

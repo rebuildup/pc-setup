@@ -46,6 +46,9 @@ exit 0
 EOF
 chmod +x "$dotfiles_dir/script/link"
 git -C "$dotfiles_dir" init -q .
+# Fixture commits are not project commits; keep an ambient global
+# core.hooksPath (e.g. the installed guard hook) from auditing them.
+git -C "$dotfiles_dir" config core.hooksPath "$dotfiles_dir/.no-hooks"
 git -C "$dotfiles_dir" -c user.email=t@t -c user.name=t add -A
 git -C "$dotfiles_dir" -c user.email=t@t -c user.name=t commit -qm init
 
@@ -66,12 +69,27 @@ case " $* " in
   *guard-sync.ts*)
     mode="${GUARD_SYNC_STUB_MODE:-ok}"
     case "$mode" in
-      ok)        echo 'GUARD_SYNC_RESULT {"status":"ok","changed":true}'; exit 0 ;;
-      pending)   echo 'GUARD_SYNC_RESULT {"status":"pending","reason":"stub pending"}'; exit 0 ;;
-      busy)      echo 'GUARD_SYNC_RESULT {"status":"busy","reason":"stub busy"}'; exit 0 ;;
-      unmanaged) echo 'GUARD_SYNC_RESULT {"status":"unmanaged","reason":"stub unmanaged"}'; exit 0 ;;
+      ok)
+        echo 'GUARD_SYNC_RESULT {"status":"ok","changed":true}'
+        exit 0
+        ;;
+      pending)
+        echo 'GUARD_SYNC_RESULT {"status":"pending","reason":"stub pending"}'
+        exit 0
+        ;;
+      busy)
+        echo 'GUARD_SYNC_RESULT {"status":"busy","reason":"stub busy"}'
+        exit 0
+        ;;
+      unmanaged)
+        echo 'GUARD_SYNC_RESULT {"status":"unmanaged","reason":"stub unmanaged"}'
+        exit 0
+        ;;
       error)     echo 'GUARD_SYNC_RESULT {"status":"error","reason":"stub failure"}'; exit 1 ;;
-      noresult)  echo 'guard-sync produced no structured result'; exit 0 ;;
+      noresult)
+        echo 'guard-sync produced no structured result'
+        exit 0
+        ;;
       crash)     echo 'guard-sync crashed'; exit 3 ;;
       *)         echo "unknown GUARD_SYNC_STUB_MODE=$mode" >&2; exit 2 ;;
     esac
@@ -101,15 +119,20 @@ run_converge() {
     PC_SETUP_CONVERGE_REEXEC=1 \
     PC_SETUP_CONVERGE_DEPLOY_OK=1 \
     GUARD_SYNC_STUB_MODE="$mode" \
-    bash "$repo_root/scripts/converge.sh" >/dev/null 2>&1 || true
+    bash "$repo_root/scripts/converge.sh" >/dev/null 2>&1 || converge_rc=$?
+    # converge exits nonzero when any step records an error, and the
+    # scenarios below intentionally produce error steps — steps.tsv, not
+    # the process exit code, is this test's assertion surface.
+    printf 'converge.sh exit=%s\n' "${converge_rc:-0}" >&2
+    return 0
 }
 
 steps_file="$state_dir/converge/steps.tsv"
 step_status() {
-  awk -F'\t' -v s="$1" '$2 == s { st = $3 } END { print st }' "$steps_file" 2>/dev/null || true
+  awk -F'\t' -v s="$1" '$2 == s { st = $3 } END { print st }' "$steps_file" || printf ''
 }
 step_line() {
-  grep -n "$1" "$steps_file" 2>/dev/null | head -n 1 | cut -d: -f1 || true
+  grep -n "$1" "$steps_file" | head -n 1 | cut -d: -f1 || printf ''
 }
 
 # --- scenarios ---------------------------------------------------------------
@@ -148,8 +171,8 @@ fi
 # dotfiles side not merged: no guard-sync.ts -> explicit skip.
 rm -rf "$state_dir"
 mv "$dotfiles_dir/script/guard-sync.ts" "$dotfiles_dir/script/guard-sync.ts.bak"
-git -C "$dotfiles_dir" add -A >/dev/null 2>&1 || true
-git -C "$dotfiles_dir" -c user.email=t@t -c user.name=t commit -qm drop >/dev/null 2>&1 || true
+git -C "$dotfiles_dir" add -A >/dev/null 2>&1
+git -C "$dotfiles_dir" -c user.email=t@t -c user.name=t commit -qm drop >/dev/null 2>&1
 run_converge ok "$stub_bin:/usr/bin:/bin:/usr/sbin:/sbin"
 if [[ "$(step_status guard-adopt)" == "skipped" ]]; then
   good "guard-sync.ts missing -> guard-adopt skipped"
@@ -157,8 +180,8 @@ else
   bad "guard-sync.ts missing -> guard-adopt $(step_status guard-adopt) (want skipped)"
 fi
 mv "$dotfiles_dir/script/guard-sync.ts.bak" "$dotfiles_dir/script/guard-sync.ts"
-git -C "$dotfiles_dir" add -A >/dev/null 2>&1 || true
-git -C "$dotfiles_dir" -c user.email=t@t -c user.name=t commit -qm restore >/dev/null 2>&1 || true
+git -C "$dotfiles_dir" add -A >/dev/null 2>&1
+git -C "$dotfiles_dir" -c user.email=t@t -c user.name=t commit -qm restore >/dev/null 2>&1
 
 # Ordering: mise apply -> dotfiles sync/link -> guard adopt -> verify.
 rm -rf "$state_dir"
@@ -177,10 +200,10 @@ fi
 # Rerun: steps.tsv persists across runs, so a bare status read can return the
 # previous run's row. Require the rerun to append a new guard-adopt line and
 # check that new line's status.
-adopt_lines_before="$(grep -c $'\tguard-adopt\t' "$steps_file" 2>/dev/null || true)"
+adopt_lines_before="$(grep -c $'\tguard-adopt\t' "$steps_file" 2>/dev/null || printf '')"
 run_converge ok "$stub_bin:/usr/bin:/bin:/usr/sbin:/sbin"
-adopt_lines_after="$(grep -c $'\tguard-adopt\t' "$steps_file" 2>/dev/null || true)"
-last_adopt_status="$(awk -F'\t' '$2 == "guard-adopt" { st = $3 } END { print st }' "$steps_file" 2>/dev/null || true)"
+adopt_lines_after="$(grep -c $'\tguard-adopt\t' "$steps_file" 2>/dev/null || printf '')"
+last_adopt_status="$(awk -F'\t' '$2 == "guard-adopt" { st = $3 } END { print st }' "$steps_file" || printf '')"
 if [[ "$adopt_lines_after" -gt "${adopt_lines_before:-0}" && "$last_adopt_status" == "ok" ]]; then
   good "rerun -> guard-adopt ok"
 else

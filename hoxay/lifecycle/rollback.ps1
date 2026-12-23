@@ -1,4 +1,4 @@
-# Roll back the stable hoxay app to the previously selected release.
+﻿# Roll back the stable hoxay app to the previously selected release.
 # Pointer flip only — no rebuild. Quit and relaunch the app to apply.
 $ErrorActionPreference = "Stop"
 

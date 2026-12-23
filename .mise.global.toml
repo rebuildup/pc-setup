@@ -108,7 +108,7 @@ oh-my-pi = "latest"
 # at install time, and Node.js stays in the global set for dsh anyway.
 "npm:devin" = { version = "latest", depends = ["node"] }
 # ruby stays machine-global only for macOS: the brew-cask backend must
-# evaluate third-party tap cask definitions (orca, wiztree) that require
+# evaluate third-party tap cask definitions (wiztree) that require
 # Ruby >= 3, and `mise install --locked` cannot resolve an unlocked tool.
 # Scoped to macOS so Windows/WSL never install it (rebuildup/pc-setup#356).
 ruby = { version = "latest", os = ["macos"] }
@@ -247,7 +247,6 @@ windows-arm64 = { asset_pattern = "pi-windows-arm64.zip" }
 "brew-cask:blender" = { version = "latest", os = "macos" }
 "brew-cask:google-chrome" = { version = "latest", os = "macos" }
 "brew-cask:firefox" = { version = "latest", os = "macos" }
-"brew-cask:stablyai/orca/orca" = { version = "latest", os = "macos" }
 # Official Antibody Software tap; macOS port of the Windows WizTree disk analyzer.
 "brew-cask:antibodysw/tap/wiztree" = { version = "latest", os = "macos" }
 "brew:ffmpeg" = { version = "latest", os = "macos" }

@@ -2,7 +2,7 @@
 
 - Status: Current default
 - Constitutional authority: none; this profile must refine the Constitution
-- Related: ADR-0004, ADR-0008, ADR-0012, ADR-0013, ADR-0016, ADR-0018, ADR-0022, ADR-0023
+- Related: ADR-0004, ADR-0008, ADR-0012, ADR-0013, ADR-0016, ADR-0018, ADR-0022, ADR-0023, ADR-0039
 
 ## Purpose
 
@@ -22,9 +22,10 @@ pc-setup の current release-driven development で使用する Operating Model 
 
 ### Release planning
 
-- Linear Projects / Initiatives: release goal / target date / health / portfolio view
-- GitHub IssueをLinear Issueへ全面mirrorしない
+- GitHub Milestones + linked Issues: release scope / target date
+- GitHub release-tracking Issue または committed release record: release goal / health / cross-repository coordination / hold-candidate-blocked 判断。version・reason・blocker・owner・immutable SHA/evidence を記録し、独立して編集可能な field を二重化しない
 - implementation/dependency factsはGitHub側のownershipを維持する
+- GitHub Projects は必須ではない (github-only source-of-truth spec)
 
 ### Delivery defaults
 
@@ -136,7 +137,7 @@ explicit user/project decisionとして固定されたrelease scope/version/publ
 次の場合はprofile全体または一部を見直します。
 
 - agent/runtimeが同等以上のisolation/recovery/review semanticsをより単純に提供する
-- GitHub/Linear/Worktrunk/miseの役割を別systemが置換する
+- GitHub/Worktrunk/miseの役割を別systemが置換する
 - release branch modelがcontinuous delivery等に対して逆効果になる
 - weekly cadenceがproject objectiveへ合わない
 - eval/実績から特定procedureの追加価値が消えた

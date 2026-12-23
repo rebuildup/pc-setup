@@ -63,13 +63,6 @@
       "source": "rebuildup/aude-skills",
       "sourceType": "github"
     },
-    "linear-release-control": {
-      "commit": "388d6e3e01757a4aede3efd69d7171cbc0bf9435",
-      "computedHash": "f1b1b797c22bf77acc2daba75a3e8d64bf906e66c27a166a6fc49a42dedb57e2",
-      "skillPath": "skills/linear-release-control/SKILL.md",
-      "source": "rebuildup/aude-skills",
-      "sourceType": "github"
-    },
     "natural-japanese": {
       "commit": "15b4c08344be401ef06472fea839079db13c0586",
       "computedHash": "65ea36e75631bfbaf35e4295e20aa515b499eaf6746ade6b9056b17ce6a874c6",

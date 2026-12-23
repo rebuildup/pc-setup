@@ -220,7 +220,7 @@ while true; do
 
   if ! verify_state; then
     log "drift detected, repairing"
-    converge || true
-    clear_virtual_keyboard || true
+    converge || log "converge failed; the drift loop will retry"
+    clear_virtual_keyboard || log "virtual keyboard clear failed; the drift loop will retry"
   fi
 done

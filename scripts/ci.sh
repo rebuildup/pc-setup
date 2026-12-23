@@ -55,7 +55,7 @@ python3 - <<'PY'
 import tomllib
 from pathlib import Path
 
-for path in (Path("mise.toml"), Path("mise.global.toml")):
+for path in (Path("mise.toml"), Path(".mise.global.toml")):
     with path.open("rb") as fh:
         tomllib.load(fh)
 PY
@@ -65,7 +65,7 @@ python3 - <<'PY'
 import tomllib
 from pathlib import Path
 
-with Path("mise.global.toml").open("rb") as fh:
+with Path(".mise.global.toml").open("rb") as fh:
     global_config = tomllib.load(fh)
 with Path("mise.global.lock").open("rb") as fh:
     global_lock = tomllib.load(fh)
@@ -95,7 +95,7 @@ python3 - <<'PY'
 import tomllib
 from pathlib import Path
 
-with Path("mise.global.toml").open("rb") as fh:
+with Path(".mise.global.toml").open("rb") as fh:
     global_config = tomllib.load(fh)
 
 packages = global_config.get("bootstrap", {}).get("packages", {})
@@ -153,9 +153,9 @@ import re
 from pathlib import Path
 
 adr_dir = Path("docs/adr")
-index = (adr_dir / "README.md").read_text(encoding="utf-8")
+index = Path("docs/adr-index.md").read_text(encoding="utf-8")
 
-indexed = set(re.findall(r"\((?:\./)?(ADR-\d{4})\.md\)", index))
+indexed = set(re.findall(r"\((?:\./)?(?:adr/)?(ADR-\d{4})\.md\)", index))
 present = {path.stem for path in adr_dir.glob("ADR-*.md")}
 
 # An ADR nobody can find from the index is an undocumented decision, and an
@@ -240,9 +240,9 @@ grep -Fq 'git config --global --includes --get user.email' platforms/ubuntu-wsl/
 if command -v mise >/dev/null 2>&1; then
   printf 'Checking bootstrap package OS filtering through mise...\n'
   mise_scope_dir="$(mktemp -d)"
-  trap 'rm -rf "$mise_scope_dir"' EXIT
+  trap 'rm -rf "$mise_scope_dir" || printf "warn: could not remove mise scope dir %s\n" "$mise_scope_dir" >&2' EXIT
   mkdir -p "$mise_scope_dir/config" "$mise_scope_dir/work"
-  cp mise.global.toml "$mise_scope_dir/config/config.toml"
+  cp .mise.global.toml "$mise_scope_dir/config/config.toml"
   MISE_CONFIG_DIR="$mise_scope_dir/config" \
     mise -C "$mise_scope_dir/work" bootstrap status --json >"$mise_scope_dir/status.json"
 
@@ -254,7 +254,7 @@ from pathlib import Path
 
 host = {"darwin": "macos", "linux": "linux", "win32": "windows"}[sys.platform]
 
-with Path("mise.global.toml").open("rb") as fh:
+with Path(".mise.global.toml").open("rb") as fh:
     packages = tomllib.load(fh).get("bootstrap", {}).get("packages", {})
 
 expected = set()
@@ -511,6 +511,12 @@ grep -Fq "Add-Step 'hoxay-plugin-set'" platforms/windows-11/converge.ps1
 grep -Fq 'pluginSet.ps1' platforms/windows-11/converge.ps1
 bash hoxay/testPluginSetConverge.sh
 
+printf 'Checking the isolated managed-install contract...\n'
+# Isolated installs (explicit HOXAY_STATE_DIR/HOXAY_APPS_DIR overrides) must
+# not mutate global Launch Services records, the shared plugin fleet, or
+# relaunch outside the isolation env (rebuildup/pc-setup#568).
+bash hoxay/testIsolatedInstall.sh
+
 printf 'Checking the unattended Infisical machine identity contract...\n'
 # devices sync must be able to run without an interactive user session: both
 # converge implementations load an optional machine-local env file that may
@@ -572,7 +578,7 @@ grep -Fq 'killpg' platforms/macos/cuavisor.py
 grep -Fq '"--direct"' platforms/macos/cuavisor.py
 grep -Fq 'cua-driver-owned-mcp' platforms/macos/cuavisor.py
 grep -Fq 'local/bin/cuavisor' platforms/macos/verify.sh
-grep -Fq 'cuavisor-qualify.sh' platforms/macos/README.md
+grep -Fq 'cuavisor-qualify.sh' platforms/macos/guide.md
 grep -Fq 'setActivationPolicy' platforms/macos/cuavisor-qualify.sh
 grep -Fq 'cuavisor-fixture' platforms/macos/cuavisor-qualify.sh
 grep -Fq 'ACTION_CALL_TOOLS' platforms/macos/cuavisor.py
@@ -582,7 +588,7 @@ grep -Fq 'run_steps' platforms/macos/cuavisor-qualify.sh
 grep -Fq 'set_value' platforms/macos/cuavisor.py
 grep -Fq 'CUAVISOR_TARGETS' platforms/macos/cuavisor.py
 grep -Fq 'targets.json' platforms/macos/cuavisor.py
-grep -Fq 'CUAVISOR_ACTION_TARGET' platforms/macos/README.md
+grep -Fq 'CUAVISOR_ACTION_TARGET' platforms/macos/guide.md
 grep -Fq 'fixture-config' platforms/macos/cuavisor-qualify.sh
 grep -Fq 'set_value' platforms/macos/cuavisor-qualify.sh
 python3 -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' platforms/macos/cuavisor.py
@@ -634,7 +640,7 @@ fi
 printf 'Checking continuous update train invariants...\n'
 grep -Fq 'lock --global --bump' .github/workflows/update-train.yml
 grep -Fq 'mise.global.lock' .github/workflows/update-train.yml
-grep -Fq 'git diff --quiet -- mise.global.toml' .github/workflows/update-train.yml
+grep -Fq 'git diff --quiet -- .mise.global.toml' .github/workflows/update-train.yml
 grep -Fq 'headRefOid,baseRefOid' .github/workflows/update-train.yml
 
 # `mise lock` writes native dependency sidecars under .mise/locks/, and mise
@@ -681,7 +687,7 @@ from pathlib import Path
 # Windows only, so the shared machine-wide file carries the Unix form and
 # scripts/toolchain/windowsMiseConfig.ps1 rewrites it for the rendered Windows copy.
 # Baking either spelling into the shared file breaks the other platform.
-with Path("mise.global.toml").open("rb") as fh:
+with Path(".mise.global.toml").open("rb") as fh:
     config = tomllib.load(fh)
 
 command = config.get("settings", {}).get("github", {}).get("credential_command")
@@ -718,7 +724,7 @@ fi
 # pin the lock source. A checkout carrying mise.global.lock would otherwise
 # switch them to `install --locked`, which the fake mise rejects, so every train
 # PR would fail CI for containing the very file it exists to publish.
-locked_source_exports="$(grep -cF 'export PC_SETUP_MISE_SOURCE_LOCK_FILE' .github/workflows/ci.yml || true)"
+locked_source_exports="$(grep -cF 'export PC_SETUP_MISE_SOURCE_LOCK_FILE' .github/workflows/ci.yml || printf '')"
 if [[ "$locked_source_exports" -lt 2 ]]; then
   printf 'both apply-global-mise CI steps must pin PC_SETUP_MISE_SOURCE_LOCK_FILE\n' >&2
   exit 1
@@ -840,7 +846,7 @@ done
 printf 'Checking parent-shell activation UX...\n'
 grep -Fq 'cannot modify the parent shell PATH' bootstrap.sh
 grep -Fq 'source ~/.bashrc' bootstrap.sh
-grep -Fq 'bootstrap.sh | bash && source ~/.bashrc' platforms/ubuntu-wsl/README.md
+grep -Fq 'bootstrap.sh | bash && source ~/.bashrc' platforms/ubuntu-wsl/guide.md
 
 printf 'Checking the Windows dotfiles sync rules...\n'
 if command -v pwsh >/dev/null 2>&1; then
@@ -848,7 +854,16 @@ if command -v pwsh >/dev/null 2>&1; then
   # scripts/checkout/syncDotfiles.sh. A linked git worktree, a dirty or
   # non-git path, and a checkout on an unexpected ref are all refused; a
   # checkout on the contract ref fast-forwards (rebuildup/pc-setup#537).
-  pwsh -NoProfile -NonInteractive -File scripts/checkout/testSyncDotfiles.ps1
+  # The script takes a Win32 file lock that only exists on Windows, so the
+  # behavioural test is Windows-only; windows-latest CI runs it directly.
+  case "$(uname -s)" in
+    MINGW* | MSYS* | CYGWIN* | Windows_NT)
+      pwsh -NoProfile -NonInteractive -File scripts/checkout/testSyncDotfiles.ps1
+      ;;
+    *)
+      printf 'non-Windows host; Windows dotfiles sync contract test skipped locally\n'
+      ;;
+  esac
 fi
 
 printf 'Running the dotfiles sync contract tests...\n'

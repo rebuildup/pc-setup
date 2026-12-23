@@ -19,7 +19,7 @@ The [project operating profile](organization/profiles/release-driven-solo.md) de
 For environment setup decisions, use this precedence:
 
 1. accepted repository ADRs and this root contract
-2. platform guide under `platforms/<platform>/README.md`
+2. platform guide under `platforms/<platform>/guide.md`
 3. executable bootstrap / verify implementation
 4. current official vendor documentation
 5. current machine state as evidence, not authority
@@ -174,7 +174,6 @@ Use progressive disclosure: load only the Skill needed for the current task.
 
 ### Delivery / coordination
 - `.agents/skills/github-delivery/SKILL.md`
-- `.agents/skills/linear-release-control/SKILL.md`
 - `.agents/skills/parallel-orchestration/SKILL.md`
 - `.agents/skills/agent-delivery-estimation/SKILL.md`
 - `.agents/skills/agent-recovery/SKILL.md`
