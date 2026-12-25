@@ -25,6 +25,9 @@ gh = "latest"
 infisical = "latest"
 claude = "latest"
 codex = "latest"
+# Grok Build unified CLI (mise registry 2.x feed); browser subscription login
+# is machine-local. ACP clients use grok --no-auto-update agent stdio.
+grok = "latest"
 # Antigravity CLI (agy): aqua:google-antigravity/antigravity-cli. Auth is
 # per-user Google OAuth state under ~/.gemini and the OS keyring, never
 # managed here. Over SSH, agy switches to file-based token storage

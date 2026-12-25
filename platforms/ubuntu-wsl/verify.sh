@@ -54,6 +54,7 @@ snapshot() {
   printf 'opencode=%s\n' "$(first_line opencode --version)"
   printf 'rex=%s\n' "$(first_line rex version)"
   printf 'devin=%s\n' "$(first_line devin --version)"
+  printf 'grok=%s\n' "$(first_line grok version)"
   printf 'res=%s\n' "$(first_line res --version)"
   printf 'shellcheck=%s\n' "$(first_line shellcheck --version)"
   printf 'python=%s\n' "$(first_line python3 --version)"
@@ -62,7 +63,7 @@ snapshot() {
 }
 
 if [[ "$SNAPSHOT" -eq 1 ]]; then
-  required=(git gh rg fd fzf jq bat gdu bun wt claude opencode rex devin res shellcheck python3 cmake clang)
+  required=(git gh rg fd fzf jq bat gdu bun wt claude opencode rex devin grok res shellcheck python3 cmake clang)
   for cmd in "${required[@]}"; do
     if ! command -v "$cmd" >/dev/null 2>&1; then
       printf 'Cannot create complete snapshot: missing command %s\n' "$cmd" >&2
@@ -153,6 +154,7 @@ commands=(
   opencode
   rex
   devin
+  grok
   res
   shellcheck
   python3
