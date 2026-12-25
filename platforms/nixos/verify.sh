@@ -86,6 +86,7 @@ commands=(
   codex
   opencode
   devin
+  grok
   res
   agy
   pi

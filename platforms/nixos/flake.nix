@@ -133,6 +133,7 @@
         "codex"
         "opencode"
         "devin"
+        "grok"
         "wt"
         "herdr"
         # Machine-global tools whose binary name differs from the mise tool
