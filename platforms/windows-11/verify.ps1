@@ -559,7 +559,7 @@ Write-Host "`nCommand capabilities"
 foreach ($commandName in @(
     'git','gh','infisical','pwsh','code','node','python','pnpm','bun',
     'rg','fd','fzf','jq','bat','gdu','shellcheck','nvim',
-    'claude','codex','opencode','devin','wt','herdr',
+    'claude','codex','opencode','devin','grok','wt','herdr',
     'ocr','dotnet'
 )) { Test-CommandPresent -Name $commandName }
 
@@ -645,7 +645,7 @@ else {
         # Command names, not mise keys. platforms/windows-11 CI asserts each name
         # maps to a mise.global.toml [tools] key (with an alias for names such as
         # ripgrep -> rg), so this list cannot silently drift from the config.
-        $ownershipTools = @('gh', 'node', 'python', 'nvim', 'rg', 'fd', 'jq', 'bat', 'claude', 'codex', 'opencode', 'devin', 'pi')
+        $ownershipTools = @('gh', 'node', 'python', 'nvim', 'rg', 'fd', 'jq', 'bat', 'claude', 'codex', 'opencode', 'devin', 'grok', 'pi')
 
         # Resolve every name in a child pwsh so the result does not depend on how
         # this script was started. The child prints `name|path|path|...` lines.
@@ -795,6 +795,7 @@ foreach ($n in $Names) {
             @{ key = 'codex';       command = 'codex';    args = @('--version') },
             @{ key = 'github:anomalyco/opencode'; command = 'opencode'; args = @('--version') },
             @{ key = 'npm:devin';   command = 'devin';    args = @('--version') },
+            @{ key = 'grok';        command = 'grok';     args = @('version') },
             @{ key = 'npm:knip';    command = 'knip';     args = @('--version') },
             @{ key = 'github:earendil-works/pi'; command = 'pi'; args = @('--version') },
             @{ key = 'npm:@deepseek-ai/dsh'; command = 'dsh'; args = @('--version') },
