@@ -72,7 +72,7 @@ fresh machine
 
 root `mise.toml` がmachine orchestration、`mise.global.toml` がportableなmachine-global CLI defaultsのSoTです。
 
-Grok Build は mise の `grok` レジストリエントリ（Unified CLI）で配備します。認証は各ホストで `grok` を起動し、利用するサブスクリプションアカウントでログインします。ACP は `grok --no-auto-update agent stdio`。認証情報を配備しません。
+Grok Build は mise の `grok` レジストリエントリ（Unified CLI）で配備します。認証は各ホストで `grok --no-auto-update` を起動し、利用するサブスクリプションアカウントでログインします。ACP は `grok --no-auto-update agent stdio`。認証情報を配備しません。直接起動時も mise の更新管理を維持するには、各ホストの既存 `~/.grok/config.toml` の `[cli]` に `auto_update = false` を設定します（認証状態や他の設定は上書きしません）。
 
 ### `mise.global.toml` `[tools]`
 
