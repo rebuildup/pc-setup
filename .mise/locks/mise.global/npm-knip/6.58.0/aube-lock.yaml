@@ -267,8 +267,8 @@ packages:
   fd-package-json@2.0.0:
     resolution: {integrity: sha512-jKmm9YtsNXN789RS/0mSzOC1NUq9mkVd65vbSSVsKdjGvYXBuE4oWe2QOEoFeRmJg+lPuZxpmrfFclNhoRMneQ==}
 
-  formatly@0.14.0:
-    resolution: {integrity: sha512-u0TAvQ2eDBofHhrvHVmNkxDeOwk6vlrchZIqGD5ZSaos6d3jzvavgcfec9GAcOLucscCK5qBG/7DDHZ7g1q8ig==}
+  formatly@0.14.1:
+    resolution: {integrity: sha512-4JWAuOhSHsXsmi+GSDjXmCzefEdX7uW2VwIcbREqalZYeVeOSwoE+ZkTyWzXHQnFdUt6muOlcrrRhUCUYeaCXA==}
     engines: {node: ^20.12.0 || >=22}
     hasBin: true
 
@@ -496,7 +496,7 @@ snapshots:
     dependencies:
       walk-up-path: 4.0.0
 
-  formatly@0.14.0:
+  formatly@0.14.1:
     dependencies:
       fd-package-json: 2.0.0
       package-manager-detector: 1.10.0
@@ -516,7 +516,7 @@ snapshots:
 
   knip@6.58.0:
     dependencies:
-      formatly: 0.14.0
+      formatly: 0.14.1
       get-tsconfig: 4.14.8
       globster: 1.0.2
       jiti: 2.7.0
