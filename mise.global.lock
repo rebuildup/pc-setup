@@ -993,14 +993,14 @@ backend = "npm:@deepseek-ai/dsh"
 specifiers = ["0.2.0-rc.2"]
 
 [[tools."npm:devin"]]
-version = "3000.18.2"
-aube = { path = ".mise/locks/mise.global/npm-devin/3000.18.2", digest = "sha256:e68c0a15a81cdc00a97ddd4520a58d08f2aa2ddc47d6ae4373a51d4c3770891a" }
+version = "3000.18.13"
+aube = { path = ".mise/locks/mise.global/npm-devin/3000.18.13", digest = "sha256:8f7b698ea157e7f7b9a65c52527a69056349cf6866533e8ab83143dc4b4f52ec" }
 backend = "npm:devin"
 specifiers = ["latest"]
 
 [[tools."npm:knip"]]
 version = "6.58.0"
-aube = { path = ".mise/locks/mise.global/npm-knip/6.58.0", digest = "sha256:555a6ac3af517af63cb0bcff6b61b1718de6e5ed7e0c954fd1cb7cb51302444c" }
+aube = { path = ".mise/locks/mise.global/npm-knip/6.58.0", digest = "sha256:a47b3b4b77c2aedc2a9d60e8e2428cd8b455b9a8c394e807199e41735ad78d71" }
 backend = "npm:knip"
 specifiers = ["latest"]
 
@@ -1166,7 +1166,7 @@ url = "https://github.com/BurntSushi/ripgrep/releases/download/16.0.0/ripgrep-16
 url_api = "https://api.github.com/repos/BurntSushi/ripgrep/releases/assets/780739355"
 
 [[tools.ruby]]
-version = "4.0.10"
+version = "4.1.0"
 backend = "core:ruby"
 specifiers = ["latest"]
 
@@ -1177,13 +1177,13 @@ ruby_build_repo = "https://github.com/rbenv/ruby-build.git"
 ruby_install = "false"
 
 [tools.ruby."platforms.macos-arm64"]
-checksum = "sha256:e25646145e6502c64a6c95531e2e04ad0e75b0a1aa0efa444ba741a7601b0dab"
-url = "https://github.com/jdx/ruby/releases/download/4.0.10-2/ruby-4.0.10.macos.tar.gz"
+checksum = "sha256:cc97a9d4480ab3237ec9d490ea013fe90a1ad58c44992d653356b5362a202e19"
+url = "https://github.com/jdx/ruby/releases/download/4.1.0-1/ruby-4.1.0.macos.tar.gz"
 provenance = "github-attestations"
 
 [tools.ruby."platforms.macos-x64"]
-checksum = "sha256:b53eef3371fa5d3e3b74340edcd015f06d5d8853968d4e539a5264fce41ed9f1"
-url = "https://cache.ruby-lang.org/pub/ruby/4.0/ruby-4.0.10.tar.gz"
+checksum = "sha256:26d71377347b7d8c608b562684ebdcd052737586da1b0891c4766ec65a6be2d3"
+url = "https://cache.ruby-lang.org/pub/ruby/4.1/ruby-4.1.0.tar.gz"
 
 [[tools.shellcheck]]
 version = "0.12.0"
