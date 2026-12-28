@@ -3,7 +3,7 @@
 lockfile_version = 5
 
 [[tools."http:src"]]
-version = "820628c48c16c50fa81dee3a8cef8bb0ed3cb4d0"
+version = "a998b2a7fafb4b6a856ff1e2c8d0f82a163e8287"
 backend = "http:src"
 specifiers = ["latest"]
 
@@ -11,23 +11,23 @@ specifiers = ["latest"]
 format = "raw"
 
 [tools."http:src"."platforms.linux-x64"]
-checksum = "sha256:4166634029a72da19d4b44c22729a86d15642e054d574cf30bdbcb6ae0120b32"
+checksum = "sha256:d60c41afd9b5c353a873c58ba37eea0765b87c35f0d1ecb5b26ac774c4dc8ad8"
 url = "https://source.tanstack.com/cli/src-main.mjs"
 
 [tools."http:src"."platforms.macos-arm64"]
-checksum = "sha256:4166634029a72da19d4b44c22729a86d15642e054d574cf30bdbcb6ae0120b32"
+checksum = "sha256:d60c41afd9b5c353a873c58ba37eea0765b87c35f0d1ecb5b26ac774c4dc8ad8"
 url = "https://source.tanstack.com/cli/src-main.mjs"
 
 [tools."http:src"."platforms.macos-x64"]
-checksum = "sha256:4166634029a72da19d4b44c22729a86d15642e054d574cf30bdbcb6ae0120b32"
+checksum = "sha256:d60c41afd9b5c353a873c58ba37eea0765b87c35f0d1ecb5b26ac774c4dc8ad8"
 url = "https://source.tanstack.com/cli/src-main.mjs"
 
 [tools."http:src"."platforms.windows-x64"]
-checksum = "sha256:4166634029a72da19d4b44c22729a86d15642e054d574cf30bdbcb6ae0120b32"
+checksum = "sha256:d60c41afd9b5c353a873c58ba37eea0765b87c35f0d1ecb5b26ac774c4dc8ad8"
 url = "https://source.tanstack.com/cli/src-main.mjs"
 
 [[tools."http:src-entry"]]
-version = "820628c48c16c50fa81dee3a8cef8bb0ed3cb4d0"
+version = "a998b2a7fafb4b6a856ff1e2c8d0f82a163e8287"
 backend = "http:src-entry"
 specifiers = ["latest"]
 
@@ -51,7 +51,7 @@ checksum = "sha256:a79d456d6f2aca56ed14582f3cec5f11253b4abd351ccdebb0fd9975b90c7
 url = "https://source.tanstack.com/cli/src-entry.mjs"
 
 [[tools."http:src-jq"]]
-version = "820628c48c16c50fa81dee3a8cef8bb0ed3cb4d0"
+version = "a998b2a7fafb4b6a856ff1e2c8d0f82a163e8287"
 backend = "http:src-jq"
 specifiers = ["latest"]
 
@@ -75,7 +75,7 @@ checksum = "sha256:18d8a3955d212fedd5065e38051397e3041bffc55de09f83aea0ae9da8cb4
 url = "https://source.tanstack.com/cli/jq.wasm"
 
 [[tools."http:src-release"]]
-version = "820628c48c16c50fa81dee3a8cef8bb0ed3cb4d0"
+version = "a998b2a7fafb4b6a856ff1e2c8d0f82a163e8287"
 backend = "http:src-release"
 specifiers = ["latest"]
 
@@ -83,17 +83,17 @@ specifiers = ["latest"]
 format = "raw"
 
 [tools."http:src-release"."platforms.linux-x64"]
-checksum = "sha256:91ea212e014056401b4e63bf5fe0e23d47cb8edbbf66dc61727869c7fca28c61"
+checksum = "sha256:625fb50dbfc3b36d0104fa54e40ee0f398f3df32043e4b5716ab0c0e98cf8641"
 url = "https://source.tanstack.com/cli/release.json"
 
 [tools."http:src-release"."platforms.macos-arm64"]
-checksum = "sha256:91ea212e014056401b4e63bf5fe0e23d47cb8edbbf66dc61727869c7fca28c61"
+checksum = "sha256:625fb50dbfc3b36d0104fa54e40ee0f398f3df32043e4b5716ab0c0e98cf8641"
 url = "https://source.tanstack.com/cli/release.json"
 
 [tools."http:src-release"."platforms.macos-x64"]
-checksum = "sha256:91ea212e014056401b4e63bf5fe0e23d47cb8edbbf66dc61727869c7fca28c61"
+checksum = "sha256:625fb50dbfc3b36d0104fa54e40ee0f398f3df32043e4b5716ab0c0e98cf8641"
 url = "https://source.tanstack.com/cli/release.json"
 
 [tools."http:src-release"."platforms.windows-x64"]
-checksum = "sha256:91ea212e014056401b4e63bf5fe0e23d47cb8edbbf66dc61727869c7fca28c61"
+checksum = "sha256:625fb50dbfc3b36d0104fa54e40ee0f398f3df32043e4b5716ab0c0e98cf8641"
 url = "https://source.tanstack.com/cli/release.json"
