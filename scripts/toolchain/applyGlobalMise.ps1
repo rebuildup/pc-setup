@@ -70,16 +70,6 @@ Assert-MiseConfigOverwritable -Path $TargetConfig -ManagedMarker $ManagedMarker 
 $AubeConfig = Get-AubeConfigPath
 $AubeConfigDir = Split-Path -Parent $AubeConfig
 
-$existingSource = Get-Command src -ErrorAction SilentlyContinue
-if ($existingSource) {
-    $miseData = if ($env:MISE_DATA_DIR) { $env:MISE_DATA_DIR } else { Join-Path $env:LOCALAPPDATA 'mise' }
-    $shim = [IO.Path]::GetFullPath((Join-Path $miseData 'shims/src.exe'))
-    $managedSource = & mise -C $HOME which src 2>$null
-    if ($existingSource.CommandType -ne 'Application' -or $LASTEXITCODE -ne 0 -or $managedSource -notmatch '[\\/]installs[\\/]http-src[\\/]' -or
-        ([IO.Path]::GetFullPath($existingSource.Source) -notin @([IO.Path]::GetFullPath($managedSource), $shim))) {
-        throw "src already exists outside managed Source, preserving $($existingSource.Source)"
-    }
-}
 $targetContent = ConvertTo-WindowsMiseConfig -Text ([System.IO.File]::ReadAllText($SourceConfig))
 
 # The managed marker only proves who wrote the file first. Local edits made
@@ -289,14 +279,7 @@ if ($aubeLinkerChanged) {
     }
 }
 
-if ($hasCommittedLock) {
-    & mise -C $HOME exec -- node (Join-Path $PSScriptRoot 'forge/sourceCli.mjs')
-    if ($LASTEXITCODE -ne 0) { throw 'Source signature or installation failed' }
-    & mise -C $HOME reshim
-    if ($LASTEXITCODE -ne 0) { throw 'Source reshim failed' }
-} else {
-    Write-Warning 'Source requires the committed global lock, skipping launcher setup'
-}
+Write-Host 'Source CLI is optional and was not applied. See ADR-0040.'
 Write-Host 'Machine-global mise tools are installed.'
 Write-Host 'Native Windows dotfiles linking is applied by platforms/windows-11/converge.ps1 via dotfiles script/link.ps1.'
 

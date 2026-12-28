@@ -153,7 +153,6 @@ commands=(
   claude
   opencode
   rex
-  src
   devin
   grok
   res

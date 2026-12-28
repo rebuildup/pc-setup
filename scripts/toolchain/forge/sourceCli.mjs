@@ -1,46 +1,150 @@
-// Complete mise's raw HTTP install with the other two vendor-signed files.
-import { createHash, createPublicKey, verify } from 'node:crypto'
-import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { basename, join } from 'node:path'
+// The signed Source distribution is independent of machine-global mise.
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { createHash, createPublicKey, randomUUID, verify } from 'node:crypto'
+import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { basename, delimiter, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const read = name => JSON.parse(readFileSync(new URL(name, import.meta.url), 'utf8'))
+const local = join(homedir(), '.local')
+const root = join(local, 'share', 'pc-setup', 'source')
+const active = join(root, 'active.mjs')
+const windows = process.platform === 'win32'
+const launcher = join(local, 'bin', windows ? 'src.cmd' : 'src')
+const content = windows ? '@node "%~dp0..\\share\\pc-setup\\source\\active.mjs" %*\r\n' :
+  '#!/bin/sh\nexec node "$HOME/.local/share/pc-setup/source/active.mjs" "$@"\n'
+const config = fileURLToPath(new URL('config.toml', import.meta.url))
+const lock = fileURLToPath(new URL('mise.lock', import.meta.url))
 const digest = bytes => createHash('sha256').update(bytes).digest('hex')
 const decode = part => JSON.parse(Buffer.from(part, 'base64url').toString())
-const key = read('sourceKey.json')
-const where = tool => execFileSync('mise', ['where', tool], {encoding:'utf8'}).trim()
-const release = where('http:src-release')
-const {manifest, signature} = JSON.parse(readFileSync(join(release, 'release.json'), 'utf8'))
-const parts = signature.split('.')
-assert.equal(parts.length, 3)
-const [header, payload, signed] = parts
-assert.equal(decode(header).kid, key.kid)
-assert.equal(decode(header).alg, 'RS256')
-assert(verify('sha256', Buffer.from(header + '.' + payload),
-  createPublicKey({key: {...key, kty:'RSA'}, format:'jwk'}), Buffer.from(signed, 'base64url')))
-assert.equal(decode(payload).aud, 'source-cli-release:' + digest(manifest))
-const {commit, files} = JSON.parse(manifest)
-assert.equal(commit, decode(payload).sha)
-assert.equal(decode(payload)['repository'], 'TanStack/source')
-assert.equal(basename(release), commit)
-const directory = where('http:src')
-assert.equal(basename(directory), commit)
-const data = name => join(directory, name)
-assert.equal(digest(readFileSync(data('src-main.mjs'))), files['src-main.mjs'])
-for (const [tool, remote, local] of [['http:src-jq','jq.wasm','jq.wasm'], ['http:src-entry','src-entry.mjs','src.mjs']]) {
-  const location = where(tool)
-  assert.equal(basename(location), commit)
-  const bytes = readFileSync(join(location, remote))
-  assert.equal(digest(bytes), files[remote], remote)
-  const target = data(local)
-  if (!existsSync(target)) writeFileSync(target, bytes, {flag:'wx'})
-  assert.equal(digest(readFileSync(target)), files[remote], local)
+const key = JSON.parse(readFileSync(new URL('sourceKey.json', import.meta.url)))
+const names = new Map([
+  ['http:src', 'src-main.mjs'], ['http:src-entry', 'src-entry.mjs'],
+  ['http:src-jq', 'jq.wasm'], ['http:src-release', 'release.json'],
+])
+
+function verifyRelease(commit, bundle, path) {
+  // mise skips already installed tools, so check cached bytes against the lock too.
+  const checks = [...readFileSync(path,'utf8').matchAll(/^checksum = "sha256:([a-f0-9]{64})"\r?\nurl = "[^"]+\/cli\/([^"]+)"\r?$/gm)]
+  for (const [name, bytes] of bundle) {
+    const hashes = checks.filter(match => match[2] === name).map(match => match[1])
+    assert(hashes.length === 4 && hashes.every(hash => hash === digest(bytes)), 'lock mismatch: ' + name)
+  }
+  const {manifest, signature} = JSON.parse(bundle.get('release.json'))
+  const parts = signature.split('.')
+  assert.equal(parts.length, 3)
+  const [header, payload, signed] = parts
+  assert.equal(decode(header).kid, key.kid)
+  assert.equal(decode(header).alg, 'RS256')
+  assert(verify('sha256', Buffer.from(header + '.' + payload),
+    createPublicKey({key: {...key, kty:'RSA'}, format:'jwk'}), Buffer.from(signed, 'base64url')))
+  const claims = decode(payload)
+  assert.equal(claims.aud, 'source-cli-release:' + digest(manifest))
+  assert.equal(claims.sha, commit)
+  assert.equal(claims['repository'], 'TanStack/source')
+  const release = JSON.parse(manifest)
+  assert.equal(release.commit, commit)
+  for (const [name, bytes] of bundle) {
+    if (name !== 'release.json') assert.equal(digest(bytes), release.files[name], name)
+  }
 }
-const windows = process.platform === 'win32'
-const launcher = data(windows ? 'src.cmd' : 'src')
-const content = windows ? '@node "%~dp0src.mjs" %*\r\n' :
-  '#!/bin/sh\nexec node "$(dirname "$0")/src.mjs" "$@"\n'
-if (!existsSync(launcher)) writeFileSync(launcher, content, {flag:'wx', mode:0o755})
-assert.equal(readFileSync(launcher,'utf8'), content)
-console.log('Verified TanStack Source ' + commit)
+
+function assertOwned() {
+  const paths = (process.env.PATH ?? '').split(delimiter)
+  const files = windows ? ['src.cmd','src.exe','src.bat','src.ps1','src.com'] : ['src']
+  for (const folder of paths) {
+    for (const name of files) {
+      const path = resolve(folder.replace(/^"|"$/g,''),name)
+      if (existsSync(path) && (windows ? path.toLowerCase() !== launcher.toLowerCase() : path !== launcher))
+        throw new Error('src already exists, preserving ' + path)
+    }
+  }
+  if (existsSync(launcher)) {
+    assert(lstatSync(launcher).isFile() && readFileSync(launcher,'utf8') === content, 'unmanaged src')
+  }
+  if (existsSync(active)) {
+    assert(lstatSync(active).isFile() && /^import '\.\/bundles\/[a-f0-9]{40}\/src\.mjs'\n$/.test(readFileSync(active,'utf8')), 'unmanaged active.mjs')
+  }
+}
+
+function mise(args, locked = true) {
+  const env = {...process.env, MISE_CONFIG_DIR:root, MISE_GLOBAL_CONFIG_FILE:join(root,'config.toml'),
+    MISE_GLOBAL_LOCK_FILE:join(root,'mise.lock'), MISE_DATA_DIR:join(root,'data'),
+    MISE_STATE_DIR:join(root,'state'), MISE_CACHE_DIR:join(root,'cache'), MISE_LOCKED:locked?'1':'0'}
+  return execFileSync('mise',args,{cwd:root,env,encoding:'utf8',stdio:['ignore','pipe','inherit']}).trim()
+}
+
+function pin(path) {
+  const text = readFileSync(path,'utf8')
+  const versions = [...text.matchAll(/^version = "([a-f0-9]{40})"\r?$/gm)].map(match => match[1])
+  assert(versions.length === names.size && new Set(versions).size === 1, 'mixed or missing Source pins')
+  return versions[0]
+}
+
+function acquire(refresh) {
+  mkdirSync(root,{recursive:true})
+  const staged = join(root,'mise.lock')
+  writeFileSync(join(root,'config.toml'),readFileSync(config))
+  writeFileSync(staged,readFileSync(lock))
+  if (refresh) mise(['lock','--global','--bump','--platform','linux-x64,macos-arm64,macos-x64,windows-x64'],false)
+  const commit = pin(staged)
+  mise(['install','--locked',...names.keys()])
+  const bundle = new Map()
+  for (const [tool,name] of names) {
+    const directory = mise(['where',tool])
+    assert.equal(basename(directory),commit,'wrong generation for ' + tool)
+    bundle.set(name,readFileSync(join(directory,name)))
+  }
+  verifyRelease(commit,bundle,staged)
+  return {commit,bundle}
+}
+
+const filename = name => name === 'src-entry.mjs' ? 'src.mjs' : name
+const pointer = commit => "import './bundles/" + commit + "/src.mjs'\n"
+function activate(commit,bundle) {
+  const directory = join(root,'bundles',commit)
+  mkdirSync(directory,{recursive:true})
+  for (const [name,bytes] of bundle) {
+    const path = join(directory,filename(name))
+    if (!existsSync(path)) writeFileSync(path,bytes,{flag:'wx'})
+    assert(lstatSync(path).isFile() && readFileSync(path).equals(bytes),'bundle mismatch: ' + name)
+  }
+  assertOwned()
+  mkdirSync(join(local,'bin'),{recursive:true})
+  if (!existsSync(launcher)) writeFileSync(launcher,content,{flag:'wx',mode:0o755})
+  const next = active + '.' + randomUUID()
+  writeFileSync(next,pointer(commit),{flag:'wx'})
+  renameSync(next,active)
+}
+
+function main(command) {
+  if (command === 'status') {
+    const commit = pin(lock)
+    assertOwned()
+    assert(existsSync(active) && existsSync(launcher),'not installed')
+    assert.equal(readFileSync(active,'utf8'),pointer(commit),'active generation differs from lock')
+    const bundle = new Map()
+    for (const name of names.values()) bundle.set(name,readFileSync(join(root,'bundles',commit,filename(name))))
+    verifyRelease(commit,bundle,lock)
+    console.log('Source VERIFIED',commit,launcher)
+    return
+  }
+  assert(command === 'apply' || command === 'resolve', 'usage: sourceCli.mjs apply | status | resolve')
+  if (command === 'apply') assertOwned()
+  const {commit,bundle} = acquire(command === 'resolve')
+  if (command === 'resolve') {
+    writeFileSync(lock,readFileSync(join(root,'mise.lock')))
+    console.log('Source RESOLVED for review, not activated',commit)
+    return
+  }
+  activate(commit,bundle)
+  console.log('Source APPLIED',commit,launcher)
+}
+
+try {
+  main(process.argv[2])
+} catch (error) {
+  console.error('Source FAILED:',error.message)
+  process.exitCode = 1
+}
