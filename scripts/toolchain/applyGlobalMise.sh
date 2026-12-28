@@ -25,6 +25,20 @@ if [[ ! -f "$source_config" ]]; then
   exit 1
 fi
 
+# Reject unrelated names before mise can create a shim.
+if current_src="$(command -v src)"; then
+  wrapper="$HOME/.local/state/pc-setup/nix-user-baseline/bin/src"
+  managed_src=""
+  shim="${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}/shims/src"
+  if [[ -x "$wrapper" && "$current_src" -ef "$wrapper" && "$(readlink -f "$wrapper")" == /nix/store/* ]]; then
+    printf 'ok      existing NixOS user baseline wrapper\n'
+  elif ! managed_src="$(mise -C "$HOME" which src 2>/dev/null)" ||
+    [[ "$managed_src" != */installs/http-src/*/src ||
+    ( "$current_src" != "$managed_src" && "$current_src" != "$shim" ) ]]; then
+    printf 'src already exists outside managed Source, preserving %s\n' "$current_src" >&2
+    exit 1
+  fi
+fi
 mkdir -p "$(dirname "$target_config")"
 
 # The machine-global config is a *copy* of the repository's config, not a
@@ -281,6 +295,13 @@ fi
 last_status=1
 for ((attempt = 1; attempt <= install_attempts; attempt++)); do
   if mise -C "$HOME" "${install_args[@]}"; then
+    # Never publish a launcher for an unlocked bootstrap resolution.
+    if [[ -f "$source_lock" ]]; then
+      mise -C "$HOME" exec -- node "$repo_root/scripts/toolchain/forge/sourceCli.mjs"
+      mise -C "$HOME" reshim
+    else
+      printf 'Source requires the committed global lock, skipping launcher setup\n' >&2
+    fi
     exit 0
   else
     last_status=$?

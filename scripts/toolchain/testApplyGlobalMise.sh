@@ -264,3 +264,15 @@ fi
 printf 'ok      the non-WSL apply writes no miserc\n'
 
 printf 'ok      machine-global mise apply rules verified\n'
+
+# A different manager can use the very same shims/src suffix.
+mkdir -p "$fake_bin/shims"
+export PATH="$fake_bin/shims:$PATH"
+printf '#!/bin/sh\nexit 77\n' > "$fake_bin/shims/src"
+chmod +x "$fake_bin/shims/src"
+if "$apply_script" > "$root/collision.log" 2>&1; then
+  printf 'expected an explicit src collision failure\n' >&2
+  exit 1
+fi
+grep -Fq 'src already exists' "$root/collision.log"
+grep -Fq 'exit 77' "$fake_bin/shims/src"

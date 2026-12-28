@@ -132,6 +132,7 @@
         "claude"
         "codex"
         "opencode"
+        "src"
         "devin"
         "grok"
         "wt"

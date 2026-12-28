@@ -40,5 +40,6 @@
 | [ADR-0037](./adr/ADR-0037.md) | Accepted | Windows agent 実行経路の process mitigation と dotfiles 互換契約 |
 | [ADR-0038](./adr/ADR-0038.md) | Accepted | dotfiles converge は配備 checkout の ref を検証し、切り替えない |
 | [ADR-0039](./adr/ADR-0039.md) | Accepted | GitHub-only source of truth への移行 — Orca / Linear integration artifact を撤去する |
+| [ADR-0040](./adr/ADR-0040.md) | Proposed | TanStack Source CLI の署名付き mise 配備 |
 
 新しい ADR は `ADR-NNNN.md` の連番で追加します。既存 decision を置換する場合は旧 ADR の status と `Superseded by` も更新します。
