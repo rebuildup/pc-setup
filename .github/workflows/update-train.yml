@@ -47,6 +47,14 @@ jobs:
 
           "$mise" lock --global --bump --platform "$LOCK_PLATFORMS" --json > "$RUNNER_TEMP/mise-update.json"
 
+          # Authenticate the resolved Source bundle before publishing its lock.
+          (
+            export PATH="$HOME/.local/bin:$PATH" MISE_LOCKED=1
+            cd "$HOME"
+            "$mise" install --locked http:src http:src-entry http:src-jq http:src-release
+            node "$GITHUB_WORKSPACE/scripts/toolchain/forge/sourceCli.mjs"
+          )
+
           if ! git diff --quiet -- .mise.global.toml; then
             echo "update train modified desired policy; refusing generated-state adoption" >&2
             git diff -- .mise.global.toml >&2

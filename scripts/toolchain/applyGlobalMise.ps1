@@ -73,8 +73,8 @@ $AubeConfigDir = Split-Path -Parent $AubeConfig
 $existingSource = Get-Command src -ErrorAction SilentlyContinue
 if ($existingSource) {
     $managedSource = & mise -C $HOME which src 2>$null
-    if ($LASTEXITCODE -ne 0 -or $managedSource -notmatch '[\\/]installs[\\/]http-src[\\/]' -or
-        ($existingSource.Source -ne $managedSource -and $existingSource.Source -notmatch '[\\/]shims[\\/]src.exe$')) {
+    if ($existingSource.CommandType -ne 'Application' -or $LASTEXITCODE -ne 0 -or $managedSource -notmatch '[\\/]installs[\\/]http-src[\\/]' -or
+        (([IO.Path]::GetFullPath($existingSource.Source) -ne [IO.Path]::GetFullPath($managedSource)) -and $existingSource.Source -notmatch '[\\/]shims[\\/]src.exe$')) {
         throw "src already exists outside managed Source, preserving $($existingSource.Source)"
     }
 }
