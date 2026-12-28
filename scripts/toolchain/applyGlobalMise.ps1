@@ -72,9 +72,11 @@ $AubeConfigDir = Split-Path -Parent $AubeConfig
 
 $existingSource = Get-Command src -ErrorAction SilentlyContinue
 if ($existingSource) {
+    $miseData = if ($env:MISE_DATA_DIR) { $env:MISE_DATA_DIR } else { Join-Path $env:LOCALAPPDATA 'mise' }
+    $shim = [IO.Path]::GetFullPath((Join-Path $miseData 'shims/src.exe'))
     $managedSource = & mise -C $HOME which src 2>$null
     if ($existingSource.CommandType -ne 'Application' -or $LASTEXITCODE -ne 0 -or $managedSource -notmatch '[\\/]installs[\\/]http-src[\\/]' -or
-        (([IO.Path]::GetFullPath($existingSource.Source) -ne [IO.Path]::GetFullPath($managedSource)) -and $existingSource.Source -notmatch '[\\/]shims[\\/]src.exe$')) {
+        ([IO.Path]::GetFullPath($existingSource.Source) -notin @([IO.Path]::GetFullPath($managedSource), $shim))) {
         throw "src already exists outside managed Source, preserving $($existingSource.Source)"
     }
 }
@@ -286,10 +288,14 @@ if ($aubeLinkerChanged) {
     }
 }
 
-& mise -C $HOME exec -- node (Join-Path $PSScriptRoot 'forge/sourceCli.mjs')
-if ($LASTEXITCODE -ne 0) { throw 'Source signature or installation failed' }
-& mise -C $HOME reshim
-if ($LASTEXITCODE -ne 0) { throw 'Source reshim failed' }
+if (Test-Path -LiteralPath $TargetLock) {
+    & mise -C $HOME exec -- node (Join-Path $PSScriptRoot 'forge/sourceCli.mjs')
+    if ($LASTEXITCODE -ne 0) { throw 'Source signature or installation failed' }
+    & mise -C $HOME reshim
+    if ($LASTEXITCODE -ne 0) { throw 'Source reshim failed' }
+} else {
+    Write-Warning 'Source requires the committed global lock, skipping launcher setup'
+}
 Write-Host 'Machine-global mise tools are installed.'
 Write-Host 'Native Windows dotfiles linking is applied by platforms/windows-11/converge.ps1 via dotfiles script/link.ps1.'
 

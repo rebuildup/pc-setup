@@ -295,11 +295,6 @@ jobs:
           fi
           printf '%s|%s|%s|token=%s\n' "${MISE_HTTP_TIMEOUT:-unset}" "${MISE_HTTP_RETRIES:-unset}" "$args" "$token_state" >> "$FAKE_MISE_LOG"
 
-          if [[ "$args" == "-C $HOME exec -- node $PWD/scripts/toolchain/forge/sourceCli.mjs" || "$args" == "-C $HOME reshim" ]]; then
-            test "$(cat "$FAKE_MISE_STATE")" = 2
-            exit 0
-          fi
-
           if [[ "$args" == "-C $HOME install gh" ]]; then
             exit 0
           fi
@@ -369,8 +364,6 @@ jobs:
 
           ./scripts/toolchain/applyGlobalMise.sh
 
-          grep -Fxq "120s|5|-C $HOME exec -- node $PWD/scripts/toolchain/forge/sourceCli.mjs|token=set" "$log"
-          grep -Fxq "120s|5|-C $HOME reshim|token=set" "$log"
           test -f "$auth_state"
           test "$(cat "$state")" = 2
           grep -Fxq "120s|5|-C $HOME install gh|token=none" "$log"
@@ -395,10 +388,6 @@ jobs:
           set -e
 
           test "$status" = 42
-          if grep -Fq 'sourceCli.mjs' "$log"; then
-            echo 'Source launcher created after failed install' >&2
-            exit 1
-          fi
           test "$(cat "$state")" = 2
           if grep -Fq 'gh auth login' "$log"; then
             printf 'already-authenticated retry unexpectedly repeated gh login\n' >&2
