@@ -264,3 +264,16 @@ fi
 printf 'ok      the non-WSL apply writes no miserc\n'
 
 printf 'ok      machine-global mise apply rules verified\n'
+
+# A different manager can use the very same shims/src suffix.
+mkdir -p "$fake_bin/shims"
+export PATH="$fake_bin/shims:$PATH"
+printf '#!/bin/sh\nexit 77\n' > "$fake_bin/shims/src"
+chmod +x "$fake_bin/shims/src"
+"$apply_script" > "$root/collision.log" 2>&1
+grep -Fq 'Source CLI is optional and was not applied' "$root/collision.log"
+grep -Fq 'exit 77' "$fake_bin/shims/src"
+if grep -Eq 'http:src|source.tanstack.com|sourceCli.mjs' "$source_config" "$source_lock" "$FAKE_MISE_LOG"; then
+  printf 'Source must not be a global installation dependency\n' >&2
+  exit 1
+fi

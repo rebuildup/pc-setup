@@ -485,3 +485,7 @@ nix --extra-experimental-features 'nix-command flakes' \
 このFlake appがNix bootstrap toolchain、`mise.global.toml` portable CLI baseline、dotfiles bootstrapを順に担当します。OS/build依存はNixへ、cross-platformな常用CLIは `mise.global.toml` へ追加し、次回からこの1コマンドで自動的に利用可能にします。
 
 恒久的な package install に `nix-env` は使いません。
+
+## TanStack Source
+
+必要な場合だけ共通 global apply の後に `node scripts/toolchain/forge/sourceCli.mjs apply` を実行する。[署名・更新・復旧と任意の認証手順](../../docs/adr/ADR-0040.md)を参照。

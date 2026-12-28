@@ -281,6 +281,7 @@ fi
 last_status=1
 for ((attempt = 1; attempt <= install_attempts; attempt++)); do
   if mise -C "$HOME" "${install_args[@]}"; then
+    printf 'Source CLI is optional and was not applied. See ADR-0040.\n'
     exit 0
   else
     last_status=$?

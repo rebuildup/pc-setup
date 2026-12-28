@@ -410,3 +410,7 @@ ADR-0015 / #150 は Rust と Cargo の home を `%LOCALAPPDATA%\mise\{rustup,car
 バックアップは `%USERPROFILE%\.local\state\pc-setup\legacy-rust-<timestamp>\` に置く。復旧はその `.rustup` / `.cargo` を `%USERPROFILE%` へ `robocopy /E` で戻し、必要なら `.cargo\bin` を User PATH へ戻す。
 
 `verify.ps1` は旧 home が再び現れた場合に WARN で報告する (FAIL にはしない。別 machine で意図的に残す判断を妨げないため)。
+
+## TanStack Source
+
+必要な場合だけ共通 global apply の後に `node scripts/toolchain/forge/sourceCli.mjs apply` を実行する。[署名・更新・復旧と任意の認証手順](../../docs/adr/ADR-0040.md)を参照。

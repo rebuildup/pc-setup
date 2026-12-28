@@ -125,7 +125,8 @@ foreach ($pruned in (Remove-StaleMiseConfigBackups -Path $TargetConfig -Keep 5))
     Write-Host "pruned  $pruned"
 }
 
-if (Test-Path -LiteralPath $SourceLock) {
+$hasCommittedLock = Test-Path -LiteralPath $SourceLock -PathType Leaf
+if ($hasCommittedLock) {
     # Copy atomically for the same reason the config is written atomically: a
     # truncated lock breaks `mise install --locked` for every tool it covers.
     Copy-MiseFileAtomic -Source $SourceLock -Destination $TargetLock
@@ -162,7 +163,7 @@ elseif (Test-Path -LiteralPath $TargetLock) {
 # it for the same reason. Only applied when a lock was actually synced, because
 # a machine with no committed lock has to be allowed to create one.
 $previousMiseLocked = $env:MISE_LOCKED
-if (Test-Path -LiteralPath $TargetLock) {
+if ($hasCommittedLock) {
     $env:MISE_LOCKED = '1'
 }
 
@@ -222,7 +223,7 @@ $previousPreference = $ErrorActionPreference
 $ErrorActionPreference = 'Continue'
 try {
     $installArgs = @('install')
-    if (Test-Path -LiteralPath $TargetLock) {
+    if ($hasCommittedLock) {
         $installArgs += '--locked'
         Write-Host 'ok      using committed mise global lock'
     }
@@ -261,7 +262,7 @@ if ($aubeLinkerChanged) {
             if ($LASTEXITCODE -ne 0 -or -not $installedPath) { continue }
 
             $reinstallArgs = @('install')
-            if (Test-Path -LiteralPath $TargetLock) { $reinstallArgs += '--locked' }
+            if ($hasCommittedLock) { $reinstallArgs += '--locked' }
             $reinstallArgs += @('--force', $npmKey)
 
             & mise @reinstallArgs
@@ -278,6 +279,7 @@ if ($aubeLinkerChanged) {
     }
 }
 
+Write-Host 'Source CLI is optional and was not applied. See ADR-0040.'
 Write-Host 'Machine-global mise tools are installed.'
 Write-Host 'Native Windows dotfiles linking is applied by platforms/windows-11/converge.ps1 via dotfiles script/link.ps1.'
 
