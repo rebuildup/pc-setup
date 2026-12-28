@@ -255,3 +255,7 @@ observe+action route の再現可能な認定 check として `platforms/macos/c
 `verify.sh` は Onishi LaunchDaemon の確認に `sudo launchctl print` を使う。`install-keyboard.sh` が `/etc/sudoers.d/pc-setup-verify` へ完全一致の NOPASSWD エントリを配置するため、converge LaunchAgent の非対話実行でもパスワードなしで完走する(ADR-0024)。sudoers エントリがない環境では手動実行時のパスワードプロンプトが必要。
 
 GUI application inventoryは実機利用に応じて `plans` から段階的に昇格する。platformがActiveであることはcandidate GUI一覧をすべて採用したことを意味しない。
+
+## TanStack Source
+
+共通 global apply と [署名確認・任意の認証手順](../../docs/adr/ADR-0040.md) を使用する。ログインは検証の前提に含めない。

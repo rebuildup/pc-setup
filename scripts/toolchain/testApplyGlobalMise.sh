@@ -264,3 +264,13 @@ fi
 printf 'ok      the non-WSL apply writes no miserc\n'
 
 printf 'ok      machine-global mise apply rules verified\n'
+
+# An existing unrelated executable must survive even a repeat apply.
+printf '#!/bin/sh\nexit 77\n' > "$fake_bin/src"
+chmod +x "$fake_bin/src"
+if "$apply_script" > "$root/collision.log" 2>&1; then
+  printf 'expected an explicit src collision failure\n' >&2
+  exit 1
+fi
+grep -Fq 'src already exists' "$root/collision.log"
+grep -Fq 'exit 77' "$fake_bin/src"

@@ -184,3 +184,7 @@ WSL NAT では、Windows の localhost 転送を利用できる。別端末か�
 停止中の WSL への接続は失敗させ、別インスタンスへ転送しない。
 
 根拠: [Microsoft WSL networking](https://learn.microsoft.com/en-us/windows/wsl/networking)。
+
+## TanStack Source
+
+共通 global apply と [署名確認・任意の認証手順](../../docs/adr/ADR-0040.md) を使用する。ログインは検証の前提に含めない。

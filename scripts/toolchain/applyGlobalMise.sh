@@ -25,6 +25,18 @@ if [[ ! -f "$source_config" ]]; then
   exit 1
 fi
 
+# Reject unrelated names before mise can create a shim.
+if command -v src >/dev/null 2>&1; then
+  case "$(command -v src)" in
+    */installs/http-src/*/src | */shims/src)
+      mise -C "$HOME" which src | grep -q '/installs/http-src/' || exit 1
+      ;;
+    *)
+      printf 'src already exists outside managed Source, preserving %s\n' "$(command -v src)" >&2
+      exit 1
+      ;;
+  esac
+fi
 mkdir -p "$(dirname "$target_config")"
 
 # The machine-global config is a *copy* of the repository's config, not a
@@ -281,6 +293,8 @@ fi
 last_status=1
 for ((attempt = 1; attempt <= install_attempts; attempt++)); do
   if mise -C "$HOME" "${install_args[@]}"; then
+    mise -C "$HOME" exec -- node "$repo_root/scripts/toolchain/forge/sourceCli.mjs"
+    mise -C "$HOME" reshim
     exit 0
   else
     last_status=$?

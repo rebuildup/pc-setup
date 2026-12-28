@@ -22,6 +22,10 @@ bun = "latest"
 pnpm = "latest"
 
 gh = "latest"
+# Signed Source CLI bundle, see ADR-0040.
+"http:src" = { version = "820628c48c16c50fa81dee3a8cef8bb0ed3cb4d0", url = "https://source.tanstack.com/cli/src-main.mjs", format = "raw" }
+"http:src-entry" = { version = "820628c48c16c50fa81dee3a8cef8bb0ed3cb4d0", url = "https://source.tanstack.com/cli/src-entry.mjs", format = "raw" }
+"http:src-jq" = { version = "820628c48c16c50fa81dee3a8cef8bb0ed3cb4d0", url = "https://source.tanstack.com/cli/jq.wasm", format = "raw" }
 infisical = "latest"
 claude = "latest"
 codex = "latest"
