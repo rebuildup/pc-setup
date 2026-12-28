@@ -85,7 +85,6 @@ commands=(
   claude
   codex
   opencode
-  src
   devin
   grok
   res

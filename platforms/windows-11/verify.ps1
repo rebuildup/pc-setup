@@ -559,7 +559,7 @@ Write-Host "`nCommand capabilities"
 foreach ($commandName in @(
     'git','gh','infisical','pwsh','code','node','python','pnpm','bun',
     'rg','fd','fzf','jq','bat','gdu','shellcheck','nvim',
-    'claude','codex','opencode','src','devin','grok','wt','herdr',
+    'claude','codex','opencode','devin','grok','wt','herdr',
     'ocr','dotnet'
 )) { Test-CommandPresent -Name $commandName }
 

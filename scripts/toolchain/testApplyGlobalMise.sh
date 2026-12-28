@@ -270,9 +270,10 @@ mkdir -p "$fake_bin/shims"
 export PATH="$fake_bin/shims:$PATH"
 printf '#!/bin/sh\nexit 77\n' > "$fake_bin/shims/src"
 chmod +x "$fake_bin/shims/src"
-if "$apply_script" > "$root/collision.log" 2>&1; then
-  printf 'expected an explicit src collision failure\n' >&2
+"$apply_script" > "$root/collision.log" 2>&1
+grep -Fq 'Source CLI is optional and was not applied' "$root/collision.log"
+grep -Fq 'exit 77' "$fake_bin/shims/src"
+if grep -Eq 'http:src|source.tanstack.com|sourceCli.mjs' "$source_config" "$source_lock" "$FAKE_MISE_LOG"; then
+  printf 'Source must not be a global installation dependency\n' >&2
   exit 1
 fi
-grep -Fq 'src already exists' "$root/collision.log"
-grep -Fq 'exit 77' "$fake_bin/shims/src"
