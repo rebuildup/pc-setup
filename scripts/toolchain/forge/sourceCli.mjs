@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash, createPublicKey, randomUUID, verify } from 'node:crypto'
-import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, delimiter, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -24,9 +24,9 @@ const names = new Map([
   ['http:src-jq', 'jq.wasm'], ['http:src-release', 'release.json'],
 ])
 
-function verifyRelease(commit, bundle, path) {
+function verifyRelease(commit, bundle, snapshot) {
   // mise skips already installed tools, so check cached bytes against the lock too.
-  const checks = [...readFileSync(path,'utf8').matchAll(/^checksum = "sha256:([a-f0-9]{64})"\r?\nurl = "[^"]+\/cli\/([^"]+)"\r?$/gm)]
+  const checks = [...snapshot.toString().matchAll(/^checksum = "sha256:([a-f0-9]{64})"\r?\nurl = "[^"]+\/cli\/([^"]+)"\r?$/gm)]
   for (const [name, bytes] of bundle) {
     const hashes = checks.filter(match => match[2] === name).map(match => match[1])
     assert(hashes.length === 4 && hashes.every(hash => hash === digest(bytes)), 'lock mismatch: ' + name)
@@ -68,15 +68,15 @@ function assertOwned() {
   }
 }
 
-function mise(args, locked = true) {
-  const env = {...process.env, MISE_CONFIG_DIR:root, MISE_GLOBAL_CONFIG_FILE:join(root,'config.toml'),
-    MISE_GLOBAL_LOCK_FILE:join(root,'mise.lock'), MISE_DATA_DIR:join(root,'data'),
+function mise(stage,args, locked = true) {
+  const env = {...process.env, MISE_CONFIG_DIR:stage, MISE_GLOBAL_CONFIG_FILE:join(stage,'config.toml'),
+    MISE_GLOBAL_LOCK_FILE:join(stage,'mise.lock'), MISE_DATA_DIR:join(root,'data'),
     MISE_STATE_DIR:join(root,'state'), MISE_CACHE_DIR:join(root,'cache'), MISE_LOCKED:locked?'1':'0'}
-  return execFileSync('mise',args,{cwd:root,env,encoding:'utf8',stdio:['ignore','pipe','inherit']}).trim()
+  return execFileSync('mise',args,{cwd:stage,env,encoding:'utf8',stdio:['ignore','pipe','inherit']}).trim()
 }
 
-function pin(path) {
-  const text = readFileSync(path,'utf8')
+function pin(snapshot) {
+  const text = snapshot.toString()
   const versions = [...text.matchAll(/^version = "([a-f0-9]{40})"\r?$/gm)].map(match => match[1])
   assert(versions.length === names.size && new Set(versions).size === 1, 'mixed or missing Source pins')
   return versions[0]
@@ -84,20 +84,30 @@ function pin(path) {
 
 function acquire(refresh) {
   mkdirSync(root,{recursive:true})
-  const staged = join(root,'mise.lock')
-  writeFileSync(join(root,'config.toml'),readFileSync(config))
+  const stage = mkdtempSync(join(root,'run-'))
+  try {
+    return collect(stage,refresh)
+  } finally {
+    rmSync(stage,{recursive:true,force:true})
+  }
+}
+
+function collect(stage,refresh) {
+  const staged = join(stage,'mise.lock')
+  writeFileSync(join(stage,'config.toml'),readFileSync(config))
   writeFileSync(staged,readFileSync(lock))
-  if (refresh) mise(['lock','--global','--bump','--platform','linux-x64,macos-arm64,macos-x64,windows-x64'],false)
-  const commit = pin(staged)
-  mise(['install','--locked',...names.keys()])
+  if (refresh) mise(stage,['lock','--global','--bump','--platform','linux-x64,macos-arm64,macos-x64,windows-x64'],false)
+  const snapshot = readFileSync(staged)
+  const commit = pin(snapshot)
+  mise(stage,['install','--locked',...names.keys()])
   const bundle = new Map()
   for (const [tool,name] of names) {
-    const directory = mise(['where',tool])
+    const directory = mise(stage,['where',tool])
     assert.equal(basename(directory),commit,'wrong generation for ' + tool)
     bundle.set(name,readFileSync(join(directory,name)))
   }
-  verifyRelease(commit,bundle,staged)
-  return {commit,bundle}
+  verifyRelease(commit,bundle,snapshot)
+  return {commit,bundle,snapshot}
 }
 
 const filename = name => name === 'src-entry.mjs' ? 'src.mjs' : name
@@ -120,21 +130,24 @@ function activate(commit,bundle) {
 
 function main(command) {
   if (command === 'status') {
-    const commit = pin(lock)
+    const snapshot = readFileSync(lock)
+    const commit = pin(snapshot)
     assertOwned()
     assert(existsSync(active) && existsSync(launcher),'not installed')
     assert.equal(readFileSync(active,'utf8'),pointer(commit),'active generation differs from lock')
     const bundle = new Map()
     for (const name of names.values()) bundle.set(name,readFileSync(join(root,'bundles',commit,filename(name))))
-    verifyRelease(commit,bundle,lock)
+    verifyRelease(commit,bundle,snapshot)
     console.log('Source VERIFIED',commit,launcher)
     return
   }
   assert(command === 'apply' || command === 'resolve', 'usage: sourceCli.mjs apply | status | resolve')
   if (command === 'apply') assertOwned()
-  const {commit,bundle} = acquire(command === 'resolve')
+  const {commit,bundle,snapshot} = acquire(command === 'resolve')
   if (command === 'resolve') {
-    writeFileSync(lock,readFileSync(join(root,'mise.lock')))
+    const next = lock + '.' + randomUUID()
+    writeFileSync(next,snapshot,{flag:'wx'})
+    renameSync(next,lock)
     console.log('Source RESOLVED for review, not activated',commit)
     return
   }

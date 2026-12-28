@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { createHash, generateKeyPairSync, sign } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { delimiter, join, resolve } from 'node:path'
 import test from 'node:test'
@@ -58,10 +58,10 @@ test('isolated signed releases with real mise HTTP backend', async t => {
     !names.some(name => existsSync(join(folder,name)))).join(delimiter)
   const home = id => join(dir,id)
   const active = id => join(home(id),'.local/share/pc-setup/source/active.mjs')
-  async function run(id,command,failure) {
+  async function run(id,command,failure,script = entry) {
     const env = {...process.env, HOME:home(id), USERPROFILE:home(id), MISE_HTTP_RETRIES:'0', MISE_HTTP_TIMEOUT:'3s'}
     for (const key of Object.keys(env)) if (key.toLowerCase() === 'path') env[key] = path
-    const result = promisify(execFile)(process.execPath,[entry,command],{env,timeout:45000})
+    const result = promisify(execFile)(process.execPath,[script,command],{env,timeout:45000})
     if (failure) return assert.rejects(result, error => error.code === 1 && failure.test(error.stderr))
     return (await result).stdout
   }
@@ -94,8 +94,20 @@ test('isolated signed releases with real mise HTTP backend', async t => {
   assert.equal(readFileSync(foreign,'utf8'),'existing')
   pin(first,old)
   served = next
-  assert.match(await run('update','resolve'),new RegExp(second))
-  assert(!existsSync(active('update')))
+  // Two checkouts pin different generations but share the same user profile.
+  const checkout = join(dir,'checkout')
+  mkdirSync(checkout)
+  for (const file of ['config.toml','mise.lock','sourceCli.mjs','sourceKey.json']) {
+    copyFileSync(join(dir,file),join(checkout,file))
+  }
+  const [resolved,applied] = await Promise.all([
+    run('verified','resolve'),
+    run('verified','apply',null,join(checkout,'sourceCli.mjs')),
+  ])
+  assert.match(resolved,new RegExp(second))
+  assert.match(applied,new RegExp(first))
+  assert.match(readFileSync(join(dir,'mise.lock'),'utf8'),new RegExp(second))
+  assert.match(readFileSync(active('verified'),'utf8'),new RegExp(first))
   assert.match(await run('verified','apply'),new RegExp(second))
   await new Promise(done => server.close(done))
   await run('offline','apply',/connect|network/i)
