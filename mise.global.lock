@@ -66,33 +66,33 @@ url = "https://github.com/google-antigravity/antigravity-cli/releases/download/1
 url_api = "https://api.github.com/repos/google-antigravity/antigravity-cli/releases/assets/774858003"
 
 [[tools.agy]]
-version = "1.6.6"
+version = "1.6.7"
 backend = "aqua:google-antigravity/antigravity-cli"
 specifiers = ["latest"]
 
 [tools.agy."platforms.linux-x64"]
-checksum = "sha256:8a08c31c539213dea27050f72fc2cb040c22c98c7ad16a21d3c392b6fd76a163"
+checksum = "sha256:5b977614001ccb9463753b89073c78ad2a38cb1f28f411512f9f1764e8d7f597"
 checksum_source = "mise-versions"
-url = "https://github.com/google-antigravity/antigravity-cli/releases/download/1.6.6/agy_cli_linux_x64.tar.gz"
-url_api = "https://api.github.com/repos/google-antigravity/antigravity-cli/releases/assets/969529262"
+url = "https://github.com/google-antigravity/antigravity-cli/releases/download/1.6.7/agy_cli_linux_x64.tar.gz"
+url_api = "https://api.github.com/repos/google-antigravity/antigravity-cli/releases/assets/975642035"
 
 [tools.agy."platforms.macos-arm64"]
-checksum = "sha256:1fd3af21a26eea3b43843e65047cc7be3d8fe6b4abb937ee561184bcb1745c8a"
+checksum = "sha256:b73ec87ea168deea833c903494dfb0db6b5cbf8c0611f9525ccaabd604d801b8"
 checksum_source = "mise-versions"
-url = "https://github.com/google-antigravity/antigravity-cli/releases/download/1.6.6/agy_cli_mac_arm64.tar.gz"
-url_api = "https://api.github.com/repos/google-antigravity/antigravity-cli/releases/assets/969529250"
+url = "https://github.com/google-antigravity/antigravity-cli/releases/download/1.6.7/agy_cli_mac_arm64.tar.gz"
+url_api = "https://api.github.com/repos/google-antigravity/antigravity-cli/releases/assets/975642042"
 
 [tools.agy."platforms.macos-x64"]
-checksum = "sha256:8e247dba19afeb5a7e2939e4ea731f95647787f956a3c4a35ffe104e2ae0bbbe"
+checksum = "sha256:b3849ce9db530a0191da8c5ff6c4a4c58e2a31bb1fe3631dba3af107ac4c8dd5"
 checksum_source = "mise-versions"
-url = "https://github.com/google-antigravity/antigravity-cli/releases/download/1.6.6/agy_cli_mac_x64.tar.gz"
-url_api = "https://api.github.com/repos/google-antigravity/antigravity-cli/releases/assets/969529273"
+url = "https://github.com/google-antigravity/antigravity-cli/releases/download/1.6.7/agy_cli_mac_x64.tar.gz"
+url_api = "https://api.github.com/repos/google-antigravity/antigravity-cli/releases/assets/975642026"
 
 [tools.agy."platforms.windows-x64"]
-checksum = "sha256:60442ffcdf559a79ac4f3ec1566fecd85ae2fd909e69d7b44c64992516b5738b"
+checksum = "sha256:e2b0df191173af0652a2afe3e7007a5c191b1099f50161a0f724c10c0f40663c"
 checksum_source = "mise-versions"
-url = "https://github.com/google-antigravity/antigravity-cli/releases/download/1.6.6/agy_cli_windows_x64.zip"
-url_api = "https://api.github.com/repos/google-antigravity/antigravity-cli/releases/assets/969529265"
+url = "https://github.com/google-antigravity/antigravity-cli/releases/download/1.6.7/agy_cli_windows_x64.zip"
+url_api = "https://api.github.com/repos/google-antigravity/antigravity-cli/releases/assets/975642034"
 
 [[tools.ast-grep]]
 version = "0.51.4"
@@ -881,7 +881,7 @@ url = "https://github.com/herdrdev/herdr/releases/download/v0.9.5/herdr-macos-x8
 url_api = "https://api.github.com/repos/herdrdev/herdr/releases/assets/640898229"
 
 [[tools.infisical]]
-version = "0.46.4"
+version = "0.46.5"
 backend = "github:Infisical/cli"
 specifiers = ["latest"]
 
@@ -889,28 +889,28 @@ specifiers = ["latest"]
 asset_pattern = "cli_{{ version }}_{{ os(macos='darwin') }}_{{ arch(x64='amd64') }}.tar.gz"
 
 [tools.infisical."platforms.linux-x64"]
-checksum = "sha256:552379d791af8b1ee1857caeaaddca2ec562ca0b1e20590608b7fdbbf9cca269"
+checksum = "sha256:b54f77aa4dd9eff3e411e9aa65d7bc058bf1d93baa438c999ded4057e7583b19"
 checksum_source = "mise-versions"
-url = "https://github.com/Infisical/cli/releases/download/v0.46.4/cli_0.46.4_linux_amd64.tar.gz"
-url_api = "https://api.github.com/repos/Infisical/cli/releases/assets/916992039"
+url = "https://github.com/Infisical/cli/releases/download/v0.46.5/cli_0.46.5_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/Infisical/cli/releases/assets/976616403"
 
 [tools.infisical."platforms.macos-arm64"]
-checksum = "sha256:49e1eb29b957d2a5763cf6d18981d7a80ef9deea5609e7b436663c28dc80a925"
+checksum = "sha256:35390580c9e86ee8d93a99f29753c8f726c2888760132739737b8b65ccc163ec"
 checksum_source = "mise-versions"
-url = "https://github.com/Infisical/cli/releases/download/v0.46.4/cli_0.46.4_darwin_arm64.tar.gz"
-url_api = "https://api.github.com/repos/Infisical/cli/releases/assets/916970578"
+url = "https://github.com/Infisical/cli/releases/download/v0.46.5/cli_0.46.5_darwin_arm64.tar.gz"
+url_api = "https://api.github.com/repos/Infisical/cli/releases/assets/976575030"
 
 [tools.infisical."platforms.macos-x64"]
-checksum = "sha256:564160ffb574b11f2c47a00eaeb7594354cd3ea674ab17086ac5f5eaedc1439f"
+checksum = "sha256:f9944cc4fc34cf36baaf189e5b6b26e3c34414336dc9ca9776c021d953aa4a51"
 checksum_source = "mise-versions"
-url = "https://github.com/Infisical/cli/releases/download/v0.46.4/cli_0.46.4_darwin_amd64.tar.gz"
-url_api = "https://api.github.com/repos/Infisical/cli/releases/assets/916970580"
+url = "https://github.com/Infisical/cli/releases/download/v0.46.5/cli_0.46.5_darwin_amd64.tar.gz"
+url_api = "https://api.github.com/repos/Infisical/cli/releases/assets/976575055"
 
 [tools.infisical."platforms.windows-x64"]
-checksum = "sha256:7c805c89dabdeadf0b445a96a965db06f77d585a76cf62b19d183eb3e7783e4c"
+checksum = "sha256:5d61c16649b776e9d2052994e1ed98a88069b7843a2bdc3e2a742043876d89d5"
 checksum_source = "mise-versions"
-url = "https://github.com/Infisical/cli/releases/download/v0.46.4/cli_0.46.4_windows_amd64.tar.gz"
-url_api = "https://api.github.com/repos/Infisical/cli/releases/assets/916978965"
+url = "https://github.com/Infisical/cli/releases/download/v0.46.5/cli_0.46.5_windows_amd64.tar.gz"
+url_api = "https://api.github.com/repos/Infisical/cli/releases/assets/976604154"
 
 [[tools.jq]]
 version = "1.8.2"
@@ -1002,7 +1002,7 @@ url = "https://nodejs.org/dist/v26.15.1/node-v26.15.1-win-x64.zip"
 
 [[tools."npm:@deepseek-ai/dsh"]]
 version = "0.2.0-rc.2"
-aube = { path = ".mise/locks/mise.global/npm-deepseek-ai-dsh/0.2.0-rc.2", digest = "sha256:67c0b067a2176611a25fd87d26aeaa509188430a7e50d0251471ab1b8c26c802" }
+aube = { path = ".mise/locks/mise.global/npm-deepseek-ai-dsh/0.2.0-rc.2", digest = "sha256:fd38d5a51d653b2601b8416551a9aee52f83ed042b00907de364f695e612563c" }
 backend = "npm:@deepseek-ai/dsh"
 specifiers = ["0.2.0-rc.2"]
 
@@ -1019,33 +1019,33 @@ backend = "npm:knip"
 specifiers = ["latest"]
 
 [[tools.oh-my-pi]]
-version = "19.9.0"
+version = "19.9.1"
 backend = "github:can1357/oh-my-pi"
 specifiers = ["latest"]
 
 [tools.oh-my-pi."platforms.linux-x64"]
-checksum = "sha256:567e8faef49761125e8ac6e0e6c02b299c2ca38d9d696f151d130da4d577d142"
+checksum = "sha256:5a6c34dd6c44b823592db6e1d01814e6faa1350ca3789dbe800abf4ff6ea6e46"
 checksum_source = "mise-versions"
-url = "https://github.com/can1357/oh-my-pi/releases/download/v19.9.0/omp-linux-x64"
-url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/967856133"
+url = "https://github.com/can1357/oh-my-pi/releases/download/v19.9.1/omp-linux-x64"
+url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/974257107"
 
 [tools.oh-my-pi."platforms.macos-arm64"]
-checksum = "sha256:6e0f56d78081aedd269e9fe80fa2e21b8729c9a175b21eba3071db4ff8c451eb"
+checksum = "sha256:a4653c878286426d75613f17f7892c5012c99b59ff10eed4fb3712443b6a0a7f"
 checksum_source = "mise-versions"
-url = "https://github.com/can1357/oh-my-pi/releases/download/v19.9.0/omp-darwin-arm64"
-url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/967856142"
+url = "https://github.com/can1357/oh-my-pi/releases/download/v19.9.1/omp-darwin-arm64"
+url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/974257096"
 
 [tools.oh-my-pi."platforms.macos-x64"]
-checksum = "sha256:08ec2dd629020529fc50014edf8bd663bd8c37272c1a91986c1b8a5cec4bea01"
+checksum = "sha256:bf664885052c0990e4ef745e8f2a754915c9f39a47ed46c7bff77cbc8f2b50b3"
 checksum_source = "mise-versions"
-url = "https://github.com/can1357/oh-my-pi/releases/download/v19.9.0/omp-darwin-x64"
-url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/967856140"
+url = "https://github.com/can1357/oh-my-pi/releases/download/v19.9.1/omp-darwin-x64"
+url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/974257103"
 
 [tools.oh-my-pi."platforms.windows-x64"]
-checksum = "sha256:94c2ae07e84bc6d4cfc21f91be87dd73ed8bf6339ac814c0197a2a5ab7ed1b9a"
+checksum = "sha256:5321ed6bc0b3b83a5ee5bbc5fe780cfdbad949507b4f4561856731db1f6e8877"
 checksum_source = "mise-versions"
-url = "https://github.com/can1357/oh-my-pi/releases/download/v19.9.0/omp-windows-x64.exe"
-url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/967856141"
+url = "https://github.com/can1357/oh-my-pi/releases/download/v19.9.1/omp-windows-x64.exe"
+url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/974257097"
 
 [[tools.oxlint]]
 version = "1.100.0"
@@ -1229,31 +1229,31 @@ url = "https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellche
 url_api = "https://api.github.com/repos/koalaman/shellcheck/releases/assets/825569174"
 
 [[tools.worktrunk]]
-version = "0.85.1"
+version = "0.86.0"
 backend = "packslip:github.com/max-sixty/worktrunk"
 specifiers = ["latest"]
 
 [tools.worktrunk."platforms.linux-x64"]
-checksum = "sha256:abda9cc2e5f1193d3634def3c4da0bddcfe00c5c223bd79824f3b4122c9b8122"
-url = "https://github.com/max-sixty/worktrunk/releases/download/v0.85.1/worktrunk-x86_64-unknown-linux-musl.tar.xz"
+checksum = "sha256:e04548e77d62be50afccf9117acbac1daf51f0f882e1b2718b5bf9def84488a2"
+url = "https://github.com/max-sixty/worktrunk/releases/download/v0.86.0/worktrunk-x86_64-unknown-linux-musl.tar.xz"
 signer = "sigstore-oidc:https://github.com/max-sixty/worktrunk/.github/workflows/release.yaml"
 repository_ids = { repository = "1078528927" }
 
 [tools.worktrunk."platforms.macos-arm64"]
-checksum = "sha256:58e5182d116be12fd9b2d7a7b2393a8de06154ef03e3fa2aa9b3e9619995eb53"
-url = "https://github.com/max-sixty/worktrunk/releases/download/v0.85.1/worktrunk-aarch64-apple-darwin.tar.xz"
+checksum = "sha256:9b61e91fc8258e7128e3a16a78d97e5c4563ef27cd3b53e3724939c0b637847e"
+url = "https://github.com/max-sixty/worktrunk/releases/download/v0.86.0/worktrunk-aarch64-apple-darwin.tar.xz"
 signer = "sigstore-oidc:https://github.com/max-sixty/worktrunk/.github/workflows/release.yaml"
 repository_ids = { repository = "1078528927" }
 
 [tools.worktrunk."platforms.macos-x64"]
-checksum = "sha256:b861f3e28ad3eda738bcef6b8e352718ee722d38ee13103c4701688a079a25ab"
-url = "https://github.com/max-sixty/worktrunk/releases/download/v0.85.1/worktrunk-x86_64-apple-darwin.tar.xz"
+checksum = "sha256:285df2f8e4a3455b7787dee45cff99ffef722cbcd92a1bcd9a2a506606d72327"
+url = "https://github.com/max-sixty/worktrunk/releases/download/v0.86.0/worktrunk-x86_64-apple-darwin.tar.xz"
 signer = "sigstore-oidc:https://github.com/max-sixty/worktrunk/.github/workflows/release.yaml"
 repository_ids = { repository = "1078528927" }
 
 [tools.worktrunk."platforms.windows-x64"]
-checksum = "sha256:eca646c420de77942c64680aeb66a361ef70304530bf853ae573f7ba5a46c893"
-url = "https://github.com/max-sixty/worktrunk/releases/download/v0.85.1/worktrunk-x86_64-pc-windows-msvc.zip"
+checksum = "sha256:4bf8be329a6d61b73f2b35c90f13d0fee8628772293d9ffd64203d25e992799d"
+url = "https://github.com/max-sixty/worktrunk/releases/download/v0.86.0/worktrunk-x86_64-pc-windows-msvc.zip"
 signer = "sigstore-oidc:https://github.com/max-sixty/worktrunk/.github/workflows/release.yaml"
 repository_ids = { repository = "1078528927" }
 
