@@ -406,7 +406,7 @@ url_api = "https://api.github.com/repos/cli/cli/releases/assets/892606619"
 provenance = "github-attestations"
 
 [[tools."github:alibaba/open-code-review"]]
-version = "1.15.6"
+version = "1.15.7"
 backend = "github:alibaba/open-code-review"
 specifiers = ["latest"]
 
@@ -414,13 +414,13 @@ specifiers = ["latest"]
 asset_pattern = "opencodereview-linux-amd64"
 
 [tools."github:alibaba/open-code-review"."platforms.linux-x64"]
-checksum = "sha256:2b6d207f214d46984d70674796543d3ad0951a2e092bb3e780c99857cf24183b"
-url = "https://github.com/alibaba/open-code-review/releases/download/v1.15.6/opencodereview-linux-amd64"
-url_api = "https://api.github.com/repos/alibaba/open-code-review/releases/assets/969159596"
+checksum = "sha256:d801d1dedf2193e8653ec9611310373dc264dfd023580d3bf4de9cb7027d4309"
+url = "https://github.com/alibaba/open-code-review/releases/download/v1.15.7/opencodereview-linux-amd64"
+url_api = "https://api.github.com/repos/alibaba/open-code-review/releases/assets/978439554"
 provenance = "github-attestations"
 
 [[tools."github:alibaba/open-code-review"]]
-version = "1.15.6"
+version = "1.15.7"
 backend = "github:alibaba/open-code-review"
 specifiers = ["latest"]
 
@@ -428,13 +428,13 @@ specifiers = ["latest"]
 asset_pattern = "opencodereview-darwin-arm64"
 
 [tools."github:alibaba/open-code-review"."platforms.macos-arm64"]
-checksum = "sha256:9a91e72f5bda6de73a578022347683e2c2acaed191d89d8d928eb50f3417ace6"
-url = "https://github.com/alibaba/open-code-review/releases/download/v1.15.6/opencodereview-darwin-arm64"
-url_api = "https://api.github.com/repos/alibaba/open-code-review/releases/assets/969159599"
+checksum = "sha256:e626798710c17f2da66acfc51c81c7f84410e704ce752301bcad38f59120aa96"
+url = "https://github.com/alibaba/open-code-review/releases/download/v1.15.7/opencodereview-darwin-arm64"
+url_api = "https://api.github.com/repos/alibaba/open-code-review/releases/assets/978439542"
 provenance = "github-attestations"
 
 [[tools."github:alibaba/open-code-review"]]
-version = "1.15.6"
+version = "1.15.7"
 backend = "github:alibaba/open-code-review"
 specifiers = ["latest"]
 
@@ -442,13 +442,13 @@ specifiers = ["latest"]
 asset_pattern = "opencodereview-darwin-amd64"
 
 [tools."github:alibaba/open-code-review"."platforms.macos-x64"]
-checksum = "sha256:ebb577b7c0314327f6c5ec917c714450b6442fc48639ee9162bc086adb1d1795"
-url = "https://github.com/alibaba/open-code-review/releases/download/v1.15.6/opencodereview-darwin-amd64"
-url_api = "https://api.github.com/repos/alibaba/open-code-review/releases/assets/969159602"
+checksum = "sha256:ccf2e1a5bfdce390eca59d41ed09ba86d110c6fa274c67168557472d5a9ab330"
+url = "https://github.com/alibaba/open-code-review/releases/download/v1.15.7/opencodereview-darwin-amd64"
+url_api = "https://api.github.com/repos/alibaba/open-code-review/releases/assets/978439541"
 provenance = "github-attestations"
 
 [[tools."github:alibaba/open-code-review"]]
-version = "1.15.6"
+version = "1.15.7"
 backend = "github:alibaba/open-code-review"
 specifiers = ["latest"]
 
@@ -456,9 +456,9 @@ specifiers = ["latest"]
 asset_pattern = "opencodereview-windows-amd64.exe"
 
 [tools."github:alibaba/open-code-review"."platforms.windows-x64"]
-checksum = "sha256:cce2e81826b3290d78233954bddb0a740d580b35299374d565195828989284b5"
-url = "https://github.com/alibaba/open-code-review/releases/download/v1.15.6/opencodereview-windows-amd64.exe"
-url_api = "https://api.github.com/repos/alibaba/open-code-review/releases/assets/969159593"
+checksum = "sha256:2f0deadd244f4a488f94bda149310b38a52439bfcfb8fa7547a67538ee0155c4"
+url = "https://github.com/alibaba/open-code-review/releases/download/v1.15.7/opencodereview-windows-amd64.exe"
+url_api = "https://api.github.com/repos/alibaba/open-code-review/releases/assets/978439543"
 provenance = "github-attestations"
 
 [[tools."github:anomalyco/opencode"]]
